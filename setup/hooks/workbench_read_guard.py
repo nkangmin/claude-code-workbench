@@ -16,7 +16,10 @@ Smaller text files that barely compress to anything new (highly repetitive) are 
 and so are opaque blobs: high byte entropy that hardly compresses (random, compressed or encrypted
 bytes), or mostly unbroken ASCII runs (one-line base64, hex, minified data). Base64 or hex wrapped
 into short lines only meets the size limit.
-Reading the same unchanged range twice in one session is refused once; repeating the call passes.
+Reading the same unchanged range twice in one session is refused once, and so is a Read with an explicit limit
+that lies inside a range read earlier; repeating the call passes. A refusal of a large file carries a short
+index (symbols, headings or columns with line numbers) so the next call can be one ranged Read. The research
+limit is 12 KB. A second registration of this hook for the same tool call gets the same answer.
 """
 import hashlib
 import json
@@ -28,10 +31,16 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from workbench_math import SAMPLE, info_density, shannon_entropy  # noqa: E402
 from workbench_session import active_mode  # noqa: E402
+try:
+    from workbench_index import build as build_index  # noqa: E402
+except ImportError:  # an older install without the index module: the refusal just has no index
+    def build_index(path, size, ext):
+        return ""
 from workbench_state import state_dir, state_key  # noqa: E402
 
 LIMIT = 20000  # bytes; about 5,000 tokens
 NOISY_LIMIT = 8000
+RESEARCH_LIMIT = 12000  # research mode: raw text and dumps belong to a web-reader, not to this context
 HUGE = 1_000_000
 DENSE_LIMIT = 12000
 DENSITY = 0.25
@@ -44,8 +53,12 @@ RENDERED = (b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"%PDF", b"BM")  # shown by Re
 SOURCE = {".py", ".js", ".ts", ".tsx", ".jsx", ".cs", ".go", ".rs", ".java", ".kt", ".c", ".h", ".cpp", ".rb",
           ".php", ".sql", ".md"}  # .sql is data in data mode
 TRACKED = 200  # reads remembered per session
+RANGES = 8  # read ranges remembered per file
+PAGE = 2000  # lines Read returns when no limit is given
 REPEAT = ("Workbench read guard: already requested unchanged in this session; reuse that result. "
           "If it failed or is no longer in context, repeat the same Read and it will pass.")
+SUBSUMED = ("Workbench read guard: these lines were already read unchanged in this session and lie inside that "
+            "range; reuse it. If it is no longer in context, repeat the same Read and it will pass.")
 NOISY = re.compile(r"(?:\.(?:log(?:\.\d+)?|jsonl|ndjson|csv|tsv|har|trace|lock|map)|\.(?:min|generated)\.\w+|\.g\.cs|\.designer\.cs|\.pb\.go"
                    r"|_pb2(?:_grpc)?\.py|package-lock\.json|pnpm-lock\.yaml|go\.sum)$", re.I)
 DATA = re.compile(r"\.(?:csv|tsv|jsonl|ndjson|sql|har|trace|json)$", re.I)
@@ -118,7 +131,9 @@ def reason(tool_input, cwd=None):
         size = os.path.getsize(path)
     except OSError:
         return None  # missing or unreadable: let Read report it
-    data_mode = active_mode() == "data"
+    mode = active_mode()
+    data_mode = mode == "data"
+    limit, noisy_limit = (RESEARCH_LIMIT, NOISY_LIMIT) if mode == "research" else (LIMIT, NOISY_LIMIT)
     data = data_mode and bool(DATA.search(path))
     noisy = is_noisy(path, cwd) or data
     profile = "Data mode: profile it with data_profile.py (columns, counts, samples) instead of reading it"
@@ -126,7 +141,7 @@ def reason(tool_input, cwd=None):
         return ("Workbench read guard: %s is %d KB of opaque data (encoded, compressed or encrypted). Grep it for "
                 "the text you need, or Read a range with offset and limit. To read it whole on purpose, pass "
                 "limit." % (path, size // 1000))
-    if size <= (NOISY_LIMIT if noisy else LIMIT):
+    if size <= (noisy_limit if noisy else limit):
         if size > DENSE_LIMIT and unbroken(path, data_mode):
             return ("Workbench read guard: %s is %d KB of long unbroken strings (base64, hex or minified data). "
                     "Grep it for the text you need, or Read a range with offset and limit. To read it whole on "
@@ -151,12 +166,26 @@ def reason(tool_input, cwd=None):
             if size > HUGE else "To read it whole on purpose, pass limit.")
     if data and PROFILED.search(path):
         hint = profile
-    return "Workbench read guard: %s is %d KB (%s). %s, then Read with offset and limit. %s" % (
-        path, size // 1000, count, hint, tail)
+    if mode == "research":
+        hint += "; for web or source extraction let a web-reader subagent read it and return cited facts"
+    index = build_index(path, size, os.path.splitext(path)[1].lower())
+    return "Workbench read guard: %s is %d KB (%s). %s, then Read with offset and limit. %s%s" % (
+        path, size // 1000, count, hint, tail, " Index: %s" % index if index else "")
+
+
+def span(tool_input):
+    """First and last line a Read returns."""
+    start = max(1, int(tool_input.get("offset") or 1))
+    limit = tool_input.get("limit")
+    return start, start + (int(limit) if limit else PAGE) - 1
 
 
 def repeat_read(data):
-    """True if this exact read of an unchanged file was already let through; it then passes next time."""
+    """True if this exact read of an unchanged file was already let through; it then passes next time.
+
+    "sub" if only a range inside an earlier read of the unchanged file is asked again; that is refused once too.
+    A second registration of this hook (same tool_use_id) gets the same answer, not a second turn of the toggle.
+    """
     session = state_key(data.get("session_id"))
     tool_input = data["tool_input"]
     path = tool_input.get("file_path")
@@ -168,6 +197,7 @@ def repeat_read(data):
     info = os.stat(path)
     key = hashlib.sha256(json.dumps([data.get("agent_id"), data.get("transcript_path"), path] + [
         tool_input.get(k) for k in ("offset", "limit", "pages")]).encode("utf-8")).hexdigest()
+    where = "rng:" + hashlib.sha256(json.dumps([data.get("agent_id"), data.get("transcript_path"), path]).encode("utf-8")).hexdigest()
     stamp = "%d:%d" % (info.st_mtime_ns, info.st_size)
     folder = state_dir()
     state = os.path.join(folder, "reads-%s.json" % session)
@@ -177,9 +207,25 @@ def repeat_read(data):
         assert isinstance(seen, dict)
     except (OSError, ValueError, AssertionError):
         seen = {}
-    repeat = seen.pop(key, None) == stamp  # dropped on a repeat, so the next call passes and re-arms
-    if not repeat:
+    call = "id:%s" % re.sub(r"[^\w-]", "", str(data.get("tool_use_id") or ""))[:60] if data.get("tool_use_id") else ""
+    if call and call in seen:
+        return {"1": True, "s": "sub"}.get(seen[call], False)
+    verdict = False
+    ranged = tool_input.get("pages") is None and bool(tool_input.get("limit"))  # only explicit ranges are compared
+    start, end = span(tool_input) if ranged else (0, 0)
+    ranges = [r for r in seen.get(where, []) if isinstance(r, list) and len(r) == 3 and r[0] == stamp] if ranged else []
+    if seen.pop(key, None) == stamp:
+        verdict = True  # dropped on a repeat, so the next call passes and re-arms
+    elif ranged and any(r[1] <= start and end <= r[2] for r in ranges):
+        if seen.pop("sub:" + key, None) != stamp:
+            seen["sub:" + key] = stamp
+            verdict = "sub"
+    if not verdict:
         seen[key] = stamp
+        if ranged:
+            seen[where] = (ranges + [[stamp, start, end]])[-RANGES:]
+    if call:
+        seen[call] = {True: "1", "sub": "s"}.get(verdict, "0")
     for old in list(seen)[:-TRACKED]:
         del seen[old]
     os.makedirs(folder, mode=0o700, exist_ok=True)
@@ -191,7 +237,7 @@ def repeat_read(data):
     finally:
         if os.path.exists(temp):
             os.remove(temp)
-    return repeat
+    return verdict
 
 
 def capped_grep(tool_input):
@@ -227,7 +273,8 @@ def main():
         return 0
     if data.get("tool_name") == "Read" and not why:
         try:
-            why = REPEAT if repeat_read(data) else None
+            verdict = repeat_read(data)
+            why = SUBSUMED if verdict == "sub" else REPEAT if verdict else None
         except Exception:
             why = None
     if capped:
