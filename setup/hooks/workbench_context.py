@@ -162,8 +162,8 @@ def rot_note(size, stats, prompt):
     k = size // 1000
     korean = any("\uac00" <= c <= "\ud7a3" for c in prompt)
     stuck = stats["fail_streak"] >= 3
-    text = ("Context is about %dk tokens and already noisy (estimate: %.0f dB signal to noise, %d failures in a "
-            "row, %d repeat reads). %s Say anything meant for the user in their language."
+    text = ("Context ~%dk tokens and noisy (%.0f dB SNR, %d failures in a row, %d repeat reads). %s Tell the user in "
+            "their language."
             % (k, health["snr_db"], stats["fail_streak"], stats["repeats"],
                "Not /compact: ask the user to /handoff then /clear, or use a fresh debugger subagent." if stuck else
                "Ask the user to /compact, or give bulky output to a subagent."))
@@ -204,10 +204,9 @@ def note(size, reported, growth=0):
     level = FIRST + (size - FIRST) // STEP * STEP
     if level <= reported:
         return None, reported
-    text = ("Context is about %dk tokens and every turn rereads it. %s Say anything meant for the user in "
-            "their language." % (size // 1000, tier(size)[0]))
+    text = ("Context ~%dk tokens; every turn rereads it. %s Tell the user in their language." % (size // 1000, tier(size)[0]))
     if growth:
-        text += " Estimate: +%.1fk per reply, so reset about every %d replies." % (
+        text += " ~+%.1fk/reply; reset about every %d replies." % (
             growth / 1000, optimal_reset_turns(HANDOFF_COST, growth))
     return text, level
 

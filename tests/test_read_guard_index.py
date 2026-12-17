@@ -122,3 +122,21 @@ class Research(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CleanPromptCost(unittest.TestCase):
+    """Phase 2.4: a plain prompt costs 0 bytes of router/context directive."""
+
+    def test_plain_prompts_add_nothing(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "setup" / "hooks"))
+        import workbench_context as ctx
+        import workbench_router as router
+        for prompt in ("hello there", "이 함수 이름 바꿔줘", "what does this do?"):
+            self.assertEqual(router.route(prompt, "", ""), "")
+        self.assertEqual(ctx.note(10000, 0), (None, 0))
+
+    def test_directives_stay_short(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "setup" / "hooks"))
+        import workbench_router as router
+        for _pattern, text in router.ROUTES:
+            self.assertLessEqual(len(text.encode("utf-8")), 120)

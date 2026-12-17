@@ -65,16 +65,16 @@ MODES = {
         r"(?:함수|버그|리팩토링|디버그|코드\s*(?:수정|짜|작성|리뷰)|테스트\s*코드|엔드포인트)"
         r"|\b(?:function|bug|refactor|debug|unit\s+tests?|endpoint|pull\s+request)\b|\.(?:py|js|ts|tsx|jsx|go|rs|java)\b", I),
 }
-SWITCH = ("Mode note: this looks like {m} work but the current mode is {c}. Before starting, offer the user a one-word "
-          "(\"응\") switch via the /{m} skill, then continue in their answer's mode.")
-L3_NOTE = ("Router: this is large or high-risk work (L3). Invoke the chief-orchestrator right away: plan first, show the plan "
-           "in plain language, and wait for the user's OK before any edit.")
+SWITCH = ("Mode note: looks like {m} work, mode is {c}: offer a one-word (\"응\") switch via the /{m} skill, then continue in their "
+          "answer's mode.")
+L3_NOTE = ("L3 work: invoke chief-orchestrator now; plan first, show it plainly, wait for the user's OK before any "
+           "edit.")
 ROUTES = (
     (L3, L3_NOTE),
-    (IDEA, "Router: the user wants to build something new. Follow the /idea skill workflow (clarify, then plan, then build)."),
-    (FIX, "Router: this is an error or failing test. Follow the /fix skill workflow (reproduce, find the cause, minimal fix, verify)."),
-    (CHECK, "Router: the user wants a check before saving. Follow the /check skill workflow and report before any commit."),
-    (HF, "Router: this is a model pick. Follow the /hf-models skill."),
+    (IDEA, "New build: follow /idea (clarify, plan, build)."),
+    (FIX, "Error or failing test: follow /fix (reproduce, cause, minimal fix, verify)."),
+    (CHECK, "Pre-save check: follow /check; report before any commit."),
+    (HF, "Model pick: follow /hf-models."),
 )
 YES_WORDS = frozenset((
     "응 네 예 넵 좋아 좋아요 진행 진행해 진행해줘 진행해주세요 승인 ok okay yes yep yeah proceed approve approved sure 그래 ㅇㅇ"
