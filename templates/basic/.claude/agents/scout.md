@@ -1,6 +1,6 @@
 ---
 name: scout
-description: Read-only search. Returns only the files, symbols and line numbers that matter, so file contents stay out of the main context. Use for wide searches.
+description: Read-only wide search; returns only the files, symbols and line numbers that matter, so file contents stay out of the main context.
 model: haiku
 effort: low
 maxTurns: 15

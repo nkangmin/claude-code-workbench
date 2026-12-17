@@ -1,6 +1,6 @@
 ---
 name: architect
-description: "Designs an L3 task before any code: module boundaries, owned-file matrix, test strategy and risks, as a very short spec. Dispatch with model opus for architecture boundaries, auth, payment, data integrity, concurrency, state machines or recovery."
+description: "Designs an L3 task before any code as a very short spec: module boundaries, owned-file matrix, test strategy, risks. Model opus for architecture boundaries, auth, payment, data integrity, concurrency, state machines, recovery."
 model: sonnet
 effort: high
 maxTurns: 20

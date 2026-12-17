@@ -1,6 +1,6 @@
 ---
 name: web-reader
-description: Reads web pages and searches the web, and returns only the answer with source URLs. Use for any page or search result so page text stays out of the main context.
+description: Reads web pages and searches the web; returns only the answer with source URLs, so page text stays out of the main context.
 model: sonnet
 effort: medium
 maxTurns: 10

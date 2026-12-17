@@ -1,6 +1,6 @@
 ---
 name: hf-models
-description: Find, compare and load Hugging Face models for a task (size, license, downloads, loading code). Use when the user wants a model from the Hugging Face Hub.
+description: Find, compare and load Hugging Face Hub models for a task (size, license, downloads, loading code).
 argument-hint: "[task and limits, e.g. 'Korean summarization, under 3B, commercial use']"
 ---
 Request: $ARGUMENTS

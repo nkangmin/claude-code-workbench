@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: Size a complex, unclear or risky task (L0-L3) and run it with the smallest team that keeps quality, with file ownership, models and tests. Use for large requests.
+description: "Size a large, unclear or risky task (L0-L3) and run it with the smallest team that keeps quality: file ownership, models, tests."
 argument-hint: "[task]"
 ---
 Task: $ARGUMENTS
@@ -29,9 +29,9 @@ By work mode (`~/.claude/mode`): coding = the levels above; document = `scout` f
 
 **5. Finish** For L3, `reviewer` checks the diff against PLAN.md. Run the full tests yourself. Report with the same five keys in at most 10 lines; for a beginner add what to do next in plain words.
 
-**Hugging Face** (any request about ML models, datasets, Spaces or the Hub; the level rules above still apply):
-- L0: no subagents. Say in a few lines how to judge pipeline type, license and size, and how to use `/hf-models`.
-- L1: compare candidates with the `hf-models` skill (license, `gated`, download size) and give the shortest run code.
-- L2: shortlist with `hf-models`, official publisher first, naming why each rejected one fails (license or size); `scout` only reads this repo; then `implementer` writes the integration and its tests. No code before license, `gated` and size are checked, and no automatic weight download in it.
-- L3: `architect` puts in the spec and its risks: where inference runs (local or hosted API), disk and memory, Python/PyTorch/Transformers compatibility, license duties (commercial use, attribution, `gated` terms) and the `trust_remote_code=True` risk; then `implementer`, then `reviewer`.
-- Every level: no weight download and no `trust_remote_code=True` without the user's OK; never ask for `HF_TOKEN` or write it to a file.
+**Hugging Face** (ML models, datasets, Spaces, the Hub; levels above still apply; full protocol: `hf-models` skill):
+- L0: no subagents. Say in a few lines how to judge pipeline type, license and size, and point to `/hf-models`.
+- L1: compare candidates with `hf-models` (license, `gated`, download size); give the shortest run code.
+- L2: `hf-models` shortlist, official publisher first, why each rejected one fails (license or size); `scout` reads only this repo; `implementer` writes the integration and tests. No code before license, `gated` and size are checked; no automatic weight download in it.
+- L3: `architect` spec and risks: where inference runs (local or hosted API), disk and memory, Python/PyTorch/Transformers compatibility, license duties (commercial use, attribution, `gated` terms), `trust_remote_code=True` risk; then `implementer`, `reviewer`.
+- Every level: no weight download and no `trust_remote_code=True` without the user's OK; never ask for `HF_TOKEN` or write it to a file; load downloaded weights with `local_files_only=True`.

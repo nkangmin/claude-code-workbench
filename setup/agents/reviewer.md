@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Reviews a diff against SPEC.md, PLAN.md or the task description in a fresh context. Use after a hard change, before committing. Dispatch with model opus for architecture boundaries, auth, payment, data integrity, concurrency, state machines or recovery.
+description: Fresh-context review of a diff against SPEC.md, PLAN.md or the task, after a hard change, before committing. Model opus for architecture boundaries, auth, payment, data integrity, concurrency, state machines, recovery.
 model: sonnet
 effort: high
 maxTurns: 15

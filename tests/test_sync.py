@@ -68,6 +68,17 @@ class Sync(unittest.TestCase):
         self.assertIn("trust_remote_code", text("agents/architect.md"))
         self.assertIn("/hf-models", text("agents/guide.md"))
 
+    def test_description_budget(self):
+        """Descriptions sit in every session's prefix: keep each short and the total capped."""
+        sizes = {}
+        for path in sorted(SETUP.glob("agents/*.md")) + sorted(SETUP.glob("skills/*/SKILL.md")):
+            m = re.search(r"^description:\s*(.*)$", path.read_text(encoding="utf-8"), re.M)
+            sizes[path.parent.name + "/" + path.name] = len(m.group(1).encode("utf-8")) if m else 0
+        for name, size in sizes.items():
+            with self.subTest(name):
+                self.assertLessEqual(size, 230)
+        self.assertLessEqual(sum(sizes.values()), 2800)
+
     def test_hf_skill_keeps_the_download_gates(self):
         text = (SETUP / "skills" / "hf-models" / "SKILL.md").read_text(encoding="utf-8")
         for rule in ("Check license, `gated` and size before writing it", "local_files_only=True",
