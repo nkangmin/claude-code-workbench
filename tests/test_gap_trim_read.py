@@ -86,7 +86,7 @@ class Kinds(unittest.TestCase):
 
     def test_left_alone(self):
         for command in ("git -C sub log -n 3", "git -C sub log -5", "git -C sub log --max-count=2",
-                        "git -C sub diff --stat", "git -C sub diff --name-only", "git -C sub status", "git -C log",
+                        "git -C sub diff --stat", "git -C sub diff --name-only", "git -C sub status --porcelain", "git -C log",
                         "git -C", "git -c core.pager=x log", "git show --stat", "git show --name-only HEAD",
                         "git show --no-patch", "git show -s", "git show HEAD:a.bin", "git show :0:a.py",
                         'git show "HEAD:a b.txt"', "git -C x show HEAD:f", "git show --output=x",

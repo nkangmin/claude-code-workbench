@@ -9,9 +9,11 @@ stays in the log whose path is printed, so nothing is lost (idea from rtk: "noth
 hidden"). Commands with pipes, redirects or chaining are left alone, and so are watch
 modes, background runs and the PowerShell tool.
 
-Unbounded `git log`, `git diff`, `git show` (also after `git -C <path>`), `docker logs`,
+Unbounded `git log`, `git diff`, `git show`, `git status` (also after `git -C <path>`), `docker logs`,
 `docker compose logs` and `kubectl logs` are capped the same way when they are long (git:
 first lines, newest first; logs: last lines). Short output passes unchanged.
+What is printed has no ANSI codes, and a line or block of up to 3 lines repeated 3 or more times in a row is
+shown once with "... (repeated N more times)"; the log keeps every byte and is kept whenever a run was cut.
 `git show REV:file` asks for a file, so it is left alone. Because these usually run without asking, they are only rewritten when the hook
 can also allow them (or the mode does not ask), so no new prompt appears.
 
@@ -37,7 +39,8 @@ KEEP_ALL, TAIL, FAILURES, WIDTH = 100, 80, 40, 400
 OK_KEEP_ALL, OK_TAIL, CONTEXT = 25, 15, 8
 RUNNERS = (r"npm test|npm run (?:test|build|lint)|(?:pnpm|yarn)(?: run)? (?:test|build|lint)"
            r"|vitest|jest|pytest|mypy|ruff check|tsc|eslint|golangci-lint run"
-           r"|next build|(?:python3?|py) -m (?:pytest|unittest|mypy|ruff check)|go (?:test|build)"
+           r"|next build|(?:python3?|py) -m (?:pytest|unittest|mypy|ruff check|flake8|pyflakes)|go (?:test|build|vet)"
+           r"|flake8|pylint|pyright"
            r"|cargo (?:test|build|check|clippy)|dotnet (?:test|build|publish)|(?i:msbuild)(?:\.exe)?"
            r"|(?:\./)?mvnw?(?: clean| -[\w.=:-]+)* (?:test|package|verify|install)"
            r"|(?:\./)?gradlew?(?: clean| -[\w.=:-]+)* (?:test|build|check)")
@@ -70,6 +73,35 @@ FAILED = re.compile(
     r"|^\s+at (?!org\.(?:junit|gradle)|java\.|jdk\.)\S+\([\w$]+\.(?:java|kt):\d+\)")
 CONTINUED = re.compile(r"\s+\S|\d*\s*\||Caused by|[\^~]")  # lines that explain the one above
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
+ANSI_BYTES = re.compile(rb"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))")  # colour, cursor, title: none is text
+REPEATS = 3  # a line or a block of up to 3 lines shown this many times in a row is shown once and counted
+
+
+def squeeze(lines):
+    """(lines without ANSI codes, with a run of one repeated line or block shown once; True if a run was cut).
+
+    The log keeps every byte; this is only what is printed, so colour codes and repeated
+    traceback frames or warnings do not take context.
+    """
+    clean = [ANSI_BYTES.sub(b"", line) for line in lines]
+    texts, out, i, cut = [line.rstrip() for line in clean], [], 0, False
+    while i < len(clean):
+        for size in (1, 2, 3):
+            block = texts[i:i + size]
+            if len(block) < size:
+                continue
+            runs = 1
+            while texts[i + runs * size:i + (runs + 1) * size] == block:
+                runs += 1
+            if runs >= REPEATS:
+                out.extend(clean[i:i + size])
+                out.append(b"... (repeated %d more times)\n" % (runs - 1))
+                i, cut = i + runs * size, True
+                break
+        else:
+            out.append(clean[i])
+            i += 1
+    return out, cut
 
 
 def filter_output(source, out, status=None, path=None):
@@ -117,10 +149,13 @@ def filter_output(source, out, status=None, path=None):
     if log:
         log.close()
     if total <= keep_all:
-        out.write(b"".join(tail))
-        if log:
+        shown, cut = squeeze(list(tail))
+        out.write(b"".join(shown))
+        if cut:
+            out.write(("[%d lines, full output: %s]\n" % (total, path.replace("\\", "/"))).encode("utf-8"))
+        elif log:
             os.remove(path)
-        return True
+        return not cut
     kept = list(tail)
     if not ok:
         for line in kept[:-keep]:
@@ -131,7 +166,7 @@ def filter_output(source, out, status=None, path=None):
 
     if failures:
         out.write(b"[failure lines from the part cut off]\n" + b"".join(map(clip, failures)) + b"[last lines]\n")
-    out.write(b"".join(map(clip, kept[-keep:])))
+    out.write(b"".join(map(clip, squeeze(kept[-keep:])[0])))
     out.write(("[%d lines, full output: %s]\n" % (total, path.replace("\\", "/"))).encode("utf-8"))
 
 
@@ -148,7 +183,7 @@ def log_kind(command):
         while words[at:at + 1] in (["--no-pager"], ["-C"]):
             at += 2 if words[at] == "-C" else 1
         git = words[at] if at < len(words) else None
-        if git not in ("log", "diff", "show"):
+        if git not in ("log", "diff", "show", "status"):
             return None
     else:
         if program == "docker" and words[at:at + 1] == ["compose"]:
@@ -162,6 +197,8 @@ def log_kind(command):
             return None
         if git in ("diff", "show") and re.match(r"--(stat|name-only|name-status)(=|$)", a):
             return None
+        if git == "status" and re.match(r"--porcelain(=|$)|-z$|--null$", a):
+            return None  # machine-readable forms are for scripts: left whole
         if git == "show" and (a in ("-s", "-q", "--no-patch", "--quiet") or (a[:1] != "-" and ":" in a)):
             return None  # no patch, or REV:file, which prints a file (possibly binary) that was asked for
         if not git and (re.match(r"--tail(=|$)", a) or (program == "docker" and re.match(r"-n(\d|=|$)", a))):
@@ -181,7 +218,7 @@ def cut_log(source, out, keep_head, path):
         out.write(b"".join(first))
         return True
     kept = first[:TAIL] if keep_head else last
-    out.write(b"".join(line.rstrip(b"\r\n")[:WIDTH] + b"\n" for line in kept))
+    out.write(b"".join(line.rstrip(b"\r\n")[:WIDTH] + b"\n" for line in squeeze(list(kept))[0]))
     out.write(("[%s %d of %d lines shown, full output: %s]\n" % (
         "first" if keep_head else "last", TAIL, total, path.replace("\\", "/"))).encode("utf-8"))
 

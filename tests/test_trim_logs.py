@@ -19,7 +19,7 @@ import workbench_trim_tests as trim  # noqa: E402
 class Which(unittest.TestCase):
     def test_capped(self):
         for command in ("git log", "git log --oneline main", "git --no-pager log -p", "git diff", "git diff HEAD~1 -- a",
-                        "git diff --cached", "docker logs web", "docker logs -t web", "kubectl logs pod-1",
+                        "git diff --cached", "git status", "git status -s", "git -C src status", "docker logs web", "docker logs -t web", "kubectl logs pod-1",
                         "kubectl logs -n prod pod-1", "kubectl logs -n5 pod-1"):
             kind = "head" if command.startswith("git") else "tail"
             self.assertEqual(trim.log_kind(command), kind, command)
@@ -28,7 +28,8 @@ class Which(unittest.TestCase):
         for command in ("git log -n 5", "git log -n5", "git log -5", "git log --max-count=5", "git log --max-count 5",
                         "git log --follow a.py", "git log --output=x", "git diff --output x", "git diff --stat",
                         "git diff --stat=80", "git diff --name-only", "git diff --name-status", "git log | head",
-                        "git log > a", "git diff && ls", "git log $(x)", "git log\nls", "git logx", "git status",
+                        "git log > a", "git diff && ls", "git log $(x)", "git log\nls", "git logx", "git status --porcelain",
+                        "git status -z", "git status --porcelain=v2",
                         "docker logs -f web", "docker logs --follow web", "docker logs -tf web",
                         "docker logs --tail 5 web", "docker logs --tail=5 web", "docker logs -n 5 web",
                         "docker ps","kubectl logs -f p", "kubectl logs --follow=true p",
