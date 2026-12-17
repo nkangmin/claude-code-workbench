@@ -98,6 +98,22 @@ def directive(signatures):
     return (TEXT % (len(signatures), why) if why else None), spoken
 
 
+SECRET = re.compile(r"(?i)\b(token|key|secret|passw\w*|auth\w*|bearer)\b(\s*[=:]\s*|\s+)\S+")
+PATH_LINE = re.compile(r"[\w./\\-]*[\w-]\.\w{1,5}:\d+")
+
+
+def packet(command, error):
+    """A handoff of at most ~200 chars for the debugger: the command and up to 3 path:line refs.
+
+    The error text itself is never quoted (errors can hold secrets; the debugger reads the log)."""
+    if isinstance(error, list):
+        error = "\n".join(str(b.get("text", "")) for b in error if isinstance(b, dict))
+    text = str(error or "")
+    refs = list(dict.fromkeys(PATH_LINE.findall(text)))[-3:]
+    cmd = SECRET.sub(r"\1 [x]", unwrap(str(command or "")))[:100]
+    return " Packet: cmd=%r; at=%s." % (cmd, ",".join(refs) or "-") if cmd or refs else ""
+
+
 def unwrap(command):
     found = WRAPPED.fullmatch(command or "")
     return found.group(1) if found else command
@@ -129,11 +145,14 @@ def main():
         text, spoken = directive([signature(r.get("content")) for r in earlier] + [signature(data.get("error"))])
         command = (data.get("tool_input") or {}).get("command")
         again = bool(command) and repeated(items, command, data.get("tool_use_id"))
+        if text or (not spoken and again):
+            extra = packet(command, data.get("error"))
     except Exception:
         return 0
     if not text and not spoken and again:
         text = SAME
     if text:
+        text += extra
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUseFailure",
                                                  "additionalContext": text}}))
     return 0

@@ -4,11 +4,14 @@
 Two triggers, denied with a short directive that names the three ways out, and kept denied until one holds:
   A  a file whose path has a high-risk word (auth, payment, migration, deploy, ...) is edited
   B  the 3rd distinct code file of one turn (workbench_router.py resets the count on every prompt)
-Ways out: a PLAN.md exists (project folder or git root); the user approved (state); the transcript shows a
+  C  a code file outside the "Owned files" list of PLAN.md (only when PLAN.md has such a list; it is lifted by
+     adding the file to that list, so L1 work with no list is never touched)
+Ways out of A and B: a PLAN.md exists (project folder or git root); the user approved (state); the transcript shows a
 chief-orchestrator/architect subagent call at a byte offset after the last deny (or after the router's
 arm_offset for a new L3 prompt); or the edit is by a subagent (agent_id) in a session where one ran.
 PLAN.md, PROGRESS.md, SESSION_NOTES.md and test files are exempt. Any error allows the edit. Turn off with WORKBENCH_DISABLED_HOOKS=orchestrate.
 """
+import fnmatch
 import json
 import os
 import re
@@ -41,6 +44,63 @@ DIRECTIVE = ("Workbench orchestrate guard: %s Stop editing directly. Invoke the 
              "this guard stays quiet.")
 WHY = {"A": "this file touches a high-risk area (%s).",
        "B": "this is the 3rd code file edited in one turn, so the change is bigger than a single fix."}
+
+
+OWNED_HEAD = re.compile(r"^\s*(?:#+\s*)?(?:\*\*)?(?:owned[ _-]?files?|file[ _-]?ownership|소유\s*파일)(?:\*\*)?\s*:?\s*(.*)$", re.I)
+OWNED_PATH = re.compile(r"[\w@.*?/\\-]*[\w*/-]")
+OWN_DENY = ("Workbench ownership guard: %s is not in the Owned files list of PLAN.md. Add it there (with its owner) "
+            "or ask the user; do not edit files another part owns.")
+
+
+def plan_owned(root, cwd):
+    """Patterns from the Owned files list of the nearest PLAN.md, or None when there is no list.
+
+    A list is a heading or "Owned files:" line followed by bullets (or items after the colon). In a bullet,
+    "dir/: a.py, b.py" means dir/a.py and dir/b.py; text after " (" or " - " is a note."""
+    for folder in dict.fromkeys(f for f in (root, cwd) if f):
+        try:
+            with open(os.path.join(folder, "PLAN.md"), encoding="utf-8-sig") as f:
+                lines = f.read(60000).splitlines()
+        except OSError:
+            continue
+        found, inside = [], False
+        for line in lines:
+            head = OWNED_HEAD.match(line)
+            if head and not inside:
+                inside = True
+                found += owned_items(head.group(1))
+            elif inside:
+                if re.match(r"\s*(?:[-*+]|\d+[.)])\s+", line):
+                    found += owned_items(re.sub(r"^\s*(?:[-*+]|\d+[.)])\s+", "", line))
+                elif line.strip() and not line.startswith((" ", "\t")):
+                    break
+        if found:
+            return found
+    return None
+
+
+def owned_items(text):
+    text = re.sub(r"\s*\([^)]*\)", "", text.replace("`", ""))  # "(new)", "(HOOKS appended)" are notes
+    text = re.split(r"\s+(?:-\s|\u2014)", text)[0]
+    base = ""
+    head, colon, rest = text.partition(":")
+    if colon and head.strip().endswith("/") and "," not in head and " " not in head.strip():
+        base, text = head.strip(), rest
+    out = []
+    for token in re.split(r"[,\s]+", text):
+        token = token.strip("*;")
+        if token and OWNED_PATH.fullmatch(token) and ("/" in token or "." in token or "*" in token or base):
+            out.append((base + token).replace("\\", "/").lstrip("./"))
+    return out
+
+
+def covered(rel, patterns):
+    low = rel.lower()
+    for p in patterns:
+        p = p.lower().rstrip("/")
+        if low == p or low.startswith(p + "/") or fnmatch.fnmatchcase(low, p) or low.endswith("/" + p):
+            return True
+    return False
 
 
 def state_path(data):
@@ -180,6 +240,10 @@ def check(data):
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     if name.lower() in EXEMPT_NAMES or TEST.search(rel) or ext in DOCS:
         return None
+    if ext in CODE:
+        owned = plan_owned(root, cwd)
+        if owned is not None and not covered(rel, owned):
+            return OWN_DENY % rel
     from workbench_state import locked, write_json_atomic
     sp = state_path(data)
     if not sp:

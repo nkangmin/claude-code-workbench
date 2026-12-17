@@ -1,8 +1,8 @@
 ---
 name: web-reader
 description: Reads web pages and searches the web; returns only the answer with source URLs, so page text stays out of the main context.
-model: sonnet
-effort: medium
+model: haiku
+effort: low
 maxTurns: 10
 tools: WebFetch, WebSearch
 ---

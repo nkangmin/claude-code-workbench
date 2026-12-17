@@ -338,6 +338,27 @@ def mode_note(folder, key, prompt):
     return SWITCH.format(m=target, c=current)
 
 
+FILE_REF = re.compile(r"[\w./\\-]*[\w-]\.(?:py|pyw|ts|tsx|js|jsx|mjs|go|rs|java|kt|cs|rb|php|c|h|cpp|swift|sh|ps1|sql|html|css|vue)\b", I)
+ITEMS = re.compile(r"(?m)^\s*(?:\d+[.)]|[-*])\s+\S")
+
+
+def size_note(prompt):
+    """A dispatch spec for an explicit multi-file or multi-part change request, else "" (a plain prompt costs 0 bytes).
+
+    L2 signal: an action word plus 2+ named code files or 3+ list items. k comes from the Amdahl-style
+    optimal_parallel_agents (p grows with the parts, coordination cost fixed)."""
+    if not ACTION.search(prompt) or asking(prompt):
+        return ""
+    files = {m.group(0).replace("\\", "/").lower() for m in FILE_REF.finditer(prompt)}
+    parts = max(len(files), len(ITEMS.findall(prompt)) if len(ITEMS.findall(prompt)) >= 3 else 0)
+    if parts < 2:
+        return ""
+    from workbench_math import optimal_parallel_agents
+    k = optimal_parallel_agents(min(0.9, 0.25 * parts), 0.12, 4)
+    return ("L2 (%d parts): scout(haiku) locates, short plan, then %s; tests decide, no LLM review."
+            % (parts, "%d implementers (sonnet), one file set each" % k if k > 1 else "one implementer"))
+
+
 def route(prompt, folder, key):
     notes = []
     for pattern, note in ROUTES:
@@ -346,6 +367,10 @@ def route(prompt, folder, key):
         if pattern.search(prompt):
             notes.append(note)
             break
+    if not notes:
+        sized = size_note(prompt)
+        if sized:
+            notes.append(sized)
     extra = mode_note(folder, key, prompt)
     if extra:
         notes.append(extra)
