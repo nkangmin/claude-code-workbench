@@ -402,6 +402,45 @@ class ModeHooks(unittest.TestCase):
             self.assertEqual(self.hook("workbench_stop.py", call, "coding"), "")
             self.assertIn("doc_lint.py", self.hook("workbench_stop.py", call, "document"))
 
+    def test_stop_gate_research_and_data_modes(self):
+        def turn(path, *then):
+            items = [{"type": "user", "message": {"role": "user", "content": "go"}},
+                     {"type": "assistant", "message": {"role": "assistant", "content": [
+                         {"type": "tool_use", "name": "Write", "input": {"file_path": path}}] + list(then)}}]
+            return items
+
+        check = {"type": "tool_use", "name": "Bash", "input": {"command": "python research_ledger.py notes.md"}}
+        cases = [("notes.md", (), "research", "research_ledger.py"), ("rows.csv", (), "data", "data_profile.py"),
+                 ("notes.md", (check,), "research", ""), ("rows.csv", (), "research", ""),
+                 ("notes.md", (), "data", ""), ("rows.csv", (), "coding", "")]
+        for path, then, mode, expect in cases:
+            with tempfile.TemporaryDirectory() as tmp:
+                log = Path(tmp, "t.jsonl")
+                log.write_text("".join(json.dumps(e) + "\n" for e in turn(path, *then)), encoding="utf-8")
+                call = {"transcript_path": str(log), "stop_hook_active": False}
+                out = self.hook("workbench_stop.py", call, mode)
+                self.assertEqual(bool(expect), expect in out and "block" in out, (path, mode, out))
+                if expect:
+                    call["stop_hook_active"] = True  # blocks once per turn
+                    self.assertEqual(self.hook("workbench_stop.py", call, mode), "")
+
+
+class ModeParity(unittest.TestCase):
+    """The mode list lives in workbench_modes; standalone copies must not drift."""
+
+    def test_copies_match_single_source(self):
+        sys.path.insert(0, str(ROOT / "setup" / "hooks"))
+        sys.path.insert(0, str(ROOT / "setup" / "skills" / "mode-undo"))
+        import workbench_modes as wm
+        import mode_backup
+        import catalog_render
+        self.assertEqual(wm.MODES, mode_backup.MODES)
+        self.assertEqual(set(wm.MODES), set(catalog_render.MODE_NAMES["en"]))
+        self.assertEqual(set(wm.TOOLS), set(wm.MODES))
+        for mode, tool in wm.TOOLS.items():
+            self.assertTrue((ROOT / "setup" / "skills" / mode / tool).is_file(), (mode, tool))
+        self.assertIn("workbench_modes.py", install.HOOKS)
+
 
 FAKE_CLAUDE = r'''
 import json, os, sys

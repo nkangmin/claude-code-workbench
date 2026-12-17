@@ -84,7 +84,7 @@ KO = {
 }
 # Text of the EN blocks that CLAUDE.md already says to install.py users; only plugin users get it.
 PLUGIN_ONLY = (", always pass the model", "; pass paths and line ranges, never history")
-TOOLS = {"coding": "code_map.py", "document": "doc_lint.py", "research": "research_ledger.py", "data": "data_profile.py"}
+from workbench_modes import TOOLS  # noqa: E402
 MARKER = "<!-- workbench:modes -->"
 COACH = ("Coach mode (the user is a beginner; reply in their language): after each change say in plain "
          "words what changed, how to check it and what to do next, and explain any jargon.")

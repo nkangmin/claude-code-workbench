@@ -4,7 +4,7 @@ or script after the last edit (looking around does not count), ask Claude once t
 gstack and taskmaster Stop gates).
 
 It blocks at most once per turn (stop_hook_active). Edits to .md/.txt and other
-notes do not count, except in document mode, where documents are what gets checked. Turn off with WORKBENCH_DISABLED_HOOKS=stop.
+notes do not count, except in document, research and data mode, where their own files are what gets checked (workbench_modes.GATES). Turn off with WORKBENCH_DISABLED_HOOKS=stop.
 """
 import json
 import os
@@ -14,6 +14,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from workbench_nudge import entries  # noqa: E402
+from workbench_modes import GATES  # noqa: E402
 from workbench_session import active_mode  # noqa: E402
 
 EDITS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
@@ -22,8 +23,6 @@ DOCS = (".md", ".txt", ".rst")
 NOTES = DOCS + (".json", ".yaml", ".yml", ".toml", ".csv", ".lock")
 REASON = ("Workbench: you edited code this turn and verified nothing after the last edit. "
           "Run a test or check and show the result, or say plainly what was not verified and why.")
-DOC_REASON = ("Workbench: you edited documents this turn and checked nothing after the last edit. "
-              "Run doc_lint.py on them and show the result, or say plainly what was not checked and why.")
 
 
 CHECKERS = set("""pytest py.test tox nox jest vitest mocha ava playwright cypress karma phpunit pest rspec rake
@@ -146,13 +145,13 @@ def main():
         data = json.loads(sys.stdin.buffer.read())
         if data.get("stop_hook_active"):
             return 0
-        document = active_mode() == "document"
-        ignored = tuple(n for n in NOTES if n not in DOCS) if document else NOTES
+        counted, reason = GATES.get(active_mode(), ((), REASON))
+        ignored = tuple(n for n in NOTES if n not in counted)
         block = unverified(entries(data["transcript_path"]), ignored)
     except Exception:
         return 0
     if block:
-        print(json.dumps({"decision": "block", "reason": DOC_REASON if document else REASON}))
+        print(json.dumps({"decision": "block", "reason": reason}))
     return 0
 
 
