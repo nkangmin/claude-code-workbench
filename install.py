@@ -590,6 +590,58 @@ def clean_legacy(root, apply):
     return 0
 
 
+STATUSLINE, STATUS_RECORD = "workbench_statusline.py", "workbench-statusline.json"
+
+
+def statusline(root, apply, replace=False, uninstall=False):
+    """Set (or put back) only the statusLine setting and its script; hooks are not touched."""
+    settings_path, record_path = root / "settings.json", root / STATUS_RECORD
+    settings, record = load_json(settings_path, {}), load_json(record_path, {})
+    source, target = SOURCE / "hooks" / STATUSLINE, root / "hooks" / STATUSLINE
+    current = settings.get("statusLine")
+    if uninstall:
+        if not record:
+            return 0
+        if current == record["ours"]:
+            if record.get("previous") is None:
+                del settings["statusLine"]
+            else:
+                settings["statusLine"] = record["previous"]
+        print("Status line: restore the setting from before%s" % ("" if apply else " (dry run)"))
+    else:
+        ours = {"type": "command", "command": '"%s" "%s"' % (Path(sys.executable).as_posix(), target.as_posix())}
+        mine = bool(record) and current == record.get("ours")
+        if current is not None and not mine and current != ours and not replace:
+            print("You already have a status line, so nothing was changed:\n  %s\nTo replace it (it is saved and put"
+                  " back on --uninstall) add --replace-statusline." % json.dumps(current, ensure_ascii=False))
+            return 1
+        if target.exists() and digest(target) not in (digest(source), record.get("sha")) and not replace:
+            print("hooks/%s exists and differs; nothing was changed (--replace-statusline overwrites it)." % STATUSLINE)
+            return 1
+        previous = record.get("previous") if mine else current if current != ours else None
+        record = {"ours": ours, "previous": previous, "sha": digest(source)}
+        settings["statusLine"] = ours
+        print("Status line: set statusLine to hooks/%s%s" % (STATUSLINE, "" if apply else " (dry run; add --apply)"))
+    if not apply:
+        return 0
+    need_writable(settings_path)
+    root.mkdir(parents=True, exist_ok=True)
+    print("Backup: %s" % backup(root))
+    if not uninstall:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if target.exists() and digest(target) != digest(source):
+            shutil.copy2(target, target.with_name(target.name + ".before"))
+        shutil.copyfile(source, target)
+    write(settings_path, json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
+    if uninstall:
+        if target.exists() and digest(target) == record["sha"]:
+            target.unlink()
+        record_path.unlink()
+    else:
+        write(record_path, json.dumps(record, indent=2, ensure_ascii=False) + "\n")
+    return 0
+
+
 def check(root, settings, record, md):
     """What differs between the installed copy and this repo. Writes nothing."""
     problems = []
@@ -634,6 +686,10 @@ def main(argv=None):
     mode.add_argument("--check", action="store_true")
     ap.add_argument("--clean-legacy", action="store_true",
                     help="with the plugin enabled, remove hook copies from settings.json (dry run without --apply)")
+    ap.add_argument("--statusline", action="store_true",
+                    help="only set the five-mode status line (dry run without --apply); works beside the plugin")
+    ap.add_argument("--replace-statusline", action="store_true", help="with --statusline: replace your own status line")
+    ap.add_argument("--dock", action="store_true", help="with --apply: start the clickable mode bar at login")
     ap.add_argument("--lean", action="store_true")
     ap.add_argument("--stop-gate", action="store_true")
     ap.add_argument("--agents", action="store_true",
@@ -648,6 +704,19 @@ def main(argv=None):
         if args.uninstall or args.check:
             ap.error("--clean-legacy works alone or with --apply")
         return clean_legacy(root, args.apply)
+    if args.statusline or args.dock:
+        if args.check or args.uninstall:
+            ap.error("--statusline and --dock work alone or with --apply")
+        if args.dock:
+            if not args.apply:
+                print("Dock: would start tools/workbench_dock.py at login (dry run; add --apply)")
+            else:
+                sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))
+                import workbench_dock
+                print("Dock starts at login: %s" % workbench_dock.autostart(True))
+        return statusline(root, args.apply, args.replace_statusline) if args.statusline else 0
+    if args.uninstall:
+        statusline(root, True, uninstall=True)
     settings_path, md_path, manifest_path = root / "settings.json", root / "CLAUDE.md", root / MANIFEST
     settings = load_json(settings_path, {})
     old_manifest = root / OLD_MANIFEST

@@ -42,3 +42,8 @@
 - 전체 테스트 약 5분. 중간엔 대상 테스트만.
 - Phase 2·4는 사용자 설정을 옮김: 모든 변경은 백업 먼저, 테스트는 임시 `--claude-dir`에서.
 - dock의 tkinter(8.6 확인)는 창 동작을 CI에서 검증 못 함. 화면 확인은 따로.
+
+## Phase 1 결과
+
+- 실행 중인 Desktop Code 세션에서 시험용 statusLine을 설정했으나 호출되지 않았음(약 20초 관찰, 새 세션은 미확인). 새 세션 확인법: 설치 후 `~/.claude/workbench-state/statusline-seen` 갱신 여부.
+- dock의 작업 모드 클릭은 현재 `/<mode>`를 복사함. `/mode-pick`이 생기는 단계에서 `command_for`만 바꿈.

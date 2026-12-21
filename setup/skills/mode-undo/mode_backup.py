@@ -93,6 +93,21 @@ class Store:
         except (OSError, UnicodeError):
             return None
 
+    def mode_before(self):
+        """The mode a switch starts from. A dock click already wrote the new mode, so take the recorded previous one."""
+        try:
+            pending = json.loads((self.root / "workbench-state" / "pending-picker.json").read_text(encoding="utf-8"))
+            if not pending["consumed"] and pending["mode"] == self.mode():
+                return pending["previous"]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        return self.mode()
+
+    def consume_pending(self):
+        path = self.root / "workbench-state" / "pending-picker.json"
+        if path.exists() and not self.dry:
+            path.unlink()
+
     # -- backup chain
     def promote(self):
         """With no current backup, the newest older one becomes current."""
@@ -228,7 +243,7 @@ def push_core(store, data, mode):
         raise Bad("expected one backup object")
     data.setdefault("version", 1)
     data.setdefault("createdAt", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
-    data.setdefault("modeBefore", store.mode())
+    data.setdefault("modeBefore", store.mode_before())
     for name in KEYS:
         data.setdefault(name, [])
     check(data)
@@ -741,7 +756,7 @@ def judge(mode, ident, desc, on, protected, ref, enabled_kind="local", kind="ski
 
 def plan_core(store, mode, lang, project_dir, extra):
     ptext = project_text(project_dir)
-    plan = {"mode": mode, "lang": lang, "modeBefore": store.mode(), "auto_enable": [], "auto_disable": [], "keep": [],
+    plan = {"mode": mode, "lang": lang, "modeBefore": store.mode_before(), "auto_enable": [], "auto_disable": [], "keep": [],
             "manual_only": [], "plugins": "ok"}
     bucket = {"enable": plan["auto_enable"], "disable": plan["auto_disable"], "keep": plan["keep"]}
     for item in scan_local(store):
@@ -903,13 +918,13 @@ def apply_plan(store, args):
     if mode not in MODES:
         raise Bad("plan mode must be one of %s" % ", ".join(MODES))
     lang = lang_of(args) if args.lang else (plan.get("lang") if plan.get("lang") in ("ko", "en") else "en")
-    if "modeBefore" in plan and plan["modeBefore"] != store.mode():
+    if "modeBefore" in plan and plan["modeBefore"] != store.mode_before():
         raise Bad("the plan is stale: the mode changed since it was made. Run plan-mode again and apply the new plan.")
     moves, plugins, bad = planned(plan)
     resolved = resolve_ops(plugins, store.dry, lang)
     resolved["failed"] += bad
     store.promote()
-    out = apply_batch(store, move_entries(store, moves), resolved, mode, str(plan.get("mode_text") or mode), store.mode(),
+    out = apply_batch(store, move_entries(store, moves), resolved, mode, str(plan.get("mode_text") or mode), store.mode_before(),
                       lang=lang)
     out.update({"dryRun": store.dry, "unchanged": resolved["unchanged"],
                 "manual_only": resolved["manual_only"] + [m for m in plan.get("manual_only") or [] if isinstance(m, dict)]})

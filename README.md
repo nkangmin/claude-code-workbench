@@ -87,6 +87,17 @@ Hooks are Python 3 standard library scripts in [setup/hooks](setup/hooks), run l
 
 **For one project:** copy [templates/basic](templates/basic) into the project root and fill in the `<...>` lines.
 
+## Mode bar
+
+```bash
+python3 tools/workbench_dock.py                            # clickable bar above the taskbar
+python3 install.py --statusline --apply                    # terminal CLI status line with the five modes
+python3 install.py --dock --statusline --apply             # both, and the bar starts at login
+```
+
+A click on a work mode copies the command and brings Claude forward; you press Enter. 기본 (default) restores the
+baseline. The Desktop app did not run a custom status line when we tried it, so use the bar there.
+
 ## What it looks like
 Preview (`python3 install.py --agents`, paths shortened):
 ```text
