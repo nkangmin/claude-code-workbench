@@ -63,7 +63,7 @@ def handlers(settings):
 def hook_names(handler):
     args = handler.get("args")
     text = " ".join(map(str, [handler.get("command", "")] + (args if isinstance(args, list) else [])))
-    return [name for name in install.HOOKS if name in text]
+    return [name for name in install.HOOKS if name in text or install.OLD + name[len("workbench"):] in text]
 
 
 def dispatch_event(handler):
@@ -99,9 +99,16 @@ def check_hooks(report, root, settings, layers):
     for layer in layers:
         plugins.update(as_dict(layer.get("enabledPlugins")))
     plugin = any(k.startswith(("workbench@", "starter-kit@")) and v is True for k, v in plugins.items())
+    old = [h for h in handlers(settings) if (install.leftover_script(root, h) or "").startswith(install.OLD)]
+    if old and not plugin:
+        report.add("FAIL", "%d settings.json hooks still run the old %s_* scripts" % (len(old), install.OLD),
+                   "run python install.py --apply")
+    if str(as_dict(settings.get("statusLine")).get("command", "")).find(install.OLD + "_statusline.py") >= 0:
+        report.add("FAIL", "statusLine still runs %s_statusline.py" % install.OLD,
+                   "run python install.py %s--apply" % ("--clean-legacy " if plugin else ""))
     if ours and plugin:
         report.add("FAIL", "install.py hooks and the workbench plugin are both enabled, so hooks fire twice",
-                   "disable the workbench plugin in /plugin, or run python install.py --uninstall")
+                   "run python install.py --clean-legacy --apply")
     elif not (ours or plugin or record):
         report.add("WARN", "no workbench hooks are enabled", "run python install.py --apply or enable the plugin")
     else:

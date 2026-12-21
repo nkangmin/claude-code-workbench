@@ -486,6 +486,110 @@ def backup(root):
     return folder
 
 
+OUR_SCRIPT = re.compile(r"[\\/]hooks[\\/]((?:%s|workbench)_\w+\.py)" % OLD)
+
+
+def leftover_script(root, handler):
+    """The script name when a settings.json command runs a copy of our hook from <root>/hooks, else None."""
+    if not isinstance(handler, dict):
+        return None
+    args = handler.get("args")
+    text = " ".join(map(str, [handler.get("command", "")] + (args if isinstance(args, list) else [])))
+    text = text.replace("\\", "/")
+    bases = [root.as_posix()]
+    if root == Path("~/.claude").expanduser().resolve():
+        bases += ["$HOME/.claude", "~/.claude"]
+    for match in OUR_SCRIPT.finditer(text):
+        name = match.group(1)
+        ours = renamed(name) in HOOKS or name == OLD + "_statusline.py"
+        if ours and any(text[:match.start()].lower().endswith(b.lower()) for b in bases):
+            return name
+    return None
+
+
+def plugin_guard(root, settings):
+    """The installed folder of an enabled workbench plugin whose own hooks include the guard, else None."""
+    enabled = settings.get("enabledPlugins")
+    installed = load_json(root / "plugins" / "installed_plugins.json", {}).get("plugins", {})
+    for key, on in (enabled.items() if isinstance(enabled, dict) else []):
+        if on is not True or not key.startswith(("workbench@", "starter-kit@")):
+            continue
+        for entry in installed.get(key, []):
+            hooks = Path(entry.get("installPath", "")) / "hooks"
+            try:
+                text = (hooks / "hooks.json").read_text(encoding="utf-8")
+            except OSError:
+                continue
+            for name in (OLD, "workbench"):
+                if "%s_dispatch.py" % name in text and "pre-bash" in text and (hooks / (name + "_guard.py")).is_file():
+                    return hooks
+    return None
+
+
+def clean_legacy(root, apply):
+    """Remove the copies of our hooks that run beside an enabled plugin. Values, deny rules, skills and
+    agents stay. Hook files are moved into the backup folder, never deleted."""
+    settings_path = root / "settings.json"
+    settings = load_json(settings_path, {})
+    if not plugin_guard(root, settings):
+        print("No enabled workbench plugin with its own guard was found, so these hooks may be your only protection."
+              " Nothing was changed. To move an old install to the new names: python3 install.py --apply")
+        return 1
+    removed, events = [], settings.get("hooks") if isinstance(settings.get("hooks"), dict) else {}
+    for event, groups in list(events.items()):
+        if not isinstance(groups, list):
+            continue
+        kept = []
+        for group in groups:
+            inner = group.get("hooks") if isinstance(group, dict) else None
+            if not isinstance(inner, list):
+                kept.append(group)
+                continue
+            left = [h for h in inner if not leftover_script(root, h)]
+            removed += ["%s: %s" % (event, leftover_script(root, h)) for h in inner if leftover_script(root, h)]
+            if left:
+                kept.append(dict(group, hooks=left))
+        if kept:
+            events[event] = kept
+        else:
+            del events[event]
+    if "hooks" in settings and not events:
+        del settings["hooks"]
+    if leftover_script(root, settings.get("statusLine")):
+        removed.append("statusLine: %s" % leftover_script(root, settings.pop("statusLine")))
+    names = [renamed(n) for n in HOOKS] + HOOKS + [OLD + n[len("workbench"):] for n in HOOKS] + [OLD + "_statusline.py"]
+    files = sorted({root / "hooks" / n for n in names if (root / "hooks" / n).is_file()})
+    print("Target: %s" % root)
+    for item in removed:
+        print("  - remove settings.json %s" % item)
+    for path in files:
+        print("  - move hooks/%s to the backup folder" % path.name)
+    if not removed and not files:
+        print("  - nothing to clean")
+        return 0
+    if not apply:
+        print("Dry run: nothing was written. Add --apply to clean up.")
+        return 0
+    manifests = [p for p in (root / MANIFEST, root / OLD_MANIFEST) if p.exists()]
+    need_writable(settings_path, *manifests)
+    folder = backup(root)
+    print("Backup: %s" % folder)
+    (folder / "hooks").mkdir(exist_ok=True)
+    write(settings_path, json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
+    for path in files:
+        shutil.move(str(path), str(folder / "hooks" / path.name))
+    gone = {p.name for p in files}
+    for manifest in manifests:  # keep the rest of the record, so --uninstall still works
+        record = load_json(manifest, {})
+        record["files"] = {k: v for k, v in record.get("files", {}).items() if k not in gone}
+        record["hooks"] = [h for h in record.get("hooks", []) if not leftover_script(
+            root, {"command": h} if isinstance(h, str) else h)]
+        record["values"] = [v for v in record.get("values", []) if v[0] != ["statusLine"]]
+        write(manifest, json.dumps(record, indent=2, ensure_ascii=False) + "\n")
+    print("Cleaned. The plugin's hooks still run. Restart Claude Code.")
+    return 0
+
+
 def check(root, settings, record, md):
     """What differs between the installed copy and this repo. Writes nothing."""
     problems = []
@@ -528,6 +632,8 @@ def main(argv=None):
     mode.add_argument("--apply", action="store_true")
     mode.add_argument("--uninstall", action="store_true")
     mode.add_argument("--check", action="store_true")
+    ap.add_argument("--clean-legacy", action="store_true",
+                    help="with the plugin enabled, remove hook copies from settings.json (dry run without --apply)")
     ap.add_argument("--lean", action="store_true")
     ap.add_argument("--stop-gate", action="store_true")
     ap.add_argument("--agents", action="store_true",
@@ -538,6 +644,10 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     root = Path(args.claude_dir).expanduser().resolve()
+    if args.clean_legacy:
+        if args.uninstall or args.check:
+            ap.error("--clean-legacy works alone or with --apply")
+        return clean_legacy(root, args.apply)
     settings_path, md_path, manifest_path = root / "settings.json", root / "CLAUDE.md", root / MANIFEST
     settings = load_json(settings_path, {})
     old_manifest = root / OLD_MANIFEST

@@ -22,7 +22,8 @@ FLAG = re.compile(r"(?<![\w-])--[a-z][a-z-]+")
 
 
 def pages(root=ROOT):
-    return sorted([*root.glob("*.md"), *root.glob("docs/**/*.md")])
+    local = root / "SESSION_NOTES.md"  # a git-excluded scratchpad, not documentation
+    return sorted(p for p in [*root.glob("*.md"), *root.glob("docs/**/*.md")] if p != local)
 
 
 def broken_links(root=ROOT):
