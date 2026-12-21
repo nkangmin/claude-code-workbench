@@ -3,6 +3,8 @@
 Versions follow the plugin version in `setup/.claude-plugin/plugin.json`. Dates are when the change was pushed.
 
 ## Unreleased
+- **Tool matching:** after the checkbox picker, `tool_matcher.py` proposes plugins listed in the local official marketplace (Anthropic-written preselected, third-party only when checked). A cancelled or failed apply no longer saves the recent combination.
+- **Mode buttons (mod):** `mods/workbench-modebar` draws five mode buttons above the prompt. Not part of the plugin; load it with `--plugin-dir`.
 - **Default mode and picker:** no mode file now means `default` (no mode block, stop gate off). `/기본` / `/mode-default` reset; `/코딩` `/문서` `/데이터` `/리서치` open a two-stage checkbox picker (`skills/mode-pick`).
 - **Mode status line:** `install.py --statusline` shows the five work modes with the active one lit (terminal CLI).
 - **Leftover cleanup:** `python3 install.py --clean-legacy [--apply]` removes hook copies that run beside an enabled plugin (dry run by default, files go to `backups/`). `tools/doctor.py` now sees copies under the earlier name.

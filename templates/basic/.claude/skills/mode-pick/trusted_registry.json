@@ -1,0 +1,21 @@
+{
+ "marketplace": "claude-plugins-official",
+ "needs_auth": ["github", "linear", "asana", "slack", "atlassian", "notion", "supabase", "sentry", "vercel", "figma", "exa", "tavily", "firecrawl", "sonarqube"],
+ "languages": {"python": "pyright-lsp", "javascript": "typescript-lsp", "typescript": "typescript-lsp", "go": "gopls-lsp",
+  "rust": "rust-analyzer-lsp", "java": "jdtls-lsp", "kotlin": "kotlin-lsp", "ruby": "ruby-lsp", "php": "php-lsp",
+  "swift": "swift-lsp", "c/c++": "clangd-lsp", "csharp": "csharp-lsp"},
+ "picks": {
+  "coding": {
+   "build": ["feature-dev", "context7"],
+   "refactor": ["code-simplifier"],
+   "test": ["playwright"],
+   "review": ["code-review", "pr-review-toolkit", "security-guidance", "sonarqube"],
+   "design": ["frontend-design", "figma"],
+   "ops": ["commit-commands", "github", "sentry", "vercel"],
+   "explain": ["explanatory-output-style"]
+  },
+  "document": {"tech": ["claude-md-management", "context7"], "report": ["notion"], "proposal": ["notion"]},
+  "data": {"collect": ["firecrawl"], "model": ["huggingface-skills"], "sql": ["supabase", "data-engineering"], "auto": ["data-engineering"]},
+  "research": {"tech": ["context7", "exa"], "market": ["exa", "tavily"], "topic": ["tavily"], "fact": ["exa"]}
+ }
+}

@@ -1,0 +1,1 @@
+{ "name": "workbench-modebar", "version": "0.1.0", "description": "Five work-mode buttons above the prompt", "types": "./types/index.d.ts" }
