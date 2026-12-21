@@ -1,19 +1,51 @@
-# Pick a task, then switch mode (shared by /coding, /document, /data, /research and their Korean names)
+# Pick a task, then switch mode (/coding, /document, /data, /research, Korean names, /mode-default)
 
-Script: `pick.py` in this folder (`PICK`; run like `MB` in `../mode-undo/SWITCH.md`). Always add `--lang ko|en`.
-Read `../mode-undo/SWITCH.md` too. Pass each `calls[i]` payload to AskUserQuestion unchanged, one call at a time.
+Scripts here: `pick.py` (`PICK`, always `--lang ko|en`), `tool_matcher.py`, `auth_check.py`; `MB` is `mode_backup.py`
+(run as in `../mode-undo/SWITCH.md`, read it too). Do the 8 steps in order. `--dry-run` stops before apply and writes
+nothing. Cancel at any point: change nothing, save nothing. Never claim a swap that `MB verify` did not show.
 
-1. `PICK stage1 MODE`. If there is a recent-combination call and the user takes it, go to step 4 with its labels.
-   Otherwise ask the categories. A question left unanswered means none from that half.
-2. `PICK stage2 MODE "Category" ...` with the chosen labels, then ask every call. Sub-tasks are optional.
-3. Nothing chosen or cancelled: stop, change nothing (also with `--dry-run`).
-4. `python3 tool_matcher.py MODE "Category" "Sub-task" ... --project PROJECT_FOLDER --out FILE` (FILE in a temp folder).
-   Show each `ask` item with its source and let the user check which to install (none is preselected); run it again
-   with `--allow NAME` for the checked ones only. Tell them `needs_auth` items need their own sign-in.
-5. SWITCH.md's plan and apply steps for MODE (add `--file FILE` to `plan-mode`), with its "Apply this plan?"
-   confirmation and `--dry-run`. Only this sets the mode.
-6. Only after the apply succeeded: `PICK save MODE "Category" "Sub-task" ...` (or `PICK save MODE --recent`). Cancel,
-   failure or `--dry-run`: never save. Free text from "Other" is not a label: leave it out and treat it as the task.
-7. Start the task text, if any, with the selection in mind. No task text: say what was selected and wait.
+### 1. Button / mode
+MODE is the pressed button or command. Default: `MB reset-to-default --dry-run`, show everything that will be
+disconnected per layer, ask "Reset to default?", then `MB reset-to-default`, `MB verify`, and go to step 7.
 
-Coding: never ask which programming language. Run `PICK detect PROJECT_FOLDER` and use what it lists.
+### 2. Language and categories
+Confirm the detected conversation language (한국어 / English). Then `PICK stage1 MODE` and pass each `calls[i]` to
+AskUserQuestion unchanged (categories are 2 pages of 4; a recent combination, if taken, skips to step 4).
+Coding only: also run `PICK detect PROJECT_FOLDER` and use the languages from the manifests without asking; in an empty
+(greenfield) project propose one stack with a one-line reason and confirm it.
+
+### 3. Sub-tasks
+`PICK stage2 MODE "Category" ...`, ask every call. Sub-tasks are optional. No category at all: stop.
+Text typed in "Other" is not a label: treat it as the task.
+
+### 4. Discovery
+`tool_matcher.py MODE "Category" "Sub-task" ... --project PROJECT_FOLDER`. It reports 4 classes (plugins, MCP,
+external skills, local skills); show every class, "없음" when empty. `missing` items are not installed.
+
+### 5. Explain every item
+For each: type badge, trust badge (공식 인증 / 비공식·인기 / 로컬), what it is, why it fits the chosen sub-tasks
+(in Korean), source (`runs` for MCP), login needed with env var names (never values). Kit skills may share one line.
+
+### 6. Include, log in, apply
+- Checkboxes (4 options per question) for every plugin, MCP and external skill: checked = include, none preselected.
+  Cancel = change nothing, save nothing.
+- `auth_check.py`; if `needsRenewal`, ask permission, run `claude auth login` in the user's terminal tool (the user
+  signs in in the browser; never type credentials), then run `auth_check.py` again. Declined: note it as deferred.
+  MCP OAuth: tell the user to sign in through `/mcp`. They set env vars themselves.
+- Run the matcher again with `--out FILE` (temp folder), `--allow NAME` for each checked `third_party` item and
+  `--exclude NAME` for each unchecked other item.
+- `MB plan-mode MODE --lang L --file FILE --save-plan`, `MB render-cards --plan PLANFILE` (remove unwanted local
+  entries from the plan), ask "Apply this plan?", then `MB apply-plan --plan PLANFILE`. This alone sets the mode.
+- Only after it succeeded: `PICK save MODE "Category" "Sub-task" ...` (or `--recent`), which writes
+  `workbench-state/active-task.json`. Then `MB verify` and print Before -> After for the 4 layers.
+  Report `failed`, `conflicts`, `manual_only`. Undo: `/mode-undo`.
+
+### 7. Handoff
+Write `SESSION_NOTES.md` in the project folder yourself (new section on top, keep the rest): mode, language,
+categories, sub-tasks, items `MB verify` showed, deferred logins, and a resume prompt with any task text.
+If nothing failed and verify shows the change, show:
+"플러그인·MCP·스킬·로컬스킬 실제 적용과 자동 핸드오프(`SESSION_NOTES.md`)가 완료되었습니다. 변경된 도구를 완전히 반영하려면 **지금 새 세션을 열어주세요.** 새 세션을 열면 모드바가 자동으로 표시되며 바로 작업을 이어갈 수 있습니다."
+Otherwise do not show it; say what did and did not change.
+
+### 8. New session
+Note that the modebar loads by itself in the new session. Stop here; the task continues there.

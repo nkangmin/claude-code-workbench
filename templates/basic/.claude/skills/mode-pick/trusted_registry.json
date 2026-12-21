@@ -1,21 +1,300 @@
 {
  "marketplace": "claude-plugins-official",
- "needs_auth": ["github", "linear", "asana", "slack", "atlassian", "notion", "supabase", "sentry", "vercel", "figma", "exa", "tavily", "firecrawl", "sonarqube"],
- "languages": {"python": "pyright-lsp", "javascript": "typescript-lsp", "typescript": "typescript-lsp", "go": "gopls-lsp",
-  "rust": "rust-analyzer-lsp", "java": "jdtls-lsp", "kotlin": "kotlin-lsp", "ruby": "ruby-lsp", "php": "php-lsp",
-  "swift": "swift-lsp", "c/c++": "clangd-lsp", "csharp": "csharp-lsp"},
+ "needs_auth": [
+  "github",
+  "linear",
+  "asana",
+  "slack",
+  "atlassian",
+  "notion",
+  "supabase",
+  "sentry",
+  "vercel",
+  "figma",
+  "exa",
+  "tavily",
+  "firecrawl",
+  "sonarqube",
+  "gitlab",
+  "firebase",
+  "terraform"
+ ],
+ "languages": {
+  "python": "pyright-lsp",
+  "javascript": "typescript-lsp",
+  "typescript": "typescript-lsp",
+  "go": "gopls-lsp",
+  "rust": "rust-analyzer-lsp",
+  "java": "jdtls-lsp",
+  "kotlin": "kotlin-lsp",
+  "ruby": "ruby-lsp",
+  "php": "php-lsp",
+  "swift": "swift-lsp",
+  "c/c++": "clangd-lsp",
+  "csharp": "csharp-lsp"
+ },
  "picks": {
   "coding": {
-   "build": ["feature-dev", "context7"],
-   "refactor": ["code-simplifier"],
-   "test": ["playwright"],
-   "review": ["code-review", "pr-review-toolkit", "security-guidance", "sonarqube"],
-   "design": ["frontend-design", "figma"],
-   "ops": ["commit-commands", "github", "sentry", "vercel"],
-   "explain": ["explanatory-output-style"]
+   "build": [
+    "feature-dev"
+   ],
+   "refactor": [
+    "code-simplifier"
+   ],
+   "review": [
+    "code-review",
+    "pr-review-toolkit",
+    "security-guidance",
+    "sonarqube"
+   ],
+   "design": [
+    "frontend-design",
+    "figma"
+   ],
+   "ops": [
+    "commit-commands",
+    "sentry",
+    "vercel"
+   ],
+   "explain": [
+    "explanatory-output-style"
+   ]
   },
-  "document": {"tech": ["claude-md-management", "context7"], "report": ["notion"], "proposal": ["notion"]},
-  "data": {"collect": ["firecrawl"], "model": ["huggingface-skills"], "sql": ["supabase", "data-engineering"], "auto": ["data-engineering"]},
-  "research": {"tech": ["context7", "exa"], "market": ["exa", "tavily"], "topic": ["tavily"], "fact": ["exa"]}
+  "document": {
+   "tech": [
+    "claude-md-management"
+   ],
+   "report": [
+    "notion"
+   ],
+   "proposal": [
+    "notion"
+   ]
+  },
+  "data": {
+   "collect": [
+    "firecrawl"
+   ],
+   "model": [
+    "huggingface-skills"
+   ],
+   "sql": [
+    "supabase",
+    "data-engineering"
+   ],
+   "auto": [
+    "data-engineering"
+   ]
+  },
+  "research": {
+   "tech": [
+    "exa"
+   ],
+   "market": [
+    "exa",
+    "tavily"
+   ],
+   "topic": [
+    "tavily"
+   ],
+   "fact": [
+    "exa"
+   ]
+  }
+ },
+ "mcp": {
+  "coding": {
+   "build": [
+    "context7"
+   ],
+   "debug": [
+    "playwright"
+   ],
+   "refactor": [
+    "serena"
+   ],
+   "test": [
+    "playwright"
+   ],
+   "review": [
+    "github",
+    "gitlab"
+   ],
+   "design": [],
+   "ops": [
+    "github",
+    "terraform",
+    "firebase"
+   ],
+   "explain": [
+    "serena",
+    "context7"
+   ]
+  },
+  "document": {
+   "report": [
+    "linear"
+   ],
+   "proposal": [],
+   "tech": [
+    "context7"
+   ],
+   "mail": [],
+   "slides": [],
+   "edit": [],
+   "translate": [],
+   "form": []
+  },
+  "data": {
+   "collect": [
+    "playwright"
+   ],
+   "clean": [],
+   "explore": [],
+   "stats": [],
+   "model": [],
+   "chart": [],
+   "sql": [],
+   "auto": [
+    "github"
+   ]
+  },
+  "research": {
+   "market": [],
+   "tech": [
+    "context7",
+    "github"
+   ],
+   "paper": [],
+   "fact": [],
+   "legal": [],
+   "decide": [],
+   "product": [
+    "playwright"
+   ],
+   "topic": []
+  }
+ },
+ "skills": {
+  "coding": {
+   "build": [
+    "build-mcp-server"
+   ],
+   "debug": [],
+   "refactor": [],
+   "test": [],
+   "review": [],
+   "design": [
+    "playground"
+   ],
+   "ops": [],
+   "explain": [
+    "claude-automation-recommender"
+   ]
+  },
+  "document": {
+   "report": [
+    "project-artifact"
+   ],
+   "proposal": [
+    "trade-study-report"
+   ],
+   "tech": [],
+   "mail": [],
+   "slides": [],
+   "edit": [],
+   "translate": [],
+   "form": []
+  },
+  "data": {
+   "collect": [],
+   "clean": [],
+   "explore": [
+    "playground"
+   ],
+   "stats": [],
+   "model": [],
+   "chart": [
+    "playground"
+   ],
+   "sql": [],
+   "auto": [
+    "skill-creator"
+   ]
+  },
+  "research": {
+   "market": [],
+   "tech": [],
+   "paper": [],
+   "fact": [],
+   "legal": [],
+   "decide": [
+    "trade-study-report"
+   ],
+   "product": [],
+   "topic": []
+  }
+ },
+ "vendor_official": {
+  "context7": {
+   "host": "mcp.context7.com"
+  },
+  "github": {
+   "host": "api.githubcopilot.com"
+  },
+  "gitlab": {
+   "host": "gitlab.com"
+  },
+  "linear": {
+   "host": "mcp.linear.app"
+  },
+  "playwright": {
+   "npm": "@playwright/mcp"
+  },
+  "firebase": {
+   "npm": "firebase-tools"
+  }
+ },
+ "info": {
+  "plugins": {
+   "feature-dev": "기능 탐색·설계·구현·리뷰를 단계로 진행하는 플러그인",
+   "code-simplifier": "동작을 유지하며 코드를 단순하게 다듬는 플러그인",
+   "code-review": "변경 사항을 자동으로 리뷰하는 플러그인",
+   "pr-review-toolkit": "PR을 관점별로 점검하는 리뷰 도구 모음",
+   "security-guidance": "코드 작성 중 보안 위험을 알려 주는 플러그인",
+   "sonarqube": "SonarQube 정적 분석 결과를 연결하는 플러그인",
+   "frontend-design": "UI 디자인 방향을 잡아 주는 플러그인",
+   "figma": "Figma 디자인 파일을 읽어 오는 플러그인",
+   "commit-commands": "커밋·푸시·PR 작업 명령 모음",
+   "sentry": "Sentry 오류 기록을 조회하는 플러그인",
+   "vercel": "Vercel 배포를 다루는 플러그인",
+   "explanatory-output-style": "구현 이유를 함께 설명하는 출력 스타일",
+   "claude-md-management": "CLAUDE.md 점검·개선 플러그인",
+   "notion": "Notion 페이지를 읽고 쓰는 플러그인",
+   "firecrawl": "웹 페이지를 수집해 정리하는 플러그인",
+   "huggingface-skills": "Hugging Face 모델·데이터셋 작업 스킬 모음",
+   "supabase": "Supabase 데이터베이스를 다루는 플러그인",
+   "data-engineering": "데이터 파이프라인·SQL 작업 플러그인",
+   "exa": "Exa 웹 검색 플러그인",
+   "tavily": "Tavily 웹 검색 플러그인"
+  },
+  "mcp": {
+   "context7": "라이브러리의 최신 공식 문서를 조회하는 MCP 서버",
+   "playwright": "브라우저를 조작해 화면 동작을 확인하는 MCP 서버",
+   "serena": "코드 심볼 단위로 탐색·수정하는 MCP 서버",
+   "github": "GitHub 저장소·이슈·PR을 다루는 MCP 서버",
+   "gitlab": "GitLab 저장소·이슈·MR을 다루는 MCP 서버",
+   "terraform": "Terraform 레지스트리·작업 공간을 조회하는 MCP 서버(Docker 필요)",
+   "firebase": "Firebase 프로젝트를 다루는 MCP 서버",
+   "linear": "Linear 이슈·진행 상황을 조회하는 MCP 서버"
+  },
+  "skills": {
+   "build-mcp-server": "MCP 서버를 설계하고 만드는 절차 스킬",
+   "playground": "설정을 눈으로 조정하는 단일 HTML 화면을 만드는 스킬",
+   "claude-automation-recommender": "저장소를 분석해 훅·스킬·MCP를 추천하는 스킬",
+   "project-artifact": "프로젝트 현황 페이지를 만드는 스킬",
+   "trade-study-report": "비교 평가표를 점수와 결정 메모로 정리하는 스킬",
+   "skill-creator": "반복 작업을 스킬로 만들고 평가하는 스킬"
+  }
  }
 }

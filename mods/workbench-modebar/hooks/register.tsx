@@ -3,11 +3,11 @@ import type { Register } from 'claude-code'
 
 // id, label, skill that switches to it
 const MODES = [
-  ['default', '기본', 'mode-default'],
-  ['coding', '코딩', 'coding'],
-  ['document', '문서', 'document'],
-  ['data', '데이터', 'data'],
-  ['research', '리서치', 'research'],
+  ['default', 'Default', 'mode-default'],
+  ['coding', 'Coding', 'coding'],
+  ['document', 'Document', 'document'],
+  ['data', 'Data', 'data'],
+  ['research', 'Research', 'research'],
 ] as const
 
 const active = atom({ plugin: 'workbench-modebar', key: 'mode' } as const, 'default')

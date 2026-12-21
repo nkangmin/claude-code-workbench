@@ -58,7 +58,7 @@ TEAM = (["agents/%s.md" % n for n in ("chief-orchestrator", "scout", "architect"
 # --modes: work-mode switches with undo
 MODES = (["skills/%s/SKILL.md" % n for n in ("coding", "document", "research", "data", "mode-undo", "mode-reset",
                                           "기본", "mode-default", "코딩", "문서", "데이터", "리서치", "mode-pick")]
-         + ["skills/mode-pick/%s" % n for n in ("PICK.md", "pick.py", "taxonomy.json", "tool_matcher.py", "trusted_registry.json")]
+         + ["skills/mode-pick/%s" % n for n in ("PICK.md", "pick.py", "taxonomy.json", "tool_matcher.py", "trusted_registry.json", "auth_check.py")]
          + ["skills/mode-undo/mode_backup.py", "skills/mode-undo/SWITCH.md", "skills/mode-undo/catalog.json",
             "skills/mode-undo/catalog_render.py", "skills/coding/code_map.py",
             "skills/document/doc_lint.py", "skills/research/research_ledger.py", "skills/data/data_profile.py"])

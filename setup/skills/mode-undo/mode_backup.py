@@ -14,11 +14,21 @@
   cache-get KEY | cache-put KEY   research results, kept for 7 days (items as JSON on stdin or --file)
 One-call batch commands (a plan is JSON; plugin calls always use --scope user and never uninstall):
   plan-mode MODE [--lang ko|en] [--project-dir D] [--file EXTRA] [--out FILE | --save-plan]   scan local skills, agents and plugins -> one plan
+                         EXTRA = {"install":[{id,official,description}], "mcp":[{name,config}], "skills":[{name,source}]}
   apply-plan [--plan FILE|stdin] [--dry-run]    push the backup, move everything, toggle plugins, verify, set the mode
   undo-plan [--dry-run]                         the full reverse of the current backup, then pop it
   reset-exec [--include-orphans] [--clear-cache] [--dry-run]   back to the baseline (the backup is kept for /mode-undo)
   render-cards [--plan FILE|stdin | --from-plan MODE] [--lang L] [--html [OUT]] [--open]   cards via catalog_render.py
   live-cards [--lang ko|en] [--html [OUT]] [--open]   cards of the real on/off state (read-only; works from any folder)
+  verify                 Before -> After for the 4 layers (plugins, MCP servers, external skills, local skills/agents),
+                         read from disk and the CLI, plus every recorded change that is not in effect (exit 1)
+  clear-pending          drop MCP configs that plan-mode set aside (run on Cancel; apply-plan and plan-mode do it too)
+Four layers: plugins (`claude plugin enable|disable|install --scope user`; @synced ones too; workbench is never turned
+off), user MCP servers (`claude mcp add-json|remove --scope user`, only servers the modes added are ever removed),
+external skills (copied from <claude dir>/plugins/marketplaces into skills/, parked in skills-off/ when unwanted) and
+local skills/agents (moved). What the modes added or toggled is kept in workbench-state/managed.json; Default
+(reset-exec) removes managed MCP servers, parks managed external skills and puts plugins back as they were before modes.
+Removed MCP configs stay in the backup so undo restores them; env and header values are never printed.
 Env WORKBENCH_CLAUDE_BIN overrides the claude executable (a path or a JSON argv list).
 
 Files under --claude-dir (default ~/.claude): mode, mode-backup.json, mode-backup.history/, skills-off/,
@@ -46,6 +56,13 @@ PROTECTED = {"coding", "document", "research", "data", "mode-undo", "mode-reset"
 PROTECTED_AGENTS = {"scout", "web-reader", "reviewer", "chief-orchestrator", "guide"}
 FOLDERS = (("skills", "skills-off"), ("agents", "agents-off"))
 KEYS = {"plugins": ("id", "enabledBefore"), "connectors": ("name", "enabledBefore"), "skillMoves": ("name", "from", "to")}
+# optional backup lists (older backups lack them): allowed actions
+LAYER_ACTIONS = {"mcp": ("add", "remove"), "externalSkills": ("add", "park", "unpark")}
+EXT_REVERSE = {"add": "park", "park": "unpark", "unpark": "park"}
+LAYERS = ("plugins", "mcp", "externalSkills", "local")
+SECRET_KEYS = ("env", "headers")
+SERVER_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+SKILL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 
 
 class Bad(Exception):
@@ -189,6 +206,13 @@ def check(data):
         for item in items:
             if not isinstance(item, dict) or any(key not in item for key in keys):
                 raise Bad("a %s entry lacks %s" % (name, "/".join(keys)))
+    for name, actions in LAYER_ACTIONS.items():
+        items = data.get(name, [])
+        if not isinstance(items, list):
+            raise Bad("%s is not an array" % name)
+        for item in items:
+            if not isinstance(item, dict) or not isinstance(item.get("name"), str) or item.get("action") not in actions:
+                raise Bad("a %s entry lacks name/action" % name)
 
 
 def status(store, args):
@@ -231,7 +255,7 @@ def push_core(store, data, mode):
     data.setdefault("version", 1)
     data.setdefault("createdAt", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     data.setdefault("modeBefore", store.mode())
-    for name in KEYS:
+    for name in list(KEYS) + list(LAYER_ACTIONS):
         data.setdefault(name, [])
     check(data)
     rejected, moves, unchanged = [], [], []
@@ -254,7 +278,7 @@ def push_core(store, data, mode):
             continue
         moves.append({"name": source.name, "from": source.as_posix(), "to": target.as_posix()})
     data["skillMoves"] = moves
-    empty = not (data["plugins"] or data["connectors"] or moves)
+    empty = not (data["plugins"] or data["connectors"] or moves or data["mcp"] or data["externalSkills"])
     before = data["modeBefore"]
     same = (before or "").split("\n")[0] == mode if mode else before is None
     if empty and same:
@@ -354,10 +378,13 @@ def reset_plan(store, args):
         out[name] = [{key: item, "enabledBefore": True, "enabledAfter": False}
                      for item, (before, last) in sorted(seen.items()) if not before and last]
     moves = {}
+    external = {n.casefold() for n in load_managed(store)["skills"]}  # their own layer: parked by Default
     for data, filename in records:
         for entry in data["skillMoves"]:
             if not isinstance(entry["name"], str):
                 failed.append("%s: skipped a skillMoves entry whose name is not text" % filename)
+                continue
+            if entry["name"].casefold() in external:
                 continue
             moves.setdefault(entry["name"], [entry["from"], None])[1] = entry["to"]
     for name, (origin, last) in sorted(moves.items()):
@@ -375,7 +402,7 @@ def reset_plan(store, args):
     for on, off_name in FOLDERS:
         off = store.root / off_name
         for path in sorted(off.iterdir()) if off.is_dir() else []:
-            if path.name.startswith(".") or path.name in moves:
+            if path.name.startswith(".") or path.name in moves or (on == "skills" and path.name.casefold() in external):
                 continue
             if on == "skills":
                 if not path.is_dir():
@@ -486,6 +513,16 @@ REASONS_KO = {
 }
 
 
+def plugin_protected(pid):
+    """The workbench plugin carries the safety hooks: never turned off by a mode or by Default."""
+    return isinstance(pid, str) and pid.split("@")[0].casefold() == "workbench"
+
+
+def switchable(pid, have):
+    """User-scope plugins, and claude.ai @synced ones (`plugin disable x@synced --scope user` writes enabledPlugins)."""
+    return have.get("scope") == "user" or pid.endswith("@synced")
+
+
 def official_id(pid):
     return isinstance(pid, str) and "@" in pid and pid.rsplit("@", 1)[1] in OFFICIAL_MARKETPLACES
 
@@ -570,9 +607,9 @@ def claude_argv():
     return [found] if found else None
 
 
-def run_claude(prefix, args, timeout=60):
+def run_claude(prefix, args, timeout=60, env=None):
     try:
-        done = subprocess.run(prefix + args, capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        done = subprocess.run(prefix + args, capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL, env=env)
     except (OSError, subprocess.SubprocessError) as error:
         return None, str(error)
     return done.returncode, done.stdout.decode("utf-8", "replace")
@@ -626,6 +663,8 @@ def resolve_ops(wanted, dry, lang="en"):
     for action, pid in wanted:
         if action not in ("enable", "disable", "install") or not isinstance(pid, str) or not PLUGIN_ID.fullmatch(pid):
             out["failed"].append({"id": str(pid)[:80], "reason": "invalid plugin id or action"})
+        elif action == "disable" and plugin_protected(pid):
+            out["unchanged"].append({"id": pid, "reason": "protected (safety hooks)"})
         elif action == "install" and not official_id(pid):
             out["manual_only"].append({"kind": "plugin", "id": pid, "name": pid, "instruction": TEXT[lang]["install"]})
         else:
@@ -640,7 +679,7 @@ def resolve_ops(wanted, dry, lang="en"):
     if state is None:
         out["failed"] += [{"id": i, "reason": why} for _, i in valid]
         return out
-    out["prefix"] = prefix
+    out["prefix"], out["state"] = prefix, state
     for action, pid in valid:
         have = state.get(pid)
         if have is None:
@@ -648,7 +687,7 @@ def resolve_ops(wanted, dry, lang="en"):
                 out["ops"].append({"action": action, "id": pid, "enabledBefore": False})
             else:
                 out["unchanged"].append({"id": pid, "reason": "not installed"})
-        elif have["scope"] != "user":
+        elif not switchable(pid, have):
             out["manual_only"].append({"kind": "plugin", "id": pid, "name": pid, "instruction": TEXT[lang]["scope"]})
         elif action == "install" or have["enabled"] == (action == "enable"):
             out["unchanged"].append({"id": pid, "reason": "already so"})
@@ -667,12 +706,411 @@ def run_ops(resolved, done=None):
             failed.append({"id": op["id"], "reason": "%s failed twice" % op["action"]})
     if done:
         state, _ = plugin_state(prefix)
+        resolved["after"] = state
         for op in list(done):
             have = (state or {}).get(op["id"])
             if state is None or have is None or have["enabled"] != (op["action"] != "disable"):
                 done.remove(op)
                 failed.append({"id": op["id"], "reason": "state not changed after %s" % op["action"]})
     return done, failed
+
+
+# -- MCP servers and external skills (the two layers besides plugins and local items)
+def redact(value):
+    """Output copy with MCP configs (args, url, env, headers can all carry keys) and env/header values hidden;
+    the configs themselves stay in the backup file so undo can restore them."""
+    if isinstance(value, dict):
+        return {k: ("<hidden>" if k == "config" and isinstance(v, dict)
+                    else {kk: "<hidden>" for kk in v} if k in SECRET_KEYS and isinstance(v, dict)
+                    else "<hidden>" if k in SECRET_KEYS else redact(v)) for k, v in value.items()}
+    if isinstance(value, list):
+        return [redact(v) for v in value]
+    return value
+
+
+def managed_file(store):
+    return store.root / "workbench-state" / "managed.json"
+
+
+def load_managed(store):
+    """{"mcp": {name: {modes}}, "skills": {name: {source, modes}}, "plugins": {id: {enabledBefore}}}.
+    An unreadable file counts as empty: then nothing looks mode-added, so nothing is removed."""
+    try:
+        data = json.loads(managed_file(store).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        data = {}
+    out = {"version": 1}
+    for key in ("mcp", "skills", "plugins"):
+        part = data.get(key) if isinstance(data, dict) else None
+        out[key] = {k: v for k, v in part.items() if isinstance(k, str) and isinstance(v, dict)} if isinstance(part, dict) else {}
+        for v in out[key].values():
+            if not isinstance(v.get("modes", []), list):
+                v["modes"] = []
+    return out
+
+
+def save_managed(store, managed):
+    store.write(managed_file(store), json.dumps(managed, indent=2, ensure_ascii=False) + "\n")
+
+
+def pending_file(store):
+    return store.root / "workbench-state" / "mcp-pending.json"
+
+
+def clear_pending(store, args=None):
+    """Drop the MCP configs waiting for apply-plan (after an apply, a Cancel or a new plan)."""
+    path = pending_file(store)
+    found = path.is_file()
+    if found and not store.dry:
+        path.unlink()
+    return {"cleared": found and not store.dry, "found": found}, 0
+
+
+def load_pending(store):
+    try:
+        data = json.loads(pending_file(store).read_text(encoding="utf-8-sig"))
+        return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, dict)} if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def mcp_file(store):
+    """User MCP servers live in .claude.json: inside CLAUDE_CONFIG_DIR when one is used, else ~/.claude.json."""
+    home_dir = Path.home() / ".claude"
+    default = os.path.normcase(os.path.realpath(str(home_dir)))
+    if os.environ.get("CLAUDE_CONFIG_DIR") or os.path.normcase(os.path.realpath(str(store.root))) != default:
+        return store.root / ".claude.json"
+    return Path.home() / ".claude.json"
+
+
+def cli_env(store):
+    """The CLI must edit the same .claude.json that is read here."""
+    if mcp_file(store).parent == store.root:
+        return dict(os.environ, CLAUDE_CONFIG_DIR=str(store.root))
+    return None
+
+
+def mcp_servers(store):
+    """-> ({name: config}, None) or (None, why)."""
+    path = mcp_file(store)
+    if not path.exists():
+        return {}, None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None, "%s is unreadable" % path.name
+    servers = data.get("mcpServers") if isinstance(data, dict) else None
+    return (dict(servers) if isinstance(servers, dict) else {}), None
+
+
+def valid_server_name(name):
+    return isinstance(name, str) and bool(SERVER_NAME.fullmatch(name))
+
+
+def valid_mcp_config(config):
+    if not isinstance(config, dict) or len(json.dumps(config)) > 20000:
+        return False
+    if config.get("type", "stdio") not in ("stdio", "sse", "http"):
+        return False
+    return isinstance(config.get("command"), str) or isinstance(config.get("url"), str)
+
+
+def which_program(name):
+    """Like which_claude for any name (never the current folder)."""
+    here = os.path.normcase(os.path.abspath(os.getcwd()))
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        if not entry or os.path.normcase(os.path.abspath(entry)) == here:
+            continue
+        for ext in (".exe", "") if os.name == "nt" else ("",):
+            found = os.path.join(entry, name + ext)
+            if os.path.isfile(found) and os.access(found, os.X_OK):
+                return found
+    return None
+
+
+def direct_prefix(prefix):
+    """A .cmd/.bat claude runs through cmd.exe, which can mangle or act on & % ^ " in a JSON argument.
+    -> the wrapper's real program (an .exe, or node + a .js) read from the npm shim, or None (refuse)."""
+    if not prefix or not prefix[0].casefold().endswith((".cmd", ".bat")):
+        return prefix
+    if len(prefix) != 1:
+        return None
+    shim = Path(prefix[0])
+    try:
+        text = shim.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    for match in re.finditer(r'"%(?:dp0|~dp0)%\\?([^"%&|<>^]+)"', text, re.I):
+        target = (shim.parent / match.group(1).replace("\\", "/")).resolve()
+        if not target.is_file():
+            continue
+        if target.suffix.casefold() == ".exe" and target.stem.casefold() not in ("node", "cmd"):
+            return [str(target)]
+        if target.suffix.casefold() in (".js", ".cjs", ".mjs"):
+            node = shim.parent / "node.exe"
+            node = str(node) if node.is_file() else which_program("node")
+            return [node, str(target)] if node else None
+    return None
+
+
+def mcp_do(store, prefix, name, action, config=None):
+    """add (config) or remove one user MCP server; True = changed, False = already so; Bad on failure.
+    A server the modes did not add is never removed or replaced."""
+    if not valid_server_name(name):
+        raise Bad("invalid MCP server name")
+    servers, why = mcp_servers(store)
+    if servers is None:
+        raise Bad(why)
+    managed = name in load_managed(store)["mcp"]
+    if action == "add":
+        if name in servers:
+            if managed:
+                return False
+            raise Bad("a server not added by modes already uses this name; left alone")
+        if not valid_mcp_config(config):
+            raise Bad("no valid config for this server")
+        argv = ["mcp", "add-json", "--scope", "user", name, json.dumps(config, separators=(",", ":"))]
+        if prefix:
+            prefix = direct_prefix(prefix)
+            if prefix is None:
+                raise Bad("claude is a .cmd/.bat wrapper whose program was not found; cmd.exe could alter the config, "
+                          "so add this server yourself")
+    else:
+        if name not in servers:  # already gone (also on a retried undo): nothing to do
+            return False
+        if not managed:
+            raise Bad("not added by modes; left alone")
+        argv = ["mcp", "remove", "--scope", "user", name]
+    if not prefix:
+        raise Bad("claude CLI not found")
+    for _ in range(2):  # one retry; the CLI output is never shown (it may echo the config)
+        if run_claude(prefix, argv, env=cli_env(store))[0] == 0:
+            break
+    servers, why = mcp_servers(store)
+    if servers is None or (name in servers) != (action == "add"):
+        raise Bad("state not changed after mcp %s" % action)
+    return True
+
+
+def find_ci(folder, name):
+    """The entry of folder whose name equals name ignoring case (Windows and macOS), else None."""
+    if not folder.is_dir():
+        return None
+    for path in folder.iterdir():
+        if path.name.casefold() == name.casefold():
+            return path
+    return None
+
+
+def check_skill_name(store, name):
+    if not isinstance(name, str) or not SKILL_NAME.fullmatch(name) or name.endswith("."):
+        raise Bad("invalid skill name")
+    if store.is_protected(name):
+        raise Bad("protected skill name: %s" % name)
+
+
+def skill_source(store, text):
+    """A folder with SKILL.md inside <claude dir>/plugins/marketplaces, with no links anywhere -> real path."""
+    if not isinstance(text, str) or not text.strip() or "\0" in text:
+        raise Bad("empty or invalid source")
+    path = os.path.abspath(os.path.expanduser(text))
+    base = os.path.realpath(str(store.root / "plugins" / "marketplaces"))
+    real = os.path.realpath(path)
+    junction = getattr(os.path, "isjunction", lambda p: False)
+    try:
+        inside = os.path.normcase(os.path.commonpath([real, base])) == os.path.normcase(base) and real != base
+    except ValueError:
+        inside = False
+    if not inside:
+        raise Bad("source is not inside %s" % base)
+    if os.path.islink(path) or junction(path) or not os.path.isfile(os.path.join(real, "SKILL.md")):
+        raise Bad("source is a link or has no SKILL.md")
+    count = 0
+    for folder, dirs, files in os.walk(real):
+        for entry in dirs + files:
+            full = os.path.join(folder, entry)
+            count += 1
+            if os.path.islink(full) or junction(full):
+                raise Bad("source contains a link: %s" % entry)
+        if count > 5000:
+            raise Bad("source is too large")
+    return real
+
+
+def ext_do(store, name, action, source=None):
+    """add (copy, never overwrite), park (skills -> skills-off) or unpark; True = changed, False = already so."""
+    check_skill_name(store, name)
+    on_dir, off_dir = store.root / "skills", store.root / "skills-off"
+    on, off = find_ci(on_dir, name), find_ci(off_dir, name)
+    if action == "add":
+        if on is not None or off is not None:
+            raise Bad("a skill with this name already exists; never overwritten")
+        real = skill_source(store, source)
+        if store.dry:
+            return True
+        on_dir.mkdir(parents=True, exist_ok=True)
+        temp = on_dir / (".%s.tmp-%d" % (name, os.getpid()))
+        if os.path.lexists(temp):
+            raise Bad("temporary folder occupied: %s" % temp)
+        shutil.copytree(real, str(temp), symlinks=True)
+        try:
+            store.move(temp, on_dir / name)
+        except (Bad, OSError):
+            shutil.rmtree(str(temp), ignore_errors=True)  # only the copy made just now
+            raise
+        return True
+    source_path, target = (on, off_dir / name) if action == "park" else (off, on_dir / name)
+    if source_path is None:
+        if (off if action == "park" else on) is not None:
+            return False
+        raise Bad("it is at neither place")
+    if (off if action == "park" else on) is not None:
+        raise Bad("target occupied: %s" % target)
+    if os.path.islink(source_path) or not source_path.is_dir():
+        raise Bad("not a regular skill folder")
+    store.move(source_path, target.parent / source_path.name)
+    return True
+
+
+def run_layers(store, layers, mode, done_mcp, done_ext, reverse=False):
+    """Apply (or reverse) the external-skill and MCP entries; done_* collect what is in effect; -> failed."""
+    failed = []
+    for op in (reversed(layers["externalSkills"]) if reverse else layers["externalSkills"]):
+        action = EXT_REVERSE[op["action"]] if reverse else op["action"]
+        try:
+            ext_do(store, op["name"], action, op.get("source"))
+        except (Bad, OSError) as error:
+            failed.append({"name": op["name"], "kind": "external-skill", "reason": str(error)})
+            continue
+        done_ext.append(op)
+        if not reverse and not store.dry:
+            managed = load_managed(store)
+            info = managed["skills"].setdefault(op["name"], {"modes": []})
+            if op.get("source"):
+                info["source"] = op["source"]
+            if action in ("add", "unpark") and mode and mode not in info["modes"]:
+                info["modes"].append(mode)
+            save_managed(store, managed)
+    for op in (reversed(layers["mcp"]) if reverse else layers["mcp"]):
+        action = op["action"] if not reverse else ("remove" if op["action"] == "add" else "add")
+        try:
+            mcp_do(store, layers.get("prefix"), op["name"], action, op.get("config"))
+        except (Bad, OSError) as error:
+            failed.append({"name": op["name"], "kind": "mcp", "reason": str(error)})
+            continue
+        done_mcp.append(op)
+        if store.dry:
+            continue
+        managed = load_managed(store)
+        if action == "add":
+            modes = list(op.get("modes") or [])
+            if mode and not reverse and mode not in modes:
+                modes.append(mode)
+            managed["mcp"][op["name"]] = {"modes": modes}
+            pending = load_pending(store)
+            if pending.pop(op["name"], None) is not None:
+                store.write(pending_file(store), json.dumps(pending, indent=2, ensure_ascii=False) + "\n")
+        else:
+            managed["mcp"].pop(op["name"], None)
+        save_managed(store, managed)
+    return failed
+
+
+def folder_names(store, folder, agents=False):
+    base, out = store.root / folder, []
+    for path in sorted(base.iterdir()) if base.is_dir() else []:
+        if path.name.startswith("."):
+            continue
+        if agents and path.name.casefold().endswith(".md") and path.is_file():
+            out.append(path.name)
+        elif not agents and path.is_dir():
+            out.append(path.name)
+    return out
+
+
+def snapshot(store, plugins=None):
+    """What is on now in the 4 layers (names only, no configs), read from disk and the CLI."""
+    why = None
+    if plugins is None:
+        plugins, why = plugin_state(claude_argv())
+    servers, mcp_why = mcp_servers(store)
+    external = {n.casefold() for n in load_managed(store)["skills"]}
+    on = folder_names(store, "skills")
+    errors = {k: v for k, v in (("plugins", why), ("mcp", mcp_why)) if v}
+    return {"plugins": None if plugins is None else sorted(i for i, h in plugins.items() if h.get("enabled")),
+            "mcp": None if servers is None else sorted(servers),
+            "externalSkills": sorted(n for n in on if n.casefold() in external),
+            "local": sorted(["skills/" + n for n in on if n.casefold() not in external]
+                            + ["agents/" + n for n in folder_names(store, "agents", agents=True)]),
+            "errors": errors}
+
+
+def compare(before, after):
+    rows, text = [], []
+    for key in LAYERS:
+        a, b = (before or {}).get(key), after.get(key)
+        row = {"layer": key, "before": a, "after": b}
+        if isinstance(a, list) and isinstance(b, list):
+            row["added"], row["removed"] = sorted(set(b) - set(a)), sorted(set(a) - set(b))
+            change = ", ".join(["+" + x for x in row["added"]] + ["-" + x for x in row["removed"]]) or "no change"
+            text.append("%s: %d -> %d (%s)" % (key, len(a), len(b), change))
+        else:
+            side = lambda v, src: "%d" % len(v) if isinstance(v, list) else "unknown (%s)" % (
+                (src or {}).get("errors", {}).get(key) or "not recorded")
+            text.append("%s: %s -> %s" % (key, side(a, before), side(b, after)))
+        rows.append(row)
+    return rows, text
+
+
+def expected_problems(store, backup, snap, reverse=False):
+    """Recorded changes that are not in effect (reverse: not undone)."""
+    problems = []
+    if backup is None:
+        return problems
+    if snap["plugins"] is not None:
+        for e in backup.get("plugins", []):
+            want = bool(e.get("enabledBefore") if reverse else e.get("enabledAfter", not e.get("enabledBefore")))
+            if (e["id"] in snap["plugins"]) != want and not (reverse and not want and plugin_protected(e["id"])):
+                problems.append("plugin %s is %s" % (e["id"], "off" if want else "on"))
+    if snap["mcp"] is not None:
+        for e in backup.get("mcp", []):
+            want = (e["action"] == "add") != reverse
+            if (e["name"] in snap["mcp"]) != want:
+                problems.append("MCP server %s is %s" % (e["name"], "missing" if want else "still there"))
+    for e in backup.get("externalSkills", []):
+        want = (EXT_REVERSE[e["action"]] if reverse else e["action"]) in ("add", "unpark")
+        if (find_ci(store.root / "skills", e["name"]) is not None) != want:
+            problems.append("external skill %s is %s" % (e["name"], "off" if want else "still on"))
+    for e in backup.get("skillMoves", []):
+        try:
+            source, target = store.pair(e)
+        except Bad:
+            continue
+        if reverse:
+            source, target = target, source
+        if not os.path.lexists(target):
+            problems.append("%s is not at %s" % (e["name"], target.parent.name))
+    return problems
+
+
+def verify_block(store, before, backup, reverse=False, plugins=None):
+    after = snapshot(store, plugins)
+    rows, text = compare(before, after)
+    problems = expected_problems(store, backup, after, reverse)
+    return {"layers": rows, "text": text, "problems": problems, "ok": not problems}
+
+
+def verify(store, args):
+    store.promote()
+    backup = None
+    try:
+        backup = store.load_current()
+    except Bad:
+        pass
+    block = verify_block(store, (backup or {}).get("snapshotBefore"), backup)
+    block["mode"] = store.mode()
+    block["backup"] = (backup or {}).get("createdAt")
+    return block, 0 if block["ok"] else 1
 
 
 def item_name(kind, ident):
@@ -742,12 +1180,84 @@ def judge(mode, ident, desc, on, protected, ref, enabled_kind="local", kind="ski
     return "keep", "stays off"
 
 
-def plan_core(store, mode, lang, project_dir, extra):
+def plan_layers(store, mode, extra, plan, pending):
+    """MCP servers and external skills: add what the pick wants, park managed ones this mode does not want."""
+    managed = load_managed(store)
+    extra = extra if isinstance(extra, dict) else {}
+    picked_mcp, picked_skills = isinstance(extra.get("mcp"), list), isinstance(extra.get("skills"), list)
+    wanted_mcp = {}
+    for e in extra.get("mcp") or []:
+        name = e.get("name") if isinstance(e, dict) else None
+        if valid_server_name(name) and valid_mcp_config(e.get("config")):
+            wanted_mcp[name] = e
+        else:
+            plan["keep"].append({"kind": "mcp", "id": str(name)[:64], "name": str(name)[:64], "description": "",
+                                 "reason": "invalid MCP entry, skipped"})
+    servers, why = mcp_servers(store)
+    if servers is None:
+        plan["mcp"] = "skipped: %s" % why
+        wanted_mcp, servers = {}, {}
+    for name, e in sorted(wanted_mcp.items()):
+        entry = {"kind": "mcp", "id": name, "name": name, "description": str(e.get("description") or "")[:120]}
+        if name in servers:
+            plan["keep"].append(dict(entry, reason="already on" if name in managed["mcp"]
+                                     else "a server you added has this name; left alone"))
+        else:
+            plan["auto_enable"].append(dict(entry, action="add", reason="serves %s" % mode))
+            pending[name] = e["config"]
+    for name, info in sorted(managed["mcp"].items()):
+        if name in servers and name not in wanted_mcp:
+            entry = {"kind": "mcp", "id": name, "name": name, "description": ""}
+            if mode in info.get("modes", []) and not picked_mcp:  # a pick that leaves it out turns it off
+                plan["keep"].append(dict(entry, reason="serves %s" % mode))
+            else:
+                plan["auto_disable"].append(dict(entry, action="remove", reason="serves other modes only"))
+    on_dir, off_dir = store.root / "skills", store.root / "skills-off"
+    wanted_ext = set()
+    for e in extra.get("skills") or []:
+        name = e.get("name") if isinstance(e, dict) else None
+        entry = {"kind": "external-skill", "id": str(name)[:64], "name": str(name)[:64],
+                 "description": str((e or {}).get("description") or "")[:120] if isinstance(e, dict) else ""}
+        try:
+            check_skill_name(store, name)
+            source = skill_source(store, e.get("source"))
+        except Bad as error:
+            plan["keep"].append(dict(entry, reason="not added: %s" % error))
+            continue
+        wanted_ext.add(name.casefold())
+        on, off = find_ci(on_dir, name), find_ci(off_dir, name)
+        if name in managed["skills"]:
+            if on is not None:
+                plan["keep"].append(dict(entry, reason="already on"))
+            elif off is not None:
+                plan["auto_enable"].append(dict(entry, action="unpark", reason="serves %s" % mode))
+            else:
+                plan["auto_enable"].append(dict(entry, action="add", source=source, reason="serves %s" % mode))
+        elif on is not None or off is not None:
+            plan["keep"].append(dict(entry, reason="a local skill already has this name; left alone"))
+        else:
+            plan["auto_enable"].append(dict(entry, action="add", source=source, reason="serves %s" % mode))
+    for name, info in sorted(managed["skills"].items()):
+        if name.casefold() in wanted_ext:
+            continue
+        on, off = find_ci(on_dir, name), find_ci(off_dir, name)
+        entry = {"kind": "external-skill", "id": name, "name": name, "description": ""}
+        if mode in info.get("modes", []) and not picked_skills:
+            if on is None and off is not None:
+                plan["auto_enable"].append(dict(entry, action="unpark", reason="serves %s" % mode))
+        elif on is not None and off is None:
+            plan["auto_disable"].append(dict(entry, action="park", reason="serves other modes only"))
+
+
+def plan_core(store, mode, lang, project_dir, extra, pending=None):
     ptext = project_text(project_dir)
     plan = {"mode": mode, "lang": lang, "modeBefore": store.mode(), "auto_enable": [], "auto_disable": [], "keep": [],
-            "manual_only": [], "plugins": "ok"}
+            "manual_only": [], "plugins": "ok", "mcp": "ok"}
     bucket = {"enable": plan["auto_enable"], "disable": plan["auto_disable"], "keep": plan["keep"]}
+    external = {n.casefold() for n in load_managed(store)["skills"]}
     for item in scan_local(store):
+        if item["kind"] == "skill" and item["id"].casefold() in external:
+            continue  # external skills are their own layer
         decision, reason = judge(mode, item["id"], item["description"], item["on"], item["protected"],
                                  referenced(item["id"], ptext), kind=item["kind"])
         entry = {"kind": item["kind"], "id": item["id"], "name": item["id"], "description": item["description"][:120],
@@ -761,9 +1271,10 @@ def plan_core(store, mode, lang, project_dir, extra):
         plan["plugins"] = "skipped: %s" % why
         state = {}
     for pid, have in sorted(state.items()):
-        decision, reason = judge(mode, pid, have["description"], have["enabled"], False, referenced(pid.split("@")[0], ptext))
+        decision, reason = judge(mode, pid, have["description"], have["enabled"], plugin_protected(pid),
+                                 referenced(pid.split("@")[0], ptext))
         entry = {"kind": "plugin", "id": pid, "name": pid, "description": have["description"][:120], "reason": reason}
-        if decision != "keep" and have["scope"] != "user":
+        if decision != "keep" and not switchable(pid, have):
             plan["manual_only"].append(dict(entry, instruction=TEXT[lang]["scope"]))
         elif decision == "keep":
             bucket["keep"].append(entry)
@@ -783,6 +1294,7 @@ def plan_core(store, mode, lang, project_dir, extra):
             text = TEXT[lang]["web" if extra_item.get("web") else "auth"] % extra_item["name"]
             plan["manual_only"].append({"kind": "connector", "id": str(extra_item["name"]), "name": str(extra_item["name"]),
                                         "instruction": str(extra_item.get("instruction") or text)[:200]})
+    plan_layers(store, mode, extra, plan, {} if pending is None else pending)
     return plan
 
 
@@ -797,7 +1309,13 @@ def plan_mode(store, args):
     extra = {}
     if args.file:
         extra = payload(args)
-    plan = plan_core(store, mode, lang_of(args), args.project_dir or os.getcwd(), extra)
+    pending = {}
+    plan = plan_core(store, mode, lang_of(args), args.project_dir or os.getcwd(), extra, pending)
+    # MCP configs stay out of the plan (and stdout); apply-plan reads them here. A new plan replaces older ones.
+    if pending:
+        store.write(pending_file(store), json.dumps(pending, indent=2, ensure_ascii=False) + "\n")
+    else:
+        clear_pending(store, args)
     if args.out or args.save_plan:
         target = Path(os.path.expanduser(args.out)) if args.out else store.root / "workbench-state" / "mode-plan.json"
         if os.path.islink(target):
@@ -826,15 +1344,25 @@ def read_plan(args):
     return plan
 
 
-def planned(plan):
+def planned(plan, layers=None):
+    """-> moves, plugin wants, bad; MCP and external-skill entries go to layers {"mcp": [...], "externalSkills": [...]}."""
     moves, plugins, bad = [], [], []
+    layers = {"mcp": [], "externalSkills": []} if layers is None else layers
+    allowed = {("mcp", False): ("add",), ("mcp", True): ("remove",),
+               ("external-skill", False): ("add", "unpark"), ("external-skill", True): ("park",)}
     for key, to_off in (("auto_enable", False), ("auto_disable", True)):
         for entry in plan.get(key) or []:
             if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
                 bad.append({"id": "?", "reason": "malformed entry"})
                 continue
             kind, ident = entry.get("kind"), entry["id"]
-            if kind in ("skill", "agent"):
+            if kind in ("mcp", "external-skill"):
+                if entry.get("action") not in allowed[(kind, to_off)]:
+                    bad.append({"id": ident, "reason": "%s action not allowed here: %s" % (kind, entry.get("action"))})
+                else:
+                    layers["mcp" if kind == "mcp" else "externalSkills"].append(
+                        {"name": ident, "action": entry["action"], "source": entry.get("source")})
+            elif kind in ("skill", "agent"):
                 moves.append((kind, ident, to_off))
             elif kind == "plugin":
                 action = entry.get("action") or ("disable" if to_off else "enable")
@@ -847,6 +1375,68 @@ def planned(plan):
     return moves, plugins, bad
 
 
+def resolve_layers(store, wants, dry):
+    """Plan wants -> ops that really have to run (configs from mcp-pending.json, or from disk for removals)."""
+    out = {"mcp": [], "externalSkills": [], "failed": [], "unchanged": [], "conflicts": [], "prefix": None}
+    managed = load_managed(store)
+    servers, why = mcp_servers(store)
+    pending = load_pending(store)
+    for w in wants["mcp"]:
+        name = w["name"]
+        if not valid_server_name(name):
+            out["failed"].append({"name": str(name)[:64], "kind": "mcp", "reason": "invalid MCP server name"})
+        elif servers is None:
+            out["failed"].append({"name": name, "kind": "mcp", "reason": why})
+        elif w["action"] == "add":
+            if name in servers and name in managed["mcp"]:
+                out["unchanged"].append({"id": name, "kind": "mcp", "reason": "already so"})
+            elif name in servers:
+                out["conflicts"].append({"name": name, "reason": "a server not added by modes already uses this name; left alone"})
+            elif not valid_mcp_config(pending.get(name)):
+                out["failed"].append({"name": name, "kind": "mcp", "reason": "no config for this server; run plan-mode with it again"})
+            else:
+                out["mcp"].append({"name": name, "action": "add", "config": pending[name], "modes": []})
+        elif name not in managed["mcp"]:
+            out["failed"].append({"name": name, "kind": "mcp", "reason": "not added by modes; left alone"})
+        elif name not in servers:
+            out["unchanged"].append({"id": name, "kind": "mcp", "reason": "already so"})
+        else:
+            out["mcp"].append({"name": name, "action": "remove", "config": servers[name],
+                               "modes": list(managed["mcp"][name].get("modes", []))})
+    for w in wants["externalSkills"]:
+        name, action = w["name"], w["action"]
+        try:
+            check_skill_name(store, name)
+            info = managed["skills"].get(name)
+            on, off = find_ci(store.root / "skills", name), find_ci(store.root / "skills-off", name)
+            source = None
+            if action == "add" and (on is not None or off is not None):
+                if info is None:
+                    out["conflicts"].append({"name": name, "reason": "a skill with this name already exists; never overwritten"})
+                    continue
+                action = "unpark"
+            if action == "add":
+                source = skill_source(store, w.get("source"))
+            elif info is None:
+                raise Bad("not added by modes; left alone")
+            if action != "add" and (on if action == "unpark" else off) is not None:
+                out["unchanged"].append({"id": name, "kind": "external-skill", "reason": "already so"})
+                continue
+            if action != "add" and (off if action == "unpark" else on) is None:
+                raise Bad("it is at neither place")
+        except Bad as error:
+            out["failed"].append({"name": str(name)[:64], "kind": "external-skill", "reason": str(error)})
+            continue
+        out["externalSkills"].append({"name": name, "action": action, "source": source or (info or {}).get("source"),
+                                      "modes": list((info or {}).get("modes", []))})
+    if out["mcp"] and not dry:
+        out["prefix"] = claude_argv()
+        if not out["prefix"]:
+            out["failed"] += [{"name": o["name"], "kind": "mcp", "reason": "claude CLI not found"} for o in out["mcp"]]
+            out["mcp"] = []
+    return out
+
+
 def move_entries(store, moves):
     out = []
     for kind, ident, to_off in moves:
@@ -857,29 +1447,51 @@ def move_entries(store, moves):
     return out
 
 
-def trim_backup_plugins(store, done):
+def trim_backup(store, done, done_mcp=(), done_ext=()):
+    """Keep in the backup only the plugin, MCP and external-skill changes that really happened."""
     ids = {o["id"] for o in done}
+    keep_mcp = {(o["name"], o["action"]) for o in done_mcp}
+    keep_ext = {(o["name"], o["action"]) for o in done_ext}
     try:
         data = store.read(store.current)
         data["plugins"] = [e for e in data.get("plugins", []) if e.get("id") in ids]
+        data["mcp"] = [e for e in data.get("mcp", []) if (e["name"], e["action"]) in keep_mcp]
+        data["externalSkills"] = [e for e in data.get("externalSkills", []) if (e["name"], e["action"]) in keep_ext]
         store.write(store.current, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     except (Bad, OSError):
         pass
 
 
-def apply_batch(store, backup_moves, plugin_resolved, mode, mode_text, mode_before, clear_cache=False, lang="en"):
-    """Shared by apply-plan and reset-exec: backup first (atomic), then moves, then plugins, then verify."""
+def no_layers():
+    return {"mcp": [], "externalSkills": [], "failed": [], "unchanged": [], "conflicts": [], "prefix": None}
+
+
+def layer_out(ops):
+    return [{"name": o["name"], "action": o["action"]} for o in ops]
+
+
+def apply_batch(store, backup_moves, plugin_resolved, mode, mode_text, mode_before, clear_cache=False, lang="en",
+                layers=None):
+    """Shared by apply-plan and reset-exec: backup first (atomic), then moves, plugins, external skills, MCP, verify."""
+    layers = layers or no_layers()
+    before = None if store.dry else snapshot(store, plugin_resolved.get("state"))
     data = {"modeBefore": mode_before, "plugins": [
         {"id": o["id"], "enabledBefore": o["enabledBefore"], "enabledAfter": o["action"] != "disable"}
-        for o in plugin_resolved["ops"]], "connectors": [], "skillMoves": backup_moves}
+        for o in plugin_resolved["ops"]], "connectors": [], "skillMoves": backup_moves,
+        "mcp": layers["mcp"], "externalSkills": layers["externalSkills"]}
+    if before is not None:
+        data["snapshotBefore"] = before
     pushed = push_core(store, data, mode)[0]
-    out = {"rejected": pushed["rejected"], "unchanged_moves": pushed.get("unchanged", []), "written": pushed["written"], "moved": [], "plugins": []}
-    conflicts = [{"name": r["name"], "reason": r["reason"]} for r in pushed["rejected"]]
-    failed = list(plugin_resolved["failed"])
+    out = {"rejected": pushed["rejected"], "unchanged_moves": pushed.get("unchanged", []), "written": pushed["written"],
+           "moved": [], "plugins": [], "mcp": [], "externalSkills": []}
+    conflicts = [{"name": r["name"], "reason": r["reason"]} for r in pushed["rejected"]] + list(layers["conflicts"])
+    failed = list(plugin_resolved["failed"]) + list(layers["failed"])
     out["conflicts"], out["failed"] = conflicts, failed
     if store.dry:
         out["wouldMove"] = [m["name"] for m in pushed["backup"]["skillMoves"]] if "backup" in pushed else []
-        out["wouldRun"] = [[o["action"], o["id"], "--scope", "user"] for o in plugin_resolved["ops"]]
+        out["wouldRun"] = [[o["action"], o["id"], "--scope", "user"] for o in plugin_resolved["ops"]] + [
+            ["mcp", "add-json" if o["action"] == "add" else "remove", "--scope", "user", o["name"]] for o in layers["mcp"]]
+        out["wouldChangeSkills"] = layer_out(layers["externalSkills"])
         return out
     if not pushed["written"]:
         return out
@@ -887,16 +1499,29 @@ def apply_batch(store, backup_moves, plugin_resolved, mode, mode_text, mode_befo
     moved = run_moves(store, False)[0]
     out["moved"] = moved["moved"]
     failed += [{"name": f["name"], "reason": f["reason"]} for f in moved["failed"]]
-    done = []
+    done, done_mcp, done_ext = [], [], []
     try:
         done, bad = run_ops(plugin_resolved, done)
-    finally:  # keep only plugin changes that really happened (also when interrupted)
-        trim_backup_plugins(store, done)
+        failed += bad
+        if mode and done:  # the state before modes first touched a plugin; Default goes back to it
+            managed = load_managed(store)
+            for op in done:
+                managed["plugins"].setdefault(op["id"], {"enabledBefore": bool(op["enabledBefore"])})
+            save_managed(store, managed)
+        failed += run_layers(store, layers, mode, done_mcp, done_ext)
+    finally:  # keep only changes that really happened (also when interrupted), so undo stays exact
+        trim_backup(store, done, done_mcp, done_ext)
     out["plugins"] = [{"id": o["id"], "action": o["action"]} for o in done]
-    failed += bad
+    out["mcp"], out["externalSkills"] = layer_out(done_mcp), layer_out(done_ext)
     if mode_text:
         store.write(store.mode_file, mode_text + "\n")
         out["mode"] = mode_text
+    try:
+        backup = store.read(store.current)
+    except Bad:
+        backup = None
+    out["verify"] = verify_block(store, before, backup, plugins=plugin_resolved.get("after") or (
+        plugin_resolved.get("state") if not done else None))
     return out
 
 
@@ -908,13 +1533,16 @@ def apply_plan(store, args):
     lang = lang_of(args) if args.lang else (plan.get("lang") if plan.get("lang") in ("ko", "en") else "en")
     if "modeBefore" in plan and plan["modeBefore"] != store.mode():
         raise Bad("the plan is stale: the mode changed since it was made. Run plan-mode again and apply the new plan.")
-    moves, plugins, bad = planned(plan)
+    wants = {"mcp": [], "externalSkills": []}
+    moves, plugins, bad = planned(plan, wants)
     resolved = resolve_ops(plugins, store.dry, lang)
     resolved["failed"] += bad
+    layers = resolve_layers(store, wants, store.dry)
     store.promote()
     out = apply_batch(store, move_entries(store, moves), resolved, mode, str(plan.get("mode_text") or mode), store.mode(),
-                      lang=lang)
-    out.update({"dryRun": store.dry, "unchanged": resolved["unchanged"],
+                      lang=lang, layers=layers)
+    clear_pending(store)  # used or not, configs never outlive the plan (no-op on a dry run)
+    out.update({"dryRun": store.dry, "unchanged": resolved["unchanged"] + layers["unchanged"],
                 "manual_only": resolved["manual_only"] + [m for m in plan.get("manual_only") or [] if isinstance(m, dict)]})
     return out, 1 if out["failed"] else 0
 
@@ -929,19 +1557,32 @@ def undo_plan(store, args):
         return {"problem": str(error), "hint": "ask whether to run skip"}, 2
     wanted = [("enable" if e.get("enabledBefore") else "disable", e["id"]) for e in backup["plugins"] if isinstance(e["id"], str)]
     resolved = resolve_ops(wanted, store.dry, lang_of(args))
+    layers = dict(no_layers(), mcp=list(backup.get("mcp", [])), externalSkills=list(backup.get("externalSkills", [])))
+    before = None if store.dry else snapshot(store, resolved.get("state"))
     moved = run_moves(store, True)[0]
     failed = list(resolved["failed"]) + [{"name": f["name"], "reason": f["reason"]} for f in moved["failed"]]
     out = {"createdAt": backup.get("createdAt"), "older": len(store.numbered()), "moved": moved["moved"],
-           "unchanged": moved["unchanged"] + resolved["unchanged"], "plugins": [], "dryRun": store.dry,
+           "unchanged": moved["unchanged"] + resolved["unchanged"], "plugins": [], "mcp": [], "externalSkills": [],
+           "dryRun": store.dry,
            "manual_only": resolved["manual_only"] + [
                {"kind": "connector", "id": str(c["name"]), "name": str(c["name"]), "instruction": TEXT[lang_of(args)]["connector"] % c["name"]}
                for c in backup["connectors"]]}
     if store.dry:
-        out["wouldRun"] = [[o["action"], o["id"], "--scope", "user"] for o in resolved["ops"]]
+        out["wouldRun"] = [[o["action"], o["id"], "--scope", "user"] for o in resolved["ops"]] + [
+            ["mcp", "remove" if o["action"] == "add" else "add-json", "--scope", "user", o["name"]] for o in layers["mcp"]]
+        out["wouldChangeSkills"] = [{"name": o["name"], "action": EXT_REVERSE[o["action"]]} for o in layers["externalSkills"]]
     else:
         done, bad = run_ops(resolved)
         out["plugins"] = [{"id": o["id"], "action": o["action"]} for o in done]
         failed += bad
+        if layers["mcp"]:
+            layers["prefix"] = claude_argv()
+        done_mcp, done_ext = [], []
+        failed += run_layers(store, layers, None, done_mcp, done_ext, reverse=True)
+        out["mcp"] = [{"name": o["name"], "action": "remove" if o["action"] == "add" else "add"} for o in done_mcp]
+        out["externalSkills"] = [{"name": o["name"], "action": EXT_REVERSE[o["action"]]} for o in done_ext]
+        out["verify"] = verify_block(store, before, backup, reverse=True, plugins=resolved.get("after") or (
+            resolved.get("state") if not done else None))
         before = backup["modeBefore"]
         if before:
             set_mode(store, argparse.Namespace(value=before))
@@ -955,13 +1596,35 @@ def undo_plan(store, args):
 
 def reset_exec(store, args):
     plan = reset_plan(store, args)[0]
-    resolved = resolve_ops([("disable", e["id"]) for e in plan["plugins"]], store.dry, lang_of(args))
+    managed = load_managed(store)
+    wanted = {e["id"]: "disable" for e in plan["plugins"]}
+    for pid, info in sorted(managed["plugins"].items()):  # back to the state before modes first touched it
+        wanted[pid] = "enable" if info.get("enabledBefore") else "disable"
+    resolved = resolve_ops([(action, pid) for pid, action in wanted.items()], store.dry, lang_of(args))
+    layers = no_layers()
+    servers, why = mcp_servers(store)
+    if servers is None and managed["mcp"]:
+        layers["failed"].append({"name": "mcp", "kind": "mcp", "reason": why})
+    for name, info in sorted(managed["mcp"].items()):
+        if servers and name in servers and valid_server_name(name):
+            layers["mcp"].append({"name": name, "action": "remove", "config": servers[name], "modes": list(info.get("modes", []))})
+    for name, info in sorted(managed["skills"].items()):
+        on, off = find_ci(store.root / "skills", name), find_ci(store.root / "skills-off", name)
+        if on is not None and off is not None:
+            layers["conflicts"].append({"name": name, "reason": "on and parked copies both exist"})
+        elif on is not None:
+            layers["externalSkills"].append({"name": name, "action": "park", "source": info.get("source"),
+                                             "modes": list(info.get("modes", []))})
+    if layers["mcp"] and not store.dry:
+        layers["prefix"] = claude_argv()
     manual = resolved["manual_only"] + [
         {"kind": "connector", "id": str(c["name"]), "name": str(c["name"]), "instruction": TEXT[lang_of(args)]["connector"] % c["name"]}
         for c in plan["connectors"]]
-    if not (resolved["ops"] or resolved["failed"] or plan["skillMoves"] or plan["failed"] or store.mode() not in (None, "default") or args.clear_cache):
-        return {"baseline": True, "orphans": plan["orphans"], "conflicts": plan["conflicts"], "manual_only": manual}, 0
-    out = apply_batch(store, plan["skillMoves"], resolved, None, None, store.mode())
+    if not (resolved["ops"] or resolved["failed"] or plan["skillMoves"] or plan["failed"] or layers["mcp"]
+            or layers["externalSkills"] or layers["failed"] or store.mode() not in (None, "default") or args.clear_cache):
+        return {"baseline": True, "orphans": plan["orphans"], "conflicts": plan["conflicts"] + layers["conflicts"],
+                "manual_only": manual}, 0
+    out = apply_batch(store, plan["skillMoves"], resolved, None, None, store.mode(), layers=layers)
     out["failed"] += [{"name": "reset-plan", "reason": f} for f in plan["failed"]]
     if args.clear_cache and not store.dry and out["written"] is not None:
         out["cacheCleared"] = clear_cache(store, args)[0]["cleared"]
@@ -997,6 +1660,10 @@ def load_render():
     except ImportError:
         raise Bad("catalog_render.py is missing next to mode_backup.py")
     return catalog_render
+
+
+CARD_KINDS = {"mcp": ("mcp", "MCP 서버", "MCP server"),
+              "external-skill": ("skill", "외부 스킬(마켓플레이스에서 복사)", "External skill (copied from a marketplace)")}
 
 
 def emit_cards(store, args, catalog_render, items, lang, mode=None):
@@ -1042,9 +1709,13 @@ def render_cards(store, args):
     for key, status in (("auto_enable", "enable"), ("auto_disable", "disable"), ("keep", "keep"), ("manual_only", "manual")):
         for entry in plan.get(key) or []:
             if isinstance(entry, dict):
-                items.append({"id": str(entry.get("id")), "kind": str(entry.get("kind", "")), "name": str(entry.get("name") or entry.get("id")),
-                              "description": str(entry.get("description") or ""), "status": status,
-                              "note": str(entry.get("instruction") or reason_text(str(entry.get("reason") or ""), lang))})
+                kind = str(entry.get("kind", ""))
+                note = str(entry.get("instruction") or reason_text(str(entry.get("reason") or ""), lang))
+                if kind in CARD_KINDS:  # the renderer knows skill/agent/plugin/mode; say what the new layers are
+                    kind, label = CARD_KINDS[kind][0], CARD_KINDS[kind][1 if lang == "ko" else 2]
+                    note = "%s: %s" % (label, note) if note else label
+                items.append({"id": str(entry.get("id")), "kind": kind, "name": str(entry.get("name") or entry.get("id")),
+                              "description": str(entry.get("description") or ""), "status": status, "note": note})
     plan_mode = args.from_plan or plan.get("mode")
     return emit_cards(store, args, catalog_render, items, lang, mode=plan_mode if plan_mode in WORK_MODES else None)
 
@@ -1075,7 +1746,7 @@ def payload(args):
 COMMANDS = {"status": status, "skills": skills, "push": push, "apply-moves": apply_moves, "revert-moves": revert_moves,
             "pop": pop, "skip": skip, "reset-plan": reset_plan, "set-mode": set_mode, "clear-mode": clear_mode,
             "plan-mode": plan_mode, "apply-plan": apply_plan, "undo-plan": undo_plan, "reset-exec": reset_exec,
-            "reset-to-default": reset_to_default,
+            "reset-to-default": reset_to_default, "verify": verify, "clear-pending": clear_pending,
             "render-cards": render_cards, "live-cards": live_cards, "cache-get": cache_get, "cache-put": cache_put, "clear-cache": clear_cache}
 
 
@@ -1110,7 +1781,7 @@ def main(argv=None):
         out, code = {"error": str(error)}, 1
     except Exception as error:  # the caller always gets JSON
         out, code = {"error": "%s: %s" % (type(error).__name__, error)}, 1
-    text = json.dumps(out, indent=2, ensure_ascii=False) + "\n"
+    text = json.dumps(redact(out), indent=2, ensure_ascii=False) + "\n"
     sys.stdout.buffer.write(text.encode("utf-8", "backslashreplace"))  # a lone surrogate stays a JSON escape
     return code
 

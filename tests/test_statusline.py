@@ -25,7 +25,6 @@ class Base(unittest.TestCase):
 
     def run_py(self, *args, stdin=b""):
         env = dict(os.environ, CLAUDE_CONFIG_DIR=str(self.root), PYTHONUTF8="1")
-        env.pop("WORKBENCH_LANG", None)
         return subprocess.run([sys.executable] + [str(a) for a in args], input=stdin, capture_output=True,
                               env=env, timeout=120)
 
@@ -42,9 +41,9 @@ class StatusLineTest(Base):
 
     def test_five_pills_default_lit_without_a_mode_file(self):
         out = self.shown()
-        for label in ("기본", "코딩", "문서", "데이터", "리서치"):
+        for label in ("Default", "Coding", "Document", "Data", "Research"):
             self.assertIn(label, out)
-        self.assertIn("● 기본", out)
+        self.assertIn("● Default", out)
         self.assertEqual(out.count("●"), 1)
         self.assertTrue((self.state / "statusline-seen").is_file())
 
@@ -52,13 +51,13 @@ class StatusLineTest(Base):
         self.put(self.root / "mode", "data\n")
         self.put(self.state / "active-task.json", {"mode": "data", "path": ["분석·통계", "Python\x1b[31m"]})
         out = self.shown()
-        self.assertIn("● 데이터", out)
-        self.assertIn("· 데이터 > 분석·통계 > Python[31m", out)
+        self.assertIn("● Data", out)
+        self.assertIn("· Data > 분석·통계 > Python[31m", out)
 
     def test_bad_state_still_renders(self):
         self.put(self.root / "mode", "nonsense")
         self.put(self.state / "active-task.json", "{broken")
-        self.assertIn("● 기본", self.shown())
+        self.assertIn("● Default", self.shown())
         self.assertEqual(line.breadcrumb(str(self.root), "default"), [])
 
 

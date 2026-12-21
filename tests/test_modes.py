@@ -886,10 +886,12 @@ class Batch(unittest.TestCase):
         self.assertTrue((self.root / "skills" / "pdf-maker").is_dir())
         self.assertTrue((self.root / "skills-off" / "lint-helper").is_dir())
         self.assertFalse((self.root / "mode").exists())
-        self.assertFalse(self.state()["docs@mk"]["enabled"])  # a reset never re-enables
+        # v4.1: Default puts plugins back as they were before modes (docs was on, ts-lsp was off)
+        self.assertTrue(self.state()["docs@mk"]["enabled"])
         self.assertFalse(self.state()["ts-lsp@mk"]["enabled"])
         self.assertEqual(self.mb("undo-plan")[0], 0)
         self.assertTrue(self.state()["ts-lsp@mk"]["enabled"])
+        self.assertFalse(self.state()["docs@mk"]["enabled"])
 
     def test_reset_to_default_dry_run_success_and_undo(self):
         self.seed()

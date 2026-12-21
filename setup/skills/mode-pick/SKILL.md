@@ -6,5 +6,5 @@ disable-model-invocation: true
 ---
 
 Arguments: $ARGUMENTS
-MODE is the first argument: `coding`, `document`, `data` or `research` (if missing, ask which of the four).
-Read `PICK.md` from this skill's folder and follow it; take the preset notes from `../MODE/SKILL.md`.
+MODE is the first argument: `default`, `coding`, `document`, `data` or `research` (if missing, ask).
+Read `PICK.md` from this skill's folder and follow it; take the preset notes from `../MODE/SKILL.md` (not for default).

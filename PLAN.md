@@ -45,3 +45,32 @@
 ## Phase 1 결과
 
 - 실행 중인 Desktop Code 세션에서 시험용 statusLine을 설정했으나 호출되지 않았음(약 20초 관찰, 새 세션은 미확인). 새 세션 확인법: 설치 후 `~/.claude/workbench-state/statusline-seen` 갱신 여부.
+
+---
+
+# v4.1: real 4-layer hot-swap, 8-step pipeline (awaiting approval)
+
+## Checked in code and on this PC (2026-12-21)
+- Plugins: `mode_backup.py` already enables, disables and installs through `claude plugin` (user scope only, official marketplaces only). Nothing changed here because the only user-scope plugin is the protected workbench one, and the three claude.ai `@synced` plugins are pushed to manual steps.
+- MCP: no mutation code at all. No user-scope MCP server is configured. claude.ai connectors have no file or CLI switch.
+- External skills: no mutation code. Local skills and agents: moved, with undo.
+- Each mode already has 8 categories. `claude auth status` gives `loginExpiresAt` (now 2026-12-30), no token needed.
+
+## Work, in order (tests first use a temporary config folder, never the real one)
+1. `mode_backup.py`: MCP layer (`claude mcp add-json` / `remove --scope user`) and external-skill layer (copy from the local marketplace, park on switch); both in backup, undo and Default.
+2. `mode_backup.py`: `@synced` plugins through `enabledPlugins` (first confirm the CLI honours it); `verify` command printing Before -> After for 4 layers.
+3. `trusted_registry.json` + `tool_matcher.py`: MCP and external-skill entries per category, all 4 classes reported (`없음` when empty), description / fit / login per item.
+4. `PICK.md`: the 8 steps, language confirmation (manifest detect in coding), login step, automatic SESSION_NOTES.md, new-session banner.
+5. `auth_check.py`: expired or within 7 days -> ask -> `claude auth login` in the user's terminal; the user signs in.
+6. Modebar labels `Default Coding Document Data Research` (mod, status line, tests, docs); install copy updated after backup.
+7. All gates from the directive, headless mod load, local commit. No push.
+
+## Defaults used unless you say otherwise
+- A. `@synced` plugins: swapped too, restored by undo.
+- B. MCP servers: fixed list of vendors' official servers in the registry; anything found on the web is shown with its source and added only if checked.
+- C. `Default` never turns off `workbench` (its safety hooks) or the modebar.
+
+## Limits and risks
+- MCP removal keeps a copy of its config, including any API key in `env`, in `mode-backup.json` on this PC so undo can restore it.
+- claude.ai connectors stay manual (shown with the exact click path).
+- Login: the command can be started, but the browser sign-in is done by you.

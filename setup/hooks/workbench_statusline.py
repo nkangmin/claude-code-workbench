@@ -7,9 +7,9 @@ import json
 import os
 import sys
 
-PILLS = (("default", "기본", "Default", "100;116;139"), ("coding", "코딩", "Code", "0;190;210"),
-         ("document", "문서", "Docs", "230;160;20"), ("data", "데이터", "Data", "16;170;110"),
-         ("research", "리서치", "Research", "140;90;230"))
+PILLS = (("default", "Default", "100;116;139"), ("coding", "Coding", "0;190;210"),
+         ("document", "Document", "230;160;20"), ("data", "Data", "16;170;110"),
+         ("research", "Research", "140;90;230"))
 
 
 def config_dir():
@@ -37,10 +37,9 @@ def breadcrumb(folder, mode):
         return []
 
 
-def render(mode, path=(), lang="ko"):
+def render(mode, path=()):
     pills, label = [], ""
-    for name, ko, en, rgb in PILLS:
-        text = ko if lang == "ko" else en
+    for name, text, rgb in PILLS:
         if name == mode:
             label = text
             pills.append("\x1b[1;97;48;2;%sm ● %s \x1b[0m" % (rgb, text))
@@ -55,7 +54,7 @@ def main():
         sys.stdin.buffer.read()
         folder = config_dir()
         mode = read_mode(folder)
-        line = render(mode, breadcrumb(folder, mode), "en" if os.environ.get("WORKBENCH_LANG") == "en" else "ko")
+        line = render(mode, breadcrumb(folder, mode))
         sys.stdout.buffer.write((line + "\n").encode("utf-8"))
         sys.stdout.flush()
         os.makedirs(os.path.join(folder, "workbench-state"), exist_ok=True)

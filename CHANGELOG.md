@@ -3,6 +3,9 @@
 Versions follow the plugin version in `setup/.claude-plugin/plugin.json`. Dates are when the change was pushed.
 
 ## Unreleased
+- **4-layer mode switch:** `mode_backup.py` now switches plugins (including `@synced`), MCP servers, external skills and local skills/agents, and `/mode-undo` and Default restore all of them. New `verify` command shows before and after per layer. Stored MCP configs are never printed. The workbench plugin is never turned off.
+- **Picker flow:** eight steps with language check, sub-task, a login renewal offer (`auth_check.py`), automatic `SESSION_NOTES.md` and a new-session hint. "Official" badges require a matching host or npm package.
+- **Button labels:** `Default Coding Document Data Research` (mod and status line, English only).
 - **Tool matching:** after the checkbox picker, `tool_matcher.py` proposes plugins listed in the local official marketplace (Anthropic-written preselected, third-party only when checked). A cancelled or failed apply no longer saves the recent combination.
 - **Mode buttons (mod):** `mods/workbench-modebar` draws five mode buttons above the prompt. Not part of the plugin; load it with `--plugin-dir`.
 - **Default mode and picker:** no mode file now means `default` (no mode block, stop gate off). `/기본` / `/mode-default` reset; `/코딩` `/문서` `/데이터` `/리서치` open a two-stage checkbox picker (`skills/mode-pick`).
