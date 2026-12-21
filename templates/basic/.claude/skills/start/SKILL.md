@@ -9,7 +9,7 @@ Otherwise run this once and use its output instead of exploring. It never opens 
 ```bash
 python3 "${CLAUDE_SKILL_DIR}/scan.py" --coach on || python "${CLAUDE_SKILL_DIR}/scan.py" --coach on
 ```
-Beginners need no slash commands: just say what you want in plain Korean or English. Visual skill cards: `python3 <skills dir>/mode-undo/mode_backup.py live-cards --html --open` (installed: `~/.claude/skills/mode-undo/`; plugin: `${CLAUDE_PLUGIN_ROOT}/skills/mode-undo/`). Saying "show my skills" also makes the router point Claude at it.
+Beginners need no slash commands: just say what you want in plain Korean or English. Visual skill cards: `python3 <skills dir>/mode-default/mode_backup.py live-cards --html --open` (installed: `~/.claude/skills/mode-default/`; plugin: `${CLAUDE_PLUGIN_ROOT}/skills/mode-default/`). Saying "show my skills" also makes the router point Claude at it.
 Then answer in the user's language (Korean if they write Korean, or if unsure ask), in everyday words, at most 25 lines:
 1. **This project** what it is and how it is organized, 2-3 lines.
 2. **Safety check** each scan warning in plain words with its `next` step (tracked secrets first), asking one yes per step. Change nothing without a yes, and do only the step approved. If the permission mode is `default`, you may offer `acceptEdits` (file edits run without asking, commands still ask, the command guard stays on) in `.claude/settings.local.json`; never suggest `bypassPermissions`. For `.env` protection, only after a yes, run `python3 "${CLAUDE_SKILL_DIR}/scan.py" --protect-env || python "${CLAUDE_SKILL_DIR}/scan.py" --protect-env` (adds `Read(**/.env)` to deny).

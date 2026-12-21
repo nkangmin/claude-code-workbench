@@ -10,7 +10,7 @@
   python3 install.py --uninstall     remove what this installer added
   python3 install.py --check         report where the installed copy differs from this repo
   python3 install.py --apply --agents  also add the task-sized team (agents) and /orchestrate, /start, ... skills
-  python3 install.py --apply --modes   also install /coding /document /research /data /mode-undo /mode-reset
+  python3 install.py --apply --modes   also install /coding /document /research /data /mode-default /mode-reset
   --lang ko   Korean CLAUDE.md rules      --claude-dir DIR   default ~/.claude
 
 Existing values are never overwritten: only missing keys and list items are added.
@@ -56,13 +56,16 @@ TEAM = (["agents/%s.md" % n for n in ("chief-orchestrator", "scout", "architect"
         + ["skills/%s/SKILL.md" % n for n in ("orchestrate", "start", "safe-ask", "handoff", "kit-init", "hf-models", "fix", "check", "idea")]
         + ["skills/start/scan.py"])
 # --modes: work-mode switches with undo
-MODES = (["skills/%s/SKILL.md" % n for n in ("coding", "document", "research", "data", "mode-undo", "mode-reset",
+MODES = (["skills/%s/SKILL.md" % n for n in ("coding", "document", "research", "data", "mode-reset",
                                           "기본", "mode-default", "코딩", "문서", "데이터", "리서치", "mode-pick")]
          + ["skills/mode-pick/%s" % n for n in ("PICK.md", "pick.py", "taxonomy.json", "tool_matcher.py", "trusted_registry.json", "auth_check.py")]
-         + ["skills/mode-undo/mode_backup.py", "skills/mode-undo/SWITCH.md", "skills/mode-undo/catalog.json",
-            "skills/mode-undo/catalog_render.py", "skills/coding/code_map.py",
+         + ["skills/mode-default/mode_backup.py", "skills/mode-default/SWITCH.md", "skills/mode-default/catalog.json",
+            "skills/mode-default/catalog_render.py", "skills/coding/code_map.py",
             "skills/document/doc_lint.py", "skills/research/research_ledger.py", "skills/data/data_profile.py"])
-RETIRED = ["agents/searcher.md", "skills/team/SKILL.md"]  # replaced by scout and orchestrate
+RETIRED_TEAM = ["agents/searcher.md", "skills/team/SKILL.md"]  # replaced by scout and orchestrate
+# /mode-undo was dropped (Default restores the baseline); its engine files now live in mode-default
+RETIRED = RETIRED_TEAM + ["skills/mode-undo/%s" % n for n in ("SKILL.md", "mode_backup.py", "SWITCH.md", "catalog.json",
+                                                              "catalog_render.py")]
 
 
 def installed_path(root, key):
@@ -796,7 +799,7 @@ def main(argv=None):
 
     copies = []
     files = [(name, SOURCE / "hooks" / name) for name in HOOKS]
-    team = args.agents or any(key in record["files"] for key in TEAM + RETIRED)
+    team = args.agents or any(key in record["files"] for key in TEAM + RETIRED_TEAM)
     files += [(key, TEAM_SOURCE / key) for key in TEAM if team]
     modes = args.modes or any(key in record["files"] for key in MODES)
     files += [(key, TEAM_SOURCE / key) for key in MODES if modes]

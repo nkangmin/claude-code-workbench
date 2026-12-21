@@ -132,27 +132,6 @@
   ]
  },
  {
-  "id": "mode-undo",
-  "kind": "skill",
-  "icon_badge": "↩️",
-  "icon_svg": "<svg viewBox=\"0 0 48 48\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M18 10L8 20l10 10\"/><path d=\"M8 20h20a10 10 0 0 1 0 20H20\"/></svg>",
-  "color": "#5a8f7b",
-  "title_ko": "모드 되돌리기",
-  "title_en": "Undo mode change",
-  "summary_ko": "방금 한 모드 전환을 취소해요.",
-  "summary_en": "Takes back the last mode change.",
-  "detail_ko": "모드를 바꾸거나 초기화한 직후 마음이 바뀌면 이전 상태로 돌려 줘요.",
-  "detail_en": "If you switch or reset a mode and change your mind, it brings back the earlier state.",
-  "example_ko": "방금 모드 바꾼 걸 취소해 줘.",
-  "example_en": "Undo the mode change I just made.",
-  "modes": [
-   "coding",
-   "document",
-   "research",
-   "data"
-  ]
- },
- {
   "id": "orchestrate",
   "kind": "skill",
   "icon_badge": "🧭",

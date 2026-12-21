@@ -1,6 +1,6 @@
 # Switching modes (shared by /coding, /document, /research, /data)
 
-Script: `mode_backup.py` in the `mode-undo` skill folder, run with `python3` (Windows: `py` or `python`), called `MB`.
+Script: `mode_backup.py` in the `mode-default` skill folder, run with `python3` (Windows: `py` or `python`), called `MB`.
 It prints JSON; exit 0 = done, 1 = something failed, 2 = refused. Answer in the user's language (`--lang ko|en`).
 MODE is the calling skill's mode. Flags: `--dry-run` shows the plan and stops (add it to `MB apply-plan`; nothing is
 installed or searched). `--refresh` also researches the web. Other text is the task to start afterwards.
@@ -30,4 +30,4 @@ local skills/agents (moved). `workbench-state/managed.json` records what the mod
    retry, a check, and the mode text.
 5. Report `verify.text` (Before -> After per layer), `failed`, `conflicts` and `verify.problems` as they are, and list
    only `manual_only` for the user to click (one line each). `MB verify` re-checks later.
-   Changes apply in a new session (`/handoff` first if work is unfinished). Undo: `/mode-undo`.
+   Changes apply in a new session (`/handoff` first if work is unfinished). Back to the baseline: `/mode-default`.

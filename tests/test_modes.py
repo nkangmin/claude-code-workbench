@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
-SCRIPT = ROOT / "templates" / "basic" / ".claude" / "skills" / "mode-undo" / "mode_backup.py"
+SCRIPT = ROOT / "templates" / "basic" / ".claude" / "skills" / "mode-default" / "mode_backup.py"
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT))
 import install  # noqa: E402
@@ -225,7 +225,7 @@ class Engine(unittest.TestCase):
         self.run_mb("clear-mode")
         self.run_mb("apply-moves")
         self.assertEqual(sorted(p.name for p in (self.root / "skills").iterdir()), ["a", "b", "c", "mine"])
-        self.run_mb("revert-moves")  # /mode-undo right after the reset
+        self.run_mb("revert-moves")  # undo right after the reset
         self.assertEqual(sorted(p.name for p in (self.root / "skills-off").iterdir()), ["a", "b", "c", "mine"])
 
     def test_reset_reports_a_conflict_and_never_overwrites(self):
@@ -430,7 +430,7 @@ class ModeParity(unittest.TestCase):
 
     def test_copies_match_single_source(self):
         sys.path.insert(0, str(ROOT / "setup" / "hooks"))
-        sys.path.insert(0, str(ROOT / "setup" / "skills" / "mode-undo"))
+        sys.path.insert(0, str(ROOT / "setup" / "skills" / "mode-default"))
         import workbench_modes as wm
         import mode_backup
         import catalog_render

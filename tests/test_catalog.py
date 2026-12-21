@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SK = ROOT / "templates" / "basic" / ".claude" / "skills"
 AG = ROOT / "templates" / "basic" / ".claude" / "agents"
 MODES = ("coding", "document", "research", "data")
-sys.path.insert(0, str(SK / "mode-undo"))
+sys.path.insert(0, str(SK / "mode-default"))
 import catalog_render as cr  # noqa: E402
 
 CAT = cr.load_catalog()
@@ -178,8 +178,8 @@ class Terminal(unittest.TestCase):
 
 
 def _all_text():
-    return (SK / "mode-undo" / "catalog.json").read_text(encoding="utf-8") + \
-        (SK / "mode-undo" / "catalog_render.py").read_text(encoding="utf-8")
+    return (SK / "mode-default" / "catalog.json").read_text(encoding="utf-8") + \
+        (SK / "mode-default" / "catalog_render.py").read_text(encoding="utf-8")
 
 
 class Upgrade(unittest.TestCase):
@@ -379,7 +379,7 @@ class AuditDescribe(unittest.TestCase):
 class ParityAndCounters(unittest.TestCase):
     def test_agent_modes_match_mode_backup_policy(self):
         import mode_backup as mb
-        agents = [e for e in json.loads((SK / "mode-undo" / "catalog.json").read_text(encoding="utf-8")) if e["kind"] == "agent"]
+        agents = [e for e in json.loads((SK / "mode-default" / "catalog.json").read_text(encoding="utf-8")) if e["kind"] == "agent"]
         self.assertGreaterEqual(len(agents), 8)
         for e in agents:
             for m in MODES:

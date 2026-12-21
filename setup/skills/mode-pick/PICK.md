@@ -1,7 +1,7 @@
 # Pick a task, then switch mode (/coding, /document, /data, /research, Korean names, /mode-default)
 
 Scripts here: `pick.py` (`PICK`, always `--lang ko|en`), `tool_matcher.py`, `auth_check.py`; `MB` is `mode_backup.py`
-(run as in `../mode-undo/SWITCH.md`, read it too). Do the 8 steps in order. `--dry-run` stops before apply and writes
+(run as in `../mode-default/SWITCH.md`, read it too). Do the 8 steps in order. `--dry-run` stops before apply and writes
 nothing. Cancel at any point: change nothing, save nothing. Never claim a swap that `MB verify` did not show.
 
 ### 1. Button / mode
@@ -38,7 +38,7 @@ For each: type badge, trust badge (공식 인증 / 비공식·인기 / 로컬), 
   entries from the plan), ask "Apply this plan?", then `MB apply-plan --plan PLANFILE`. This alone sets the mode.
 - Only after it succeeded: `PICK save MODE "Category" "Sub-task" ...` (or `--recent`), which writes
   `workbench-state/active-task.json`. Then `MB verify` and print Before -> After for the 4 layers.
-  Report `failed`, `conflicts`, `manual_only`. Undo: `/mode-undo`.
+  Report `failed`, `conflicts`, `manual_only`. Back to the baseline: `/mode-default`.
 
 ### 7. Handoff
 Write `SESSION_NOTES.md` in the project folder yourself (new section on top, keep the rest): mode, language,

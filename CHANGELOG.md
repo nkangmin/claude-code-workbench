@@ -3,6 +3,7 @@
 Versions follow the plugin version in `setup/.claude-plugin/plugin.json`. Dates are when the change was pushed.
 
 ## Unreleased
+- Removed `/mode-undo`: Default (`/mode-default`) restores the baseline. Its engine files moved to `skills/mode-default/`, upgrades remove the old files, and plain-language undo or reset now goes to Default.
 - **Mode bar icons:** each button has an inline icon; the current mode's icon glows and a press lights it at once. The status line shows matching marks. `tools/doctor.py` no longer calls recorded parked agents orphans on an install made under the earlier name. The bar appears once the session starts: the desktop app's new-session screen has no session for a mod to draw in.
 - **4-layer mode switch:** `mode_backup.py` now switches plugins (including `@synced`), MCP servers, external skills and local skills/agents, and `/mode-undo` and Default restore all of them. New `verify` command shows before and after per layer. Stored MCP configs are never printed. The workbench plugin is never turned off.
 - **Picker flow:** eight steps with language check, sub-task, a login renewal offer (`auth_check.py`), automatic `SESSION_NOTES.md` and a new-session hint. "Official" badges require a matching host or npm package.

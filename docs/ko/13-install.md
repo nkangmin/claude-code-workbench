@@ -37,7 +37,7 @@ python3 tools/doctor.py
 
 - 훅: 명령 가드, 읽기·Grep 상한, 테스트·빌드 출력 자르기, 반복 실패 넛지, 편집 가드, 편집 뒤 문법 검사, 컨텍스트 알림, 모호한 요청 확인, 압축 뒤 진행 파일 다시 넣기([hooks.json](../../setup/hooks/hooks.json)).
 - 규칙: 플러그인의 `CLAUDE.md`는 불러지지 않으므로 SessionStart 훅이 공통 규칙과 현재 작업 모드의 규칙을 넣는다.
-- 에이전트 8개([22](22-orchestrator.md)), 스킬 `/workbench:start`, `orchestrate`, `safe-ask`, `handoff`, `kit-init`, `hf-models`, `fix`, `check`, `idea`, 작업 모드 명령 `coding`, `document`, `research`, `data`, `mode-undo`, `mode-reset`.
+- 에이전트 8개([22](22-orchestrator.md)), 스킬 `/workbench:start`, `orchestrate`, `safe-ask`, `handoff`, `kit-init`, `hf-models`, `fix`, `check`, `idea`, 작업 모드 명령 `coding`, `document`, `research`, `data`, `mode-default`, `mode-reset`.
 - deny 규칙과 설정은 플러그인이 더하지 못한다(`/start`가 `.env` 보호가 없거나 git이 이미 비밀 파일을 추적하면 알려 준다).
 - **플러그인과 `install.py` 중 하나만 쓴다.** 둘 다 쓰면 훅이 두 번 돈다.
 - Windows: 훅은 bash에서 `python3`, `python`, `py -3` 순으로 시도한다. Git Bash가 없으면 플러그인 훅이 돌지 않으니 `install.py`를 쓴다. 자르기 훅은 Bash 도구만 바꿔 쓰고 PowerShell은 바꾸지 않는다. Windows에서 직접 확인하지는 않았다.
@@ -84,7 +84,7 @@ python3 tools/doctor.py
 [workbench_stop.py](../../setup/hooks/workbench_stop.py)를 더한다. 턴에서 코드 파일(`.md`, `.json` 같은 메모 제외. 단 document 모드는 `.md`, `.txt`, `.rst`도 센다)을 고치고 마지막 수정 뒤 테스트·빌드·린트·스크립트를 돌리지 않았으면(둘러보는 명령은 치지 않는다), 확인을 돌리거나 검증 안 한 것을 말하라고 한 번 묻는다. 두 번 연속 막지는 않는다(`stop_hook_active`). 드물게 걸리고(아래) 늦을 수 있는 기록으로 판단해서 기본값이 아니다.
 
 ## `--modes` (선택)
-`/coding`, `/document`, `/research`, `/data`, `/mode-undo`, `/mode-reset`과 스크립트 `mode_backup.py`, 모드별 도우미(`code_map.py`, `doc_lint.py`, `research_ledger.py`, `data_profile.py`)를 `~/.claude/skills`에 복사한다. `--check`가 비교하고 `--uninstall`이 지운다. 모드 전환은 바꾸기 전에 `~/.claude/mode-backup.json`에 기록하고(이전 기록은 `mode-backup.history/`), 끈 스킬은 `skills-off/`로 옮기며, 이미 있는 폴더는 덮어쓰지 않는다. `/mode-reset`은 전환이 켠 것을 끄고, 옮긴 스킬을 되돌리고, 모드를 지운다. orphan과 충돌을 보고한다(`--include-orphans`는 기록 없는 스킬도 되돌리고, `--clear-cache`는 리서치 캐시를 지우고, `--dry-run`은 계획만 보여 준다). `/mode-undo`는 초기화도 되돌리지만 지운 캐시는 복구하지 않는다. `--uninstall`은 이 기록과 옮긴 스킬을 그대로 두므로 먼저 `/mode-reset`을 실행한다.
+`/coding`, `/document`, `/research`, `/data`, `/mode-default`, `/mode-reset`과 스크립트 `mode_backup.py`, 모드별 도우미(`code_map.py`, `doc_lint.py`, `research_ledger.py`, `data_profile.py`)를 `~/.claude/skills`에 복사한다. `--check`가 비교하고 `--uninstall`이 지운다. 모드 전환은 바꾸기 전에 `~/.claude/mode-backup.json`에 기록하고(이전 기록은 `mode-backup.history/`), 끈 스킬은 `skills-off/`로 옮기며, 이미 있는 폴더는 덮어쓰지 않는다. `/mode-reset`은 전환이 켠 것을 끄고, 옮긴 스킬을 되돌리고, 모드를 지운다. orphan과 충돌을 보고한다(`--include-orphans`는 기록 없는 스킬도 되돌리고, `--clear-cache`는 리서치 캐시를 지우고, `--dry-run`은 계획만 보여 준다). `/mode-default`는 기준 상태로 되돌리지만 지운 캐시는 복구하지 않는다. `--uninstall`은 이 기록과 옮긴 스킬을 그대로 두므로 먼저 `/mode-reset`을 실행한다.
 `/document`, `/research`, `/data`는 `implementer`, `debugger`, `architect` 에이전트 중 그 모드에 필요 없는 것을 확인하는 계획에 넣어 `agents-off/`로 옮긴다(`/coding`은 자기 계획에서 되돌리고, `--check`와 `--uninstall`은 옮긴 곳까지 따라간다). `/mode-reset --include-orphans`는 기록 없는 스킬과 에이전트도 되돌린다. `mode_backup.py`는 전환 한 번을 명령 한 번으로도 처리한다(`plan-mode`, `apply-plan`, `undo-plan`, `reset-exec`, `render-cards`, 모두 `--dry-run` 지원). 플러그인 켜기·끄기는 `--scope user`만 쓰고 제거하지 않으며, OAuth 로그인·claude.ai 웹 토글·user 범위 밖 항목은 `manual_only`로 남겨 직접 하게 한다. 설치와 켜기는 새 세션부터 적용된다. `python tools/catalog_view.py --html OUT [--lang ko|en] [--open]`은 모드 카탈로그를 네트워크 없는 단일 HTML 카드 페이지로 만든다(터미널은 이미지를 못 보여 준다).
 
 ## `--agents` (선택)

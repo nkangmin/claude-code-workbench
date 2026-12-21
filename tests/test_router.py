@@ -158,7 +158,7 @@ class Router(unittest.TestCase):
                              env=dict(os.environ, CLAUDE_CONFIG_DIR=str(self.config), WORKBENCH_STATE_DIR=str(self.state)))
         note = json.loads(out.stdout)["hookSpecificOutput"]["additionalContext"]
         cmd = note.split("Run `", 1)[1].split("`", 1)[0]
-        self.assertEqual(shlex.split(cmd)[1], (copy / "skills" / "mode-undo" / "catalog_render.py").as_posix())
+        self.assertEqual(shlex.split(cmd)[1], (copy / "skills" / "mode-default" / "catalog_render.py").as_posix())
 
     def test_one_yes_does_not_consume_mode_switch_and_orch_approval(self):
         self.ask("sales.csv 분석해서 피벗 만들어줘", sid="p")
@@ -183,28 +183,24 @@ class Router(unittest.TestCase):
         self.assertFalse((self.state / "router-a.json.lock").exists())
 
     def toolkit(self, base, name="skills"):
-        folder = base / name / "mode-undo"
+        folder = base / name / "mode-default"
         folder.mkdir(parents=True)
         for f in ("mode_backup.py", "catalog_render.py"):
             (folder / f).write_text("", encoding="utf-8")
         return folder
 
     def test_nl_routes(self):
-        note = self.fresh("문서 모드로 바꿔줘")  # the hooks dir has ../skills/mode-undo
+        note = self.fresh("문서 모드로 바꿔줘")  # the hooks dir has ../skills/mode-default
         self.assertIn("plan-mode document --lang ko --save-plan", note)
         self.assertIn("render-cards", note)
         self.assertIn("apply-plan", note)
         self.assertEqual(len(note.splitlines()), 1)
         self.assertIn("plan-mode research --lang en", self.fresh("switch to research mode"))
         self.assertIn("plan-mode research", self.fresh("조사 모드로 바꿔줘"))
-        for prompt in ("방금 모드 바꾼 거 취소", "모드 되돌려줘", "undo mode"):
+        for prompt in ("방금 모드 바꾼 거 취소", "모드 되돌려줘", "undo mode", "모드 초기화", "reset mode"):
             note = self.fresh(prompt)
-            self.assertIn("undo-plan --dry-run", note, prompt)
-            self.assertNotIn("reset-exec", note, prompt)
-        for prompt in ("모드 초기화", "reset mode"):
-            note = self.fresh(prompt)
-            self.assertIn("reset-exec --dry-run", note, prompt)
-            self.assertNotIn("undo-plan", note, prompt)
+            self.assertIn("reset-to-default --dry-run", note, prompt)
+            self.assertIn("/mode-default", note, prompt)
         for prompt in ("스킬 목록 보여줘", "플러그인 뭐가 켜져 있어?", "show my skills"):
             note = self.fresh(prompt)
             self.assertIn("catalog_render.py", note, prompt)
@@ -217,19 +213,17 @@ class Router(unittest.TestCase):
         for prompt in ("스킬 하나 만들어줘 파일 정리용", "모드 설명해줘", "what is a mode"):
             self.assertNotIn("mode_backup", self.fresh(prompt), prompt)
 
-    def test_ambiguous_reset_and_undo_asks_user(self):
+    def test_reset_and_undo_together_go_to_default(self):
         for prompt in ("모드 초기화하고 취소해줘", "모드 초기화 취소해줘"):
-            note = self.fresh(prompt)
-            self.assertIn("ask the user", note, prompt)
-            self.assertNotIn("--dry-run", note, prompt)
+            self.assertIn("reset-to-default --dry-run", self.fresh(prompt), prompt)
 
     def test_mode_words_in_code_tasks_are_not_directives(self):
         sys.path.insert(0, str(HOOKS))
         import workbench_router as router
         for prompt in ("다크 모드 초기화 버그 고쳐줘", "편집 모드 취소 버튼 추가해줘", "reset the dark mode toggle in app.py"):
             self.assertEqual(router.command_note(prompt), "", prompt)
-        self.assertIn("reset-exec", router.command_note("코딩 모드 초기화"))
-        self.assertIn("undo-plan", router.command_note("문서 모드 되돌려줘"))
+        self.assertIn("reset-to-default", router.command_note("코딩 모드 초기화"))
+        self.assertIn("reset-to-default", router.command_note("문서 모드 되돌려줘"))
 
     def test_quote_windows_paths_always_posix_quoted(self):
         sys.path.insert(0, str(HOOKS))
@@ -279,7 +273,7 @@ class Router(unittest.TestCase):
                              input=json.dumps({"session_id": "m", "prompt": "스킬 목록 보여줘"}).encode(),
                              env=dict(os.environ, CLAUDE_CONFIG_DIR=str(self.config), WORKBENCH_STATE_DIR=str(self.state)))
         note = json.loads(out.stdout)["hookSpecificOutput"]["additionalContext"]
-        self.assertIn("'%s" % (copy / "skills" / "mode-undo" / "catalog_render.py").as_posix(), note)
+        self.assertIn("'%s" % (copy / "skills" / "mode-default" / "catalog_render.py").as_posix(), note)
 
     def pending(self):
         return json.loads((self.state / "router-p.json").read_text(encoding="utf-8")).get("pending_mode")

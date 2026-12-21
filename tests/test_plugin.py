@@ -113,6 +113,23 @@ class Structure(unittest.TestCase):
         self.assertTrue(edited.exists())
 
 
+    def test_mode_undo_is_retired_from_a_modes_only_install(self):
+        folder = temp_dir(self)
+        with mock.patch("sys.stdout", io.StringIO()):
+            install.main(["--claude-dir", str(folder), "--apply", "--modes"])
+            old = folder / "skills" / "mode-undo"
+            old.mkdir()
+            record = json.loads((folder / install.MANIFEST).read_text())
+            for name in ("SKILL.md", "mode_backup.py"):
+                (old / name).write_text("old")
+                record["files"]["skills/mode-undo/" + name] = install.digest(old / name)
+            (folder / install.MANIFEST).write_text(json.dumps(record))
+            install.main(["--claude-dir", str(folder), "--apply"])
+        self.assertFalse(old.exists())
+        self.assertTrue((folder / "skills" / "mode-default" / "mode_backup.py").is_file())
+        self.assertFalse((folder / "agents").exists())  # retiring a mode file does not pull in the team
+
+
 class Trim(unittest.TestCase):
     def test_which_commands_are_wrapped(self):
         for command in ("dotnet test", "cargo test --all", "npx vitest run", "jest src", "python3 -m unittest discover -s tests",

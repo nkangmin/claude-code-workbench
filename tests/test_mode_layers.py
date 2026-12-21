@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SCRIPT = ROOT / "templates" / "basic" / ".claude" / "skills" / "mode-undo" / "mode_backup.py"
+SCRIPT = ROOT / "templates" / "basic" / ".claude" / "skills" / "mode-default" / "mode_backup.py"
 sys.dont_write_bytecode = True
 SECRET = "s3cret-value-123"
 

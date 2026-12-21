@@ -50,7 +50,7 @@ python3 install.py --uninstall
 ```
 설치 전에 [무엇이 바뀌는지](docs/ko/13-install.md) 읽는다.
 
-**작업 모드** (선택, `python3 install.py --apply --modes`). Claude 안에서 `/코딩` `/문서` `/데이터` `/리서치`(또는 영어 이름)는 계획 전에 체크박스를 두 번 묻고, `/기본`이나 `/mode-default`는 기준 상태로 되돌린다. `/coding`, `/document`, `/research`, `/data`는 그 작업에 필요 없는 플러그인과 스킬을 끈다. 계획을 보여 주고 한 번 확인받으며, 아무것도 제거(uninstall)하지 않는다. 기본은 내장 프리셋이고 `--refresh`를 붙일 때만 웹을 검색한다. `/mode-undo`는 마지막 전환이나 초기화를 되돌린다. `/mode-reset`은 전환이 켠 것을 끄고, 옮긴 스킬을 되돌리고, 모드를 지운다(전환이 끈 플러그인을 다시 켜지는 않는다). 주인 없는 스킬(orphan)과 충돌을 보고하고, 덮어쓰지 않으며, `--include-orphans`와 `--clear-cache`를 받는다(지운 캐시는 복구되지 않는다). `--dry-run`은 아무것도 쓰지 않는다. 모드마다 에이전트 설정이 있다. 코딩은 `implementer`, `debugger`, `architect` 모두 켜 두고, 데이터는 `architect`, 문서는 `debugger`와 `architect`, 리서치는 세 개 모두 `agents-off/`로 옮긴다(별도 질문 없이 확인받는 같은 계획에 들어 있다). `scout`, `web-reader`, `reviewer`, `chief-orchestrator`, `guide`는 보호되어 항상 켜져 있다.
+**작업 모드** (선택, `python3 install.py --apply --modes`). Claude 안에서 `/코딩` `/문서` `/데이터` `/리서치`(또는 영어 이름)는 계획 전에 체크박스를 두 번 묻고, `/기본`이나 `/mode-default`는 기준 상태로 되돌린다. `/coding`, `/document`, `/research`, `/data`는 그 작업에 필요 없는 플러그인과 스킬을 끈다. 계획을 보여 주고 한 번 확인받으며, 아무것도 제거(uninstall)하지 않는다. 기본은 내장 프리셋이고 `--refresh`를 붙일 때만 웹을 검색한다. `/mode-reset`은 전환이 켠 것을 끄고, 옮긴 스킬을 되돌리고, 모드를 지운다(전환이 끈 플러그인을 다시 켜지는 않는다). 주인 없는 스킬(orphan)과 충돌을 보고하고, 덮어쓰지 않으며, `--include-orphans`와 `--clear-cache`를 받는다(지운 캐시는 복구되지 않는다). `--dry-run`은 아무것도 쓰지 않는다. 모드마다 에이전트 설정이 있다. 코딩은 `implementer`, `debugger`, `architect` 모두 켜 두고, 데이터는 `architect`, 문서는 `debugger`와 `architect`, 리서치는 세 개 모두 `agents-off/`로 옮긴다(별도 질문 없이 확인받는 같은 계획에 들어 있다). `scout`, `web-reader`, `reviewer`, `chief-orchestrator`, `guide`는 보호되어 항상 켜져 있다.
 
 현재 모드는 `~/.claude/mode`에 남는다(없으면 모드 블록이 없는 `default`). `CLAUDE.md`에는 공통 규칙만 있고, 세션 훅이 시작·`/clear`·압축 때 그 모드의 규칙을 넣는다. `install.py`(설치한 규칙이 한국어면 한국어)와 플러그인 모두 해당하며, 플러그인에서는 공통 규칙도 함께 넣는다. `--apply`를 다시 실행하면 수정하지 않은 규칙 블록은 제자리에서 갱신된다(수정한 블록은 그대로 두고 `--check`가 알려 준다). `--uninstall`은 필요 없다. `--modes`는 모드별 도우미 스크립트 `code_map.py`, `doc_lint.py`, `research_ledger.py`, `data_profile.py`도 설치한다([templates/basic/.claude/skills](templates/basic/.claude/skills)).
 
@@ -73,7 +73,7 @@ python3 install.py --uninstall
 | 읽기 가드 (Read, Grep, Glob) | 큰 파일 통째 읽기(로그·데이터 파일은 더 엄격)와 의존성 폴더 전체 검색을 막고, 중복 읽기는 한 번, 반복이 심하거나 무작위처럼 보이거나 줄이 아주 긴(base64, 압축 번들) 파일은 limit을 주기 전까지 막고, Grep 출력을 제한한다 |
 | 문법 검사 (편집 뒤) | 고친 Python, JSON, Markdown, TOML(Python 3.11+), XML(`.xml`, `.csproj`, `.props`, `.targets`, `.svg`) 파일을 검사해 오류를 알린다. `WORKBENCH_DISABLED_HOOKS=fastcheck`로 끈다 |
 | 오케스트레이터 가드 (편집 전) | 위험 경로(auth, payment, migration, deploy 등) 수정이나 한 턴의 세 번째 코드 파일 수정을, `PLAN.md`·승인·오케스트레이터 실행이 없는 동안 계속 거절한다(거절 직후 쓴 `PLAN.md`는 사용자가 답할 때까지 보류한다). 테스트와 `PLAN.md`는 제외. `WORKBENCH_DISABLED_HOOKS=orchestrate`로 끈다 |
-| 라우터 (요청마다) | 일상어 요청을 `/idea`, `/fix`, `/check`, `/hf-models`, `chief-orchestrator`로 안내하고, 모드 전환·되돌리기·카탈로그·핸드오프도 일상어로 안내하고, 다른 작업 모드에 맞는 요청이면 세션·모드당 한 번 알린다(짧은 "응"이면 전환한다). 슬래시 명령과 일반 요청에는 조용하다. `router`로 끈다 |
+| 라우터 (요청마다) | 일상어 요청을 `/idea`, `/fix`, `/check`, `/hf-models`, `chief-orchestrator`로 안내하고, 모드 전환·기본 모드 복귀·카탈로그·핸드오프도 일상어로 안내하고, 다른 작업 모드에 맞는 요청이면 세션·모드당 한 번 알린다(짧은 "응"이면 전환한다). 슬래시 명령과 일반 요청에는 조용하다. `router`로 끈다 |
 | 디스패처 (`workbench_dispatch.py`) | 한 이벤트의 훅을 파이썬 프로세스 하나로 실행한다(pre-bash 2→1, pre-edit 2→1, user-prompt 3→1, session-start 2→1). 각 훅은 단독으로도 동작하고 `WORKBENCH_DISABLED_HOOKS`는 그대로다. 기존 항목과 디스패처 항목이 함께 돌면 `tools/doctor.py`가 경고한다 |
 | 세션·입력·압축·실패 알림 | 작업 규칙, 모호한 요청 확인, 컨텍스트 크기, 진행 파일, 반복 실패를 Claude의 컨텍스트에 짧게 덧붙인다 |
 
@@ -107,7 +107,7 @@ git commit -m "never rm -rf or cat .env"  -> 허용 (따옴표 안 글자는 자
 | 폴더 | 내용 |
 |---|---|
 | [setup/](setup) | `install.py`가 `~/.claude`에 넣는 것: 규칙(`CLAUDE.en.md`, `CLAUDE.ko.md`)과 [훅](setup/hooks). 플러그인 루트이기도 하다(에이전트·스킬은 templates/basic의 복사본, 테스트가 같은지 확인) |
-| [templates/basic](templates/basic) | 아무 프로젝트: 짧은 `CLAUDE.md`, 안전한 `settings.json`, 최고조율·탐색·설계·구현·디버깅·리뷰·웹 읽기·안내 에이전트([22](docs/ko/22-orchestrator.md)), `/start`, `/safe-ask`, `/orchestrate`, `/handoff`, `/kit-init`(실제로 돌려 본 명령으로 짧은 CLAUDE.md를 씀), `/hf-models`(Hugging Face 모델 찾기, 비교, 불러오기), `/idea`(아이디어를 작은 계획으로), `/fix`(오류를 고치고 확인), `/check`(저장 전 변경 검토) 스킬과 작업 모드 명령 6개 `/coding`, `/document`, `/research`, `/data`, `/mode-undo`, `/mode-reset` |
+| [templates/basic](templates/basic) | 아무 프로젝트: 짧은 `CLAUDE.md`, 안전한 `settings.json`, 최고조율·탐색·설계·구현·디버깅·리뷰·웹 읽기·안내 에이전트([22](docs/ko/22-orchestrator.md)), `/start`, `/safe-ask`, `/orchestrate`, `/handoff`, `/kit-init`(실제로 돌려 본 명령으로 짧은 CLAUDE.md를 씀), `/hf-models`(Hugging Face 모델 찾기, 비교, 불러오기), `/idea`(아이디어를 작은 계획으로), `/fix`(오류를 고치고 확인), `/check`(저장 전 변경 검토) 스킬과 작업 모드 명령 6개 `/coding`, `/document`, `/research`, `/data`, `/mode-default`, `/mode-reset` |
 | [templates/agent-pipeline](templates/agent-pipeline) | 멀티에이전트 파이프라인: 역할 에이전트, 코드 거부권, JSON 인계, 무인 실행 |
 | [templates/high-risk](templates/high-risk) | 돈·주문·마이그레이션·배포: 기본은 모의 실행, 확인 문구 입력, 코드로 강제하는 한도 |
 | [tools/](tools) | 측정과 확인: 설정 상태 점검, 진단, 토큰 보고, 가드 재생, 세션 재생, 평가 실행기, 복사본 동기화, 문서 검사 |

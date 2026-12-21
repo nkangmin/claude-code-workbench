@@ -5,7 +5,7 @@ argument-hint: "[--dry-run] [--include-orphans] [--clear-cache]"
 disable-model-invocation: true
 ---
 
-Script `mode_backup.py` in the `mode-undo` skill folder (`MB`; run with `python3`, Windows `py` or `python`). Answer in
+Script `mode_backup.py` in the `mode-default` skill folder (`MB`; run with `python3`, Windows `py` or `python`). Answer in
 the user's language. Never uninstall, delete or overwrite.
 
 Flags go straight to `MB reset-exec`: `--dry-run`, `--include-orphans` (also move back skills and agents with no
@@ -16,5 +16,5 @@ record), `--clear-cache` (only when asked).
 2. Ask "Reset?". With `--dry-run` stop after step 1.
 3. `MB reset-exec [flags]`: records a backup first (nothing changes if that fails), clears the mode, moves, turns
    off user-scope plugins. Nothing is installed or re-enabled; hand-made changes stay.
-4. Report: `moved`, `plugins`, `failed`, `conflicts`, `orphans`, `manual_only` (for the user to click), Undo
-   (`/mode-undo`; a cleared cache is not restored). Changes apply in a new session.
+4. Report: `moved`, `plugins`, `failed`, `conflicts`, `orphans`, `manual_only` (for the user to click).
+   A cleared cache is not restored. Changes apply in a new session.

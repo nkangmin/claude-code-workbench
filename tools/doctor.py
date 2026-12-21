@@ -201,8 +201,8 @@ def check_modes(report, root):
             moves = [m["name"] for m in data["skillMoves"]]
             recorded.update(moves)
         except (OSError, ValueError, KeyError, TypeError):
-            if not path.name.startswith("skipped-"):  # already set aside by /mode-undo skip
-                report.add("WARN", "mode backup %s is broken" % path.name, "run /mode-undo skip or /mode-reset")
+            if not path.name.startswith("skipped-"):  # already set aside by mode_backup.py skip
+                report.add("WARN", "mode backup %s is broken" % path.name, "run `mode_backup.py skip` (in skills/mode-default)")
     # an install made before the rename still records itself under the old name
     installed = any((root / n).is_file() for n in (install.MANIFEST, install.OLD_MANIFEST))
     for folder, kind in (("skills-off", "skills"), ("agents-off", "agents")):

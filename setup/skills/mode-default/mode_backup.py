@@ -17,7 +17,7 @@ One-call batch commands (a plan is JSON; plugin calls always use --scope user an
                          EXTRA = {"install":[{id,official,description}], "mcp":[{name,config}], "skills":[{name,source}]}
   apply-plan [--plan FILE|stdin] [--dry-run]    push the backup, move everything, toggle plugins, verify, set the mode
   undo-plan [--dry-run]                         the full reverse of the current backup, then pop it
-  reset-exec [--include-orphans] [--clear-cache] [--dry-run]   back to the baseline (the backup is kept for /mode-undo)
+  reset-exec [--include-orphans] [--clear-cache] [--dry-run]   back to the baseline (the backup is kept for undo-plan)
   render-cards [--plan FILE|stdin | --from-plan MODE] [--lang L] [--html [OUT]] [--open]   cards via catalog_render.py
   live-cards [--lang ko|en] [--html [OUT]] [--open]   cards of the real on/off state (read-only; works from any folder)
   verify                 Before -> After for the 4 layers (plugins, MCP servers, external skills, local skills/agents),
@@ -49,7 +49,7 @@ from pathlib import Path
 
 TTL = 7 * 24 * 3600
 # never moved by a mode switch; skills the installer added are protected too
-PROTECTED = {"coding", "document", "research", "data", "mode-undo", "mode-reset", "handoff", "find-skills",
+PROTECTED = {"coding", "document", "research", "data", "mode-reset", "handoff", "find-skills",
              "team", "kit-init", "orchestrate", "safe-ask", "start", "fix", "check", "idea", "hf-models",
              "기본", "mode-default", "코딩", "문서", "데이터", "리서치", "mode-pick"}
 # agents that are never turned off

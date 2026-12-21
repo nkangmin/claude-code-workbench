@@ -4,12 +4,12 @@ argument-hint: "[--dry-run]"
 disable-model-invocation: true
 ---
 
-`MB` is `mode_backup.py` in the `../mode-undo` folder of this skill (`python3`; Windows `py` or `python`). Answer in the
+`MB` is `mode_backup.py` in the `../mode-default` folder of this skill (`python3`; Windows `py` or `python`). Answer in the
 user's language. The only flag passed on is `--dry-run`; ignore other argument text.
 
 1. `MB reset-to-default --dry-run`. `baseline: true`: run step 3 without asking. Otherwise show what it would move or
    turn off. With `--dry-run` from the user, stop here.
 2. Ask "Reset to default?". No or cancel: change nothing.
-3. `MB reset-to-default`. Report `moved`, `plugins`, `failed`, `conflicts`, `manual_only`, and Undo (`/mode-undo`).
+3. `MB reset-to-default`. Report `moved`, `plugins`, `failed`, `conflicts`, and `manual_only`.
    With `failed`: the mode text stays as before, but other moves may already be done; name what failed (a bad history
    file has to be fixed or removed by the user). Changes apply in a new session.

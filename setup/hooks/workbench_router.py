@@ -232,12 +232,12 @@ HANGUL = re.compile(r"[가-힣]")
 
 
 def tool_path(name):
-    """skills/mode-undo/<name> next to the hooks dir, else in the config dir, else in the plugin root; None if absent."""
+    """skills/mode-default/<name> next to the hooks dir, else in the config dir, else in the plugin root; None if absent."""
     here = os.path.dirname(os.path.abspath(__file__))
-    roots = [os.path.join(os.path.dirname(here), "skills", "mode-undo"),
-             os.path.join(config_dir(), "skills", "mode-undo")]
+    roots = [os.path.join(os.path.dirname(here), "skills", "mode-default"),
+             os.path.join(config_dir(), "skills", "mode-default")]
     if os.environ.get("CLAUDE_PLUGIN_ROOT"):
-        roots.append(os.path.join(os.environ["CLAUDE_PLUGIN_ROOT"], "skills", "mode-undo"))
+        roots.append(os.path.join(os.environ["CLAUDE_PLUGIN_ROOT"], "skills", "mode-default"))
     for root in roots:
         if os.path.isfile(os.path.join(root, name)):
             return os.path.join(root, name)
@@ -276,19 +276,12 @@ def command_note(text):
     # A Korean "모드 ..." phrase in a code request ("다크 모드 초기화 버그 고쳐줘") is a task, not a directive.
     reset = reset if reset and not (code_task and HANGUL.search(reset.group(0))) else None
     undo = undo if undo and not (code_task and HANGUL.search(undo.group(0))) else None
-    if reset and undo:
-        return ("Router: the request could mean a reset to the baseline or an undo of the last mode switch. Do not guess: "
-                "ask the user once which one they want, and run nothing until they answer.")
-    if reset or undo:
+    if reset or undo:  # both mean the Default mode: back to the baseline
         mb = tool_path("mode_backup.py")
         if not mb:
             return ""
-        mb, py = q(mb), py_cmd()
-        if reset:
-            return ("Router: reset of the mode to the baseline. Preview with `%s %s reset-exec --dry-run`, confirm once "
-                    "with the user, then run it without --dry-run." % (py, mb))
-        return ("Router: undo of the last mode switch. Preview with `%s %s undo-plan --dry-run`, confirm once with the "
-                "user, then run it without --dry-run." % (py, mb))
+        return ("Router: back to the Default mode (/mode-default). Preview with `%s %s reset-to-default --dry-run`, "
+                "confirm once with the user, then run it without --dry-run." % (py_cmd(), q(mb)))
     m = SWITCH_MODE.search(text)
     if m:
         return switch_note(MODE_WORDS.get((m.group(1) or m.group(2)).lower(), ""), lang)
