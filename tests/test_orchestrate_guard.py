@@ -47,13 +47,17 @@ class Guard(unittest.TestCase):
         self.root.mkdir()
         self.state = self.base / "state"
         self.sid = "sess1"
+        self.config = self.base / "config"
+        self.config.mkdir()
+        (self.config / "mode").write_text("coding\n", encoding="utf-8")
 
     def run_hook(self, path, sid=None, raw=None, transcript=None, real=False, **env):
         payload = {"session_id": sid or self.sid, "cwd": str(self.root), "tool_name": "Edit",
                    "tool_input": {"file_path": str(self.root / path)}}
         if transcript:
             payload["transcript_path"] = str(transcript)
-        full = dict(os.environ, WORKBENCH_STATE_DIR=str(self.state), CLAUDE_PROJECT_DIR=str(self.root))
+        full = dict(os.environ, WORKBENCH_STATE_DIR=str(self.state), CLAUDE_PROJECT_DIR=str(self.root),
+                    CLAUDE_CONFIG_DIR=str(self.config))
         full.pop("WORKBENCH_DISABLED_HOOKS", None)
         full.update(env)
         data = raw if raw is not None else json.dumps(payload).encode()
@@ -68,6 +72,15 @@ class Guard(unittest.TestCase):
 
     def state_file(self):
         return self.state / ("orch-%s.json" % self.sid)
+
+    def test_default_mode_keeps_only_the_high_risk_trigger(self):
+        (self.config / "mode").unlink()
+        (self.root / "PLAN.md").write_text("## Owned files\n- a.py\n", encoding="utf-8")
+        self.assertIsNone(self.run_hook("other.py"))  # C off
+        (self.root / "PLAN.md").unlink()
+        for name in ("a.py", "b.py", "c.py"):
+            self.assertIsNone(self.run_hook(name, sid="b"))  # B off
+        self.assertIsNotNone(self.run_hook("auth/login.py", sid="c"))  # A stays
 
     def test_high_risk_keeps_denying_with_three_ways_out(self):
         first = self.run_hook("src/payment/charge.py", real=True)
@@ -368,8 +381,9 @@ class Audited(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name).resolve()
         (self.base / "proj").mkdir()
+        (self.base / "mode").write_text("coding\n", encoding="utf-8")
         patch = unittest.mock.patch.dict(os.environ, WORKBENCH_STATE_DIR=str(self.base / "state"),
-                                         CLAUDE_PROJECT_DIR=str(self.base / "proj"))
+                                         CLAUDE_PROJECT_DIR=str(self.base / "proj"), CLAUDE_CONFIG_DIR=str(self.base))
         patch.start()
         self.addCleanup(patch.stop)
 

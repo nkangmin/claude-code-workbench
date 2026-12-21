@@ -151,8 +151,8 @@ def current_mode():
         with open(os.path.join(config_dir(), "mode"), encoding="utf-8", errors="ignore") as f:
             mode = f.read().lstrip("﻿").split("\n")[0].strip().lower()
     except OSError:
-        return "coding"
-    return mode if mode in MODES else "coding"
+        return "default"
+    return mode if mode in MODES else "default"
 
 
 def load(path):
@@ -325,6 +325,8 @@ def pending_note(folder, key, prompt):
 def mode_note(folder, key, prompt):
     current = current_mode()
     target = next((m for m in ("document", "data", "research", "coding") if m != current and MODES[m].search(prompt)), None)
+    if target == "coding" and current == "default" and not ACTION.search(prompt):
+        target = None  # without a mode, only a change request is offered coding: plain prompts stay free
     if not target or not key:
         return None
     path = os.path.join(folder, "router-%s.json" % key)

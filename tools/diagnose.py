@@ -479,7 +479,7 @@ def recommend(data):
         add("Consider the --lean profile of install.py (lower autoCompactWindow, shorter outputs, haiku subagents).",
             "Those %d calls reread that context; %s cache-read tokens in all." % (
                 tokens["main_calls_over_first"], f"{tokens['cache_read']:,}"))
-        if data["active_mode"] is None:
+        if data["active_mode"] in (None, "default"):
             add("Try the work modes (python3 install.py --apply --modes, then /coding, /document, /research or /data) "
                 "to turn off what a task does not need.", "No work mode is set and context is often large.")
     web = [leaks[k] for k in ("bulky WebFetch result", "bulky WebSearch result") if k in leaks]

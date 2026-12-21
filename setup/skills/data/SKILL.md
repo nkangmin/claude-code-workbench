@@ -5,7 +5,7 @@ argument-hint: "[task] [--dry-run] [--refresh]"
 disable-model-invocation: true
 ---
 
-Read `../mode-undo/SWITCH.md` from this skill's folder and follow it with MODE = `data`.
+Read `../mode-pick/PICK.md` from this skill's folder and follow it with MODE = `data`.
 Arguments: $ARGUMENTS
 
 Local preset (built into `MB plan-mode`; a hint for the plan input):

@@ -45,6 +45,7 @@ class Sizer(unittest.TestCase):
 class Ownership(unittest.TestCase):
     def check(self, plan, path):
         with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as cfg:
+            Path(cfg, "mode").write_text("coding\n", encoding="utf-8")
             if plan is not None:
                 Path(tmp, "PLAN.md").write_text(plan, encoding="utf-8")
             with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": tmp, "CLAUDE_CONFIG_DIR": cfg}):

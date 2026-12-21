@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Single source of truth for the four work modes (imported by hooks; skills scripts stay standalone,
+"""Single source of truth for the modes (default plus four work modes; (imported by hooks; skills scripts stay standalone,
 a parity test checks their copies). Standard library only, no side effects."""
 
-MODES = ("coding", "document", "research", "data")
+DEFAULT = "default"  # no mode file or an unknown value: no mode rules, no stop gate, no B/C orchestrate triggers
+WORK_MODES = ("coding", "document", "research", "data")  # the modes with rules, a helper tool and a skill plan
+MODES = (DEFAULT,) + WORK_MODES
 TOOLS = {"coding": "code_map.py", "document": "doc_lint.py", "research": "research_ledger.py", "data": "data_profile.py"}
 # Stop gate per mode: edits to these suffixes count (coding: code files, the default) and the reason names the checker.
 GATES = {

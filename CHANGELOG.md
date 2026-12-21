@@ -3,7 +3,8 @@
 Versions follow the plugin version in `setup/.claude-plugin/plugin.json`. Dates are when the change was pushed.
 
 ## Unreleased
-- **Mode bar:** `tools/workbench_dock.py` shows the five work modes as buttons; `install.py --statusline` adds the same five as a CLI status line (`--dock` starts the bar at login).
+- **Default mode and picker:** no mode file now means `default` (no mode block, stop gate off). `/기본` / `/mode-default` reset; `/코딩` `/문서` `/데이터` `/리서치` open a two-stage checkbox picker (`skills/mode-pick`).
+- **Mode status line:** `install.py --statusline` shows the five work modes with the active one lit (terminal CLI).
 - **Leftover cleanup:** `python3 install.py --clean-legacy [--apply]` removes hook copies that run beside an enabled plugin (dry run by default, files go to `backups/`). `tools/doctor.py` now sees copies under the earlier name.
 - **One name, `workbench`:** hook files, `WORKBENCH_*` variables, CLAUDE.md markers, the install manifest, state and backup folders all use it. `python3 install.py --apply` moves an install made under the earlier name (settings, `settings.json` env keys, rules block, state folders); `--check` only reports it. Variables you export in your shell are not moved: rename them yourself, or they stop applying. Close other sessions and start a new one afterwards.
 - **Plugin renamed to `workbench`:** install as `workbench@claude-code-workbench`; skills and agents are `workbench:…`. Uninstall the previously installed kit plugin first, or hooks run twice.

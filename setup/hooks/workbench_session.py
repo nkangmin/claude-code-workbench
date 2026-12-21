@@ -2,7 +2,7 @@
 """SessionStart hook: the working rules that depend on the work mode.
 
 The first line of ~/.claude/mode (set by /coding, /document, /research, /data) picks one rule block;
-no mode means coding. It runs only at session start, /clear and compaction, so the prompt prefix
+no mode (or an unknown one) means default: no mode block. It runs only at session start, /clear and compaction, so the prompt prefix
 never changes mid-session.
 - Plugin users get the common rules (CORE) plus the mode block; a plugin cannot ship a CLAUDE.md.
 - install.py users already have the common rules in CLAUDE.md, so only the mode block is added, in the
@@ -84,7 +84,7 @@ KO = {
 }
 # Text of the EN blocks that CLAUDE.md already says to install.py users; only plugin users get it.
 PLUGIN_ONLY = (", always pass the model", "; pass paths and line ranges, never history")
-from workbench_modes import TOOLS  # noqa: E402
+from workbench_modes import DEFAULT, TOOLS  # noqa: E402
 MARKER = "<!-- workbench:modes -->"
 COACH = ("Coach mode (the user is a beginner; reply in their language): after each change say in plain "
          "words what changed, how to check it and what to do next, and explain any jargon.")
@@ -116,7 +116,7 @@ def coach_on():
 
 def active_mode():
     mode = read("mode").lstrip("\ufeff").split("\n")[0].strip().lower()
-    return mode if mode in TOOLS else "coding"
+    return mode if mode in TOOLS else DEFAULT
 
 
 def mode_rules(mode, table=EN, plugin=False):
@@ -124,6 +124,8 @@ def mode_rules(mode, table=EN, plugin=False):
 
     plugin=True keeps the text that otherwise comes from CLAUDE.md.
     """
+    if mode == DEFAULT:
+        return ""
     block = table[mode]
     if not plugin:
         for repeated in PLUGIN_ONLY:
@@ -192,8 +194,8 @@ def main():
         return 0
     parts, block, mode = [], installed_block(), active_mode()
     if os.environ.get("WORKBENCH_FORCE_RULES") == "1" or block is None:
-        parts.append(CORE + "\n" + mode_rules(mode, plugin=True))
-    elif MARKER in block:
+        parts.append("\n".join(filter(None, (CORE, mode_rules(mode, plugin=True)))))
+    elif MARKER in block and mode != DEFAULT:
         parts.append(mode_rules(mode, KO if re.search("[\uac00-\ud7a3]", block) else EN))
     if coach_on():
         parts.append(COACH)

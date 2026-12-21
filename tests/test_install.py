@@ -539,6 +539,8 @@ class Hooks(unittest.TestCase):
         cfg = Path(tempfile.mkdtemp())  # an empty config dir: the live ~/.claude mode must not leak in
         self.addCleanup(shutil.rmtree, cfg)
         env = dict(os.environ, CLAUDE_CONFIG_DIR=str(cfg))
+        self.assertEqual(self.call("workbench_stop.py", {"transcript_path": code}, env), "")  # default mode: gate off
+        (cfg / "mode").write_text("coding\n", encoding="utf-8")
         self.assertEqual(json.loads(self.call("workbench_stop.py", {"transcript_path": code}, env))["decision"], "block")
         self.assertEqual(self.call("workbench_stop.py", {"transcript_path": code, "stop_hook_active": True}, env), "")
         for path in (tested, notes, earlier):

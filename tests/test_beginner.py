@@ -109,6 +109,8 @@ class Coach(unittest.TestCase):
         with mock.patch("sys.stdout", io.StringIO()):
             install.main(["--claude-dir", str(config), "--apply", "--modes", "--lang", "ko"])
         hook = config / "hooks" / "workbench_session.py"
+        self.assertEqual(run(hook, env=env), "")  # default mode: CLAUDE.md alone
+        (config / "mode").write_text("coding\n", encoding="utf-8")
         self.assertIn("작업 모드: coding", run(hook, env=env))
         (config / "mode").write_text("data\n", encoding="utf-8")
         text = run(hook, env=env)
@@ -117,7 +119,9 @@ class Coach(unittest.TestCase):
         self.assertIn("data_profile.py", text)
 
     def test_rules_include_the_contract_line(self):
-        self.assertIn("stated contract", run(SESSION, env={"CLAUDE_CONFIG_DIR": str(temp_dir(self))}))
+        config = temp_dir(self)
+        (config / "mode").write_text("coding\n", encoding="utf-8")
+        self.assertIn("stated contract", run(SESSION, env={"CLAUDE_CONFIG_DIR": str(config)}))
 
     def test_installer_adds_the_session_hook_without_repeating_rules(self):
         config = temp_dir(self)

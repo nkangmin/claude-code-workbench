@@ -1,4 +1,4 @@
-"""Five-mode status line, the clickable bar's logic, and the install option. No window is opened."""
+"""Five-mode status line and its install option."""
 import json
 import os
 import subprocess
@@ -8,14 +8,11 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "setup" / "hooks"))
-import workbench_dock as dock  # noqa: E402
 import workbench_statusline as line  # noqa: E402
 
 SCRIPT = ROOT / "setup" / "hooks" / "workbench_statusline.py"
 INSTALL = ROOT / "install.py"
-MB = ROOT / "templates" / "basic" / ".claude" / "skills" / "mode-undo" / "mode_backup.py"
 
 
 class Base(unittest.TestCase):
@@ -63,40 +60,6 @@ class StatusLineTest(Base):
         self.put(self.state / "active-task.json", "{broken")
         self.assertIn("● 기본", self.shown())
         self.assertEqual(line.breadcrumb(str(self.root), "default"), [])
-
-
-class DockTest(Base):
-    def test_click_records_mode_and_previous_and_never_runs_anything(self):
-        self.put(self.root / "mode", "coding\n")
-        self.assertEqual(dock.select(self.root, "data"), "/data")
-        self.assertEqual(dock.select(self.root, "research"), "/research")
-        pending = json.loads((self.state / "pending-picker.json").read_text(encoding="utf-8"))
-        self.assertEqual((pending["mode"], pending["previous"], pending["consumed"]), ("research", "coding", False))
-        self.assertEqual((self.root / "mode").read_text(), "research\n")
-
-    def test_mode_switch_after_a_click_still_undoes_to_the_earlier_mode(self):
-        self.put(self.root / "mode", "coding\n")
-        dock.select(self.root, "data")
-        sys.path.insert(0, str(MB.parent))
-        import mode_backup
-        store = mode_backup.Store(self.root, False)
-        self.assertEqual((store.mode(), store.mode_before()), ("data", "coding"))
-        self.put(self.root / "mode", "document\n")  # changed elsewhere: the click is stale
-        self.assertEqual(store.mode_before(), "document")
-
-    def test_default_resets_and_clears_the_click(self):
-        dock.select(self.root, "data")
-        ok, message = dock.reset_to_default(self.root)
-        self.assertTrue(ok, message)
-        self.assertEqual((self.root / "mode").read_text(), "default\n")
-        self.assertFalse((self.state / "pending-picker.json").exists())
-
-    def test_autostart_writes_and_removes_one_file(self):
-        for name in ("a.vbs", "a.plist"):
-            target = dock.autostart(True, self.root / "start" / name)
-            self.assertIn("workbench_dock.py", target.read_text(encoding="utf-16" if name.endswith("vbs") else "utf-8"))
-            dock.autostart(False, target)
-            self.assertFalse(target.exists())
 
 
 class InstallStatusLineTest(Base):

@@ -40,8 +40,8 @@ ROW1 = {  # label, statuses, kind
            ("Agents", "", "agent"), ("Plugins", "", "plugin"), ("Modes", "", "mode")),
 }
 MODE_NAMES = {
-    "ko": {"coding": "코딩", "document": "문서", "research": "리서치", "data": "데이터"},
-    "en": {"coding": "Coding", "document": "Documents", "research": "Research", "data": "Data"},
+    "ko": {"default": "기본", "coding": "코딩", "document": "문서", "research": "리서치", "data": "데이터"},
+    "en": {"default": "Default", "coding": "Coding", "document": "Documents", "research": "Research", "data": "Data"},
 }
 ALL_MODES = {"ko": "모든 모드", "en": "All modes"}
 KIND_TAG = {
@@ -427,7 +427,7 @@ def render_html(items, lang="ko", catalog=None, mode=None):
         parts.append("</div>")
     row1 = "".join(_chip("1", label, (("s", st), ("k", kd)), n == 0) for n, (label, st, kd) in enumerate(ROW1[lang]))
     row2 = _chip("2", ALL_MODES[lang], (("m", ""),), True) + "".join(
-        _chip("2", MODE_NAMES[lang][m], (("m", m),), False) for m in MODE_NAMES[lang])
+        _chip("2", MODE_NAMES[lang][m], (("m", m),), False) for m in MODE_NAMES[lang] if m != "default")  # no card belongs to default
     badge = ('<span id="mode-badge" class="badge">%s</span>' % e(ui["mode"] % MODE_NAMES[lang].get(mode, mode))) if mode else ""
     return (
         '<!doctype html><html lang="%s"><head><meta charset="utf-8">'

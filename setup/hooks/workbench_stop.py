@@ -3,7 +3,7 @@
 or script after the last edit (looking around does not count), ask Claude once to verify or say why it did not (idea from the
 gstack and taskmaster Stop gates).
 
-It blocks at most once per turn (stop_hook_active). Edits to .md/.txt and other
+Off in default mode (no mode file). It blocks at most once per turn (stop_hook_active). Edits to .md/.txt and other
 notes do not count, except in document, research and data mode, where their own files are what gets checked (workbench_modes.GATES). Turn off with WORKBENCH_DISABLED_HOOKS=stop.
 """
 import json
@@ -14,7 +14,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from workbench_nudge import entries  # noqa: E402
-from workbench_modes import GATES  # noqa: E402
+from workbench_modes import DEFAULT, GATES  # noqa: E402
 from workbench_session import active_mode  # noqa: E402
 
 EDITS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
@@ -145,7 +145,10 @@ def main():
         data = json.loads(sys.stdin.buffer.read())
         if data.get("stop_hook_active"):
             return 0
-        counted, reason = GATES.get(active_mode(), ((), REASON))
+        mode = active_mode()
+        if mode == DEFAULT:
+            return 0
+        counted, reason = GATES.get(mode, ((), REASON))
         ignored = tuple(n for n in NOTES if n not in counted)
         block = unverified(entries(data["transcript_path"]), ignored)
     except Exception:

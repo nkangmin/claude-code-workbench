@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Backup, undo and reset engine for the work modes (/coding, /document, /research, /data).
+"""Backup, undo and reset engine for the work modes (/coding, /document, /research, /data, default).
 
   status                 mode, current backup, how many older switches remain
   skills                 local skills (on and off) with their descriptions
@@ -10,6 +10,7 @@
   reset-plan             what the recorded switches changed, against the baseline, plus orphans and conflicts
   clear-cache            remove the research cache (only when the user asks)
   set-mode TEXT | clear-mode
+  reset-to-default [--dry-run]   reset-exec, then mode `default`; on failure the mode is left as it was
   cache-get KEY | cache-put KEY   research results, kept for 7 days (items as JSON on stdin or --file)
 One-call batch commands (a plan is JSON; plugin calls always use --scope user and never uninstall):
   plan-mode MODE [--lang ko|en] [--project-dir D] [--file EXTRA] [--out FILE | --save-plan]   scan local skills, agents and plugins -> one plan
@@ -39,7 +40,8 @@ from pathlib import Path
 TTL = 7 * 24 * 3600
 # never moved by a mode switch; skills the installer added are protected too
 PROTECTED = {"coding", "document", "research", "data", "mode-undo", "mode-reset", "handoff", "find-skills",
-             "team", "kit-init", "orchestrate", "safe-ask", "start", "fix", "check", "idea", "hf-models"}
+             "team", "kit-init", "orchestrate", "safe-ask", "start", "fix", "check", "idea", "hf-models",
+             "기본", "mode-default", "코딩", "문서", "데이터", "리서치", "mode-pick"}
 # agents that are never turned off
 PROTECTED_AGENTS = {"scout", "web-reader", "reviewer", "chief-orchestrator", "guide"}
 FOLDERS = (("skills", "skills-off"), ("agents", "agents-off"))
@@ -92,21 +94,6 @@ class Store:
             return self.mode_file.read_text(encoding="utf-8-sig").strip() or None
         except (OSError, UnicodeError):
             return None
-
-    def mode_before(self):
-        """The mode a switch starts from. A dock click already wrote the new mode, so take the recorded previous one."""
-        try:
-            pending = json.loads((self.root / "workbench-state" / "pending-picker.json").read_text(encoding="utf-8"))
-            if not pending["consumed"] and pending["mode"] == self.mode():
-                return pending["previous"]
-        except (OSError, ValueError, KeyError, TypeError):
-            pass
-        return self.mode()
-
-    def consume_pending(self):
-        path = self.root / "workbench-state" / "pending-picker.json"
-        if path.exists() and not self.dry:
-            path.unlink()
 
     # -- backup chain
     def promote(self):
@@ -243,7 +230,7 @@ def push_core(store, data, mode):
         raise Bad("expected one backup object")
     data.setdefault("version", 1)
     data.setdefault("createdAt", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
-    data.setdefault("modeBefore", store.mode_before())
+    data.setdefault("modeBefore", store.mode())
     for name in KEYS:
         data.setdefault(name, [])
     check(data)
@@ -463,7 +450,8 @@ def clear_cache(store, args):
 
 
 # -- one-call batch engine
-MODES = ("coding", "document", "research", "data")
+WORK_MODES = ("coding", "document", "research", "data")
+MODES = ("default",) + WORK_MODES
 PRESETS = {
     "coding": "code coding test testing debug lint git build compile refactor typescript python javascript rust golang java "
               "language-server lsp implement architect api 코딩 코드 테스트 디버그 빌드 리팩토링",
@@ -738,7 +726,7 @@ def judge(mode, ident, desc, on, protected, ref, enabled_kind="local", kind="ski
             return ("disable", "agent policy") if on else ("keep", "agent policy")
     text = ident + " " + desc
     own = hits(text, PRESETS[mode])
-    other = max(hits(text, PRESETS[m]) for m in MODES if m != mode)
+    other = max(hits(text, PRESETS[m]) for m in WORK_MODES if m != mode)
     if hits(text, GENERAL) and not own:
         return "keep", "general helper"
     if on:
@@ -756,7 +744,7 @@ def judge(mode, ident, desc, on, protected, ref, enabled_kind="local", kind="ski
 
 def plan_core(store, mode, lang, project_dir, extra):
     ptext = project_text(project_dir)
-    plan = {"mode": mode, "lang": lang, "modeBefore": store.mode_before(), "auto_enable": [], "auto_disable": [], "keep": [],
+    plan = {"mode": mode, "lang": lang, "modeBefore": store.mode(), "auto_enable": [], "auto_disable": [], "keep": [],
             "manual_only": [], "plugins": "ok"}
     bucket = {"enable": plan["auto_enable"], "disable": plan["auto_disable"], "keep": plan["keep"]}
     for item in scan_local(store):
@@ -804,8 +792,8 @@ def lang_of(args):
 
 def plan_mode(store, args):
     mode = args.value
-    if mode not in MODES:
-        raise Bad("MODE must be one of %s" % ", ".join(MODES))
+    if mode not in WORK_MODES:
+        raise Bad("MODE must be one of %s (default: reset-to-default)" % ", ".join(WORK_MODES))
     extra = {}
     if args.file:
         extra = payload(args)
@@ -915,16 +903,16 @@ def apply_batch(store, backup_moves, plugin_resolved, mode, mode_text, mode_befo
 def apply_plan(store, args):
     plan = read_plan(args)
     mode = plan.get("mode") or args.value
-    if mode not in MODES:
-        raise Bad("plan mode must be one of %s" % ", ".join(MODES))
+    if mode not in WORK_MODES:
+        raise Bad("plan mode must be one of %s" % ", ".join(WORK_MODES))
     lang = lang_of(args) if args.lang else (plan.get("lang") if plan.get("lang") in ("ko", "en") else "en")
-    if "modeBefore" in plan and plan["modeBefore"] != store.mode_before():
+    if "modeBefore" in plan and plan["modeBefore"] != store.mode():
         raise Bad("the plan is stale: the mode changed since it was made. Run plan-mode again and apply the new plan.")
     moves, plugins, bad = planned(plan)
     resolved = resolve_ops(plugins, store.dry, lang)
     resolved["failed"] += bad
     store.promote()
-    out = apply_batch(store, move_entries(store, moves), resolved, mode, str(plan.get("mode_text") or mode), store.mode_before(),
+    out = apply_batch(store, move_entries(store, moves), resolved, mode, str(plan.get("mode_text") or mode), store.mode(),
                       lang=lang)
     out.update({"dryRun": store.dry, "unchanged": resolved["unchanged"],
                 "manual_only": resolved["manual_only"] + [m for m in plan.get("manual_only") or [] if isinstance(m, dict)]})
@@ -971,7 +959,7 @@ def reset_exec(store, args):
     manual = resolved["manual_only"] + [
         {"kind": "connector", "id": str(c["name"]), "name": str(c["name"]), "instruction": TEXT[lang_of(args)]["connector"] % c["name"]}
         for c in plan["connectors"]]
-    if not (resolved["ops"] or resolved["failed"] or plan["skillMoves"] or plan["failed"] or store.mode() or args.clear_cache):
+    if not (resolved["ops"] or resolved["failed"] or plan["skillMoves"] or plan["failed"] or store.mode() not in (None, "default") or args.clear_cache):
         return {"baseline": True, "orphans": plan["orphans"], "conflicts": plan["conflicts"], "manual_only": manual}, 0
     out = apply_batch(store, plan["skillMoves"], resolved, None, None, store.mode())
     out["failed"] += [{"name": "reset-plan", "reason": f} for f in plan["failed"]]
@@ -980,6 +968,26 @@ def reset_exec(store, args):
     out.update({"dryRun": store.dry, "orphans": plan["orphans"], "manual_only": manual, "unchanged": resolved["unchanged"]})
     out["conflicts"] += plan["conflicts"]
     return out, 1 if out["failed"] else 0
+
+
+def reset_to_default(store, args):
+    """reset-exec (undoable), then mode `default`. A failure puts the mode file back as it was."""
+    before = store.mode_file.read_bytes() if store.mode_file.is_file() else None
+    done = False
+    try:
+        out, code = reset_exec(store, args)
+        done = code == 0
+    finally:
+        if not done and not store.dry:
+            if before is None:
+                clear_mode(store, None)
+            else:
+                store.mode_file.write_bytes(before)
+    if done:
+        store.write(store.mode_file, "default\n")
+        out["mode"] = "default"
+    out["dryRun"] = store.dry
+    return out, code
 
 
 def load_render():
@@ -1023,8 +1031,8 @@ def render_cards(store, args):
     catalog_render = load_render()
     lang = lang_of(args)
     if args.from_plan:
-        if args.from_plan not in MODES:
-            raise Bad("MODE must be one of %s" % ", ".join(MODES))
+        if args.from_plan not in WORK_MODES:
+            raise Bad("MODE must be one of %s" % ", ".join(WORK_MODES))
         plan = plan_core(store, args.from_plan, lang, args.project_dir or os.getcwd(), payload(args) if args.file else {})
     else:
         plan = read_plan(args)
@@ -1038,7 +1046,7 @@ def render_cards(store, args):
                               "description": str(entry.get("description") or ""), "status": status,
                               "note": str(entry.get("instruction") or reason_text(str(entry.get("reason") or ""), lang))})
     plan_mode = args.from_plan or plan.get("mode")
-    return emit_cards(store, args, catalog_render, items, lang, mode=plan_mode if plan_mode in MODES else None)
+    return emit_cards(store, args, catalog_render, items, lang, mode=plan_mode if plan_mode in WORK_MODES else None)
 
 
 def live_cards(store, args):
@@ -1067,6 +1075,7 @@ def payload(args):
 COMMANDS = {"status": status, "skills": skills, "push": push, "apply-moves": apply_moves, "revert-moves": revert_moves,
             "pop": pop, "skip": skip, "reset-plan": reset_plan, "set-mode": set_mode, "clear-mode": clear_mode,
             "plan-mode": plan_mode, "apply-plan": apply_plan, "undo-plan": undo_plan, "reset-exec": reset_exec,
+            "reset-to-default": reset_to_default,
             "render-cards": render_cards, "live-cards": live_cards, "cache-get": cache_get, "cache-put": cache_put, "clear-cache": clear_cache}
 
 

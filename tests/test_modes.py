@@ -435,8 +435,10 @@ class ModeParity(unittest.TestCase):
         import mode_backup
         import catalog_render
         self.assertEqual(wm.MODES, mode_backup.MODES)
+        self.assertEqual(wm.WORK_MODES, mode_backup.WORK_MODES)
+        self.assertEqual(wm.MODES, ("default",) + wm.WORK_MODES)
         self.assertEqual(set(wm.MODES), set(catalog_render.MODE_NAMES["en"]))
-        self.assertEqual(set(wm.TOOLS), set(wm.MODES))
+        self.assertEqual(set(wm.TOOLS), set(wm.WORK_MODES))
         for mode, tool in wm.TOOLS.items():
             self.assertTrue((ROOT / "setup" / "skills" / mode / tool).is_file(), (mode, tool))
         self.assertIn("workbench_modes.py", install.HOOKS)
@@ -888,6 +890,30 @@ class Batch(unittest.TestCase):
         self.assertFalse(self.state()["ts-lsp@mk"]["enabled"])
         self.assertEqual(self.mb("undo-plan")[0], 0)
         self.assertTrue(self.state()["ts-lsp@mk"]["enabled"])
+
+    def test_reset_to_default_dry_run_success_and_undo(self):
+        self.seed()
+        self.mb("apply-plan", data=self.plan())
+        self.assertEqual(self.mb("reset-to-default", "--dry-run")[0], 0)
+        self.assertEqual((self.root / "mode").read_text(encoding="utf-8").strip(), "coding")
+        code, out = self.mb("reset-to-default")
+        self.assertEqual((code, out["mode"]), (0, "default"), out)
+        self.assertEqual((self.root / "mode").read_text(encoding="utf-8").strip(), "default")
+        self.assertTrue((self.root / "skills" / "pdf-maker").is_dir())
+        older = self.mb("status")[1]["older"]
+        self.assertEqual(self.mb("reset-to-default")[0], 0)
+        self.assertEqual(self.mb("status")[1]["older"], older)  # a repeat records nothing
+        self.assertEqual(self.mb("undo-plan")[0], 0)
+        self.assertEqual((self.root / "mode").read_text(encoding="utf-8").strip(), "coding")
+
+    def test_reset_to_default_failure_keeps_the_mode(self):
+        self.seed()
+        self.mb("apply-plan", data=self.plan())
+        (self.root / "mode-backup.history").mkdir(exist_ok=True)
+        (self.root / "mode-backup.history" / "000009.json").write_text("{", encoding="utf-8")
+        code, out = self.mb("reset-to-default")
+        self.assertEqual(code, 1, out)
+        self.assertEqual((self.root / "mode").read_text(encoding="utf-8").strip(), "coding")
 
     def test_reset_exec_orphans_only_with_flag_and_baseline_message(self):
         self.item("lonely", "x", folder="skills-off")

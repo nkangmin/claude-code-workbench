@@ -6,6 +6,7 @@ Two triggers, denied with a short directive that names the three ways out, and k
   B  the 3rd distinct code file of one turn (workbench_router.py resets the count on every prompt)
   C  a code file outside the "Owned files" list of PLAN.md (only when PLAN.md has such a list; it is lifted by
      adding the file to that list, so L1 work with no list is never touched)
+In default mode (no mode file) only A applies; B and C are off.
 Ways out of A and B: a PLAN.md exists (project folder or git root); the user approved (state); the transcript shows a
 chief-orchestrator/architect subagent call at a byte offset after the last deny (or after the router's
 arm_offset for a new L3 prompt); or the edit is by a subagent (agent_id) in a session where one ran.
@@ -240,7 +241,10 @@ def check(data):
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     if name.lower() in EXEMPT_NAMES or TEST.search(rel) or ext in DOCS:
         return None
-    if ext in CODE:
+    from workbench_modes import DEFAULT
+    from workbench_session import active_mode
+    strict = active_mode() != DEFAULT  # B and C are work-mode triggers; A holds in every mode
+    if ext in CODE and strict:
         owned = plan_owned(root, cwd)
         if owned is not None and not covered(rel, owned):
             return OWN_DENY % rel
@@ -260,7 +264,7 @@ def check(data):
         tp = data.get("transcript_path")
         marks = [state[k] for k in ("denied_offset", "arm_offset") if isinstance(state.get(k), int)]
         mark = max(marks, default=-1)
-        big = len(files) >= 3 and ext in CODE
+        big = strict and len(files) >= 3 and ext in CODE
         if big and data.get("agent_id") and orchestrated(parent_transcript(tp), state.get("arm_offset", -1)
                                                          if isinstance(state.get("arm_offset"), int) else -1, DISPATCH_B):
             big = False  # an implementer the orchestrator dispatched cannot ask the user

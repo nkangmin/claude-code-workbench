@@ -588,5 +588,130 @@
   "modes": [
    "document"
   ]
+ },
+ {
+  "id": "기본",
+  "kind": "skill",
+  "icon_badge": "🏠",
+  "icon_svg": "<svg viewBox=\"0 0 48 48\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 24L24 10l16 14M14 22v16h20V22\"/></svg>",
+  "color": "#64748b",
+  "title_ko": "기본으로 돌아가기",
+  "title_en": "Back to default",
+  "summary_ko": "모드를 끄고 처음 상태로 돌려요.",
+  "summary_en": "Turns the work mode off and restores your items.",
+  "detail_ko": "모드를 끄고 처음 상태로 돌려요. 직접 입력해야 실행돼요.",
+  "detail_en": "Turns the work mode off and restores your items. Runs only when you type it.",
+  "example_ko": "/기본 --dry-run",
+  "example_en": "/기본 --dry-run",
+  "modes": []
+ },
+ {
+  "id": "mode-default",
+  "kind": "skill",
+  "icon_badge": "↩️",
+  "icon_svg": "<svg viewBox=\"0 0 48 48\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 24L24 10l16 14M14 22v16h20V22M21 38V28h6v10\"/></svg>",
+  "color": "#708090",
+  "title_ko": "기본 모드",
+  "title_en": "Default mode",
+  "summary_ko": "모드를 끄고 처음 상태로 돌려요.",
+  "summary_en": "Turns the work mode off and restores your items.",
+  "detail_ko": "모드를 끄고 처음 상태로 돌려요. 직접 입력해야 실행돼요.",
+  "detail_en": "Turns the work mode off and restores your items. Runs only when you type it.",
+  "example_ko": "/mode-default --dry-run",
+  "example_en": "/mode-default --dry-run",
+  "modes": []
+ },
+ {
+  "id": "코딩",
+  "kind": "skill",
+  "icon_badge": "💻",
+  "icon_svg": "<svg viewBox=\"0 0 48 48\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M17 14L7 24l10 10M31 14l10 10-10 10\"/></svg>",
+  "color": "#0891b2",
+  "title_ko": "코딩 모드",
+  "title_en": "Coding mode (Korean)",
+  "summary_ko": "코딩 작업에 맞게 켜고 꺼요.",
+  "summary_en": "Switches to coding work.",
+  "detail_ko": "코딩 작업에 맞게 켜고 꺼요. 직접 입력해야 실행돼요.",
+  "detail_en": "Switches to coding work. Runs only when you type it.",
+  "example_ko": "/코딩 --dry-run",
+  "example_en": "/코딩 --dry-run",
+  "modes": [
+   "coding"
+  ]
+ },
+ {
+  "id": "문서",
+  "kind": "skill",
+  "icon_badge": "📝",
+  "icon_svg": "<svg viewBox=\"0 0 48 48\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 6h18l8 8v28H12zM18 22h14M18 30h14\"/></svg>",
+  "color": "#2563eb",
+  "title_ko": "문서 모드",
+  "title_en": "Document mode (Korean)",
+  "summary_ko": "문서 작업에 맞게 켜고 꺼요.",
+  "summary_en": "Switches to document work.",
+  "detail_ko": "문서 작업에 맞게 켜고 꺼요. 직접 입력해야 실행돼요.",
+  "detail_en": "Switches to document work. Runs only when you type it.",
+  "example_ko": "/문서 --dry-run",
+  "example_en": "/문서 --dry-run",
+  "modes": [
+   "document"
+  ]
+ },
+ {
+  "id": "데이터",
+  "kind": "skill",
+  "icon_badge": "📊",
+  "icon_svg": "<svg viewBox=\"0 0 48 48\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 40h32M14 40V26M24 40V12M34 40V20\"/></svg>",
+  "color": "#059669",
+  "title_ko": "데이터 모드",
+  "title_en": "Data mode (Korean)",
+  "summary_ko": "데이터 작업에 맞게 켜고 꺼요.",
+  "summary_en": "Switches to data work.",
+  "detail_ko": "데이터 작업에 맞게 켜고 꺼요. 직접 입력해야 실행돼요.",
+  "detail_en": "Switches to data work. Runs only when you type it.",
+  "example_ko": "/데이터 --dry-run",
+  "example_en": "/데이터 --dry-run",
+  "modes": [
+   "data"
+  ]
+ },
+ {
+  "id": "리서치",
+  "kind": "skill",
+  "icon_badge": "🔎",
+  "icon_svg": "<svg viewBox=\"0 0 48 48\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 8a12 12 0 100 24 12 12 0 000-24zM29 29l12 12M15 20h10\"/></svg>",
+  "color": "#7c3aed",
+  "title_ko": "리서치 모드",
+  "title_en": "Research mode (Korean)",
+  "summary_ko": "조사 작업에 맞게 켜고 꺼요.",
+  "summary_en": "Switches to research work.",
+  "detail_ko": "조사 작업에 맞게 켜고 꺼요. 직접 입력해야 실행돼요.",
+  "detail_en": "Switches to research work. Runs only when you type it.",
+  "example_ko": "/리서치 --dry-run",
+  "example_en": "/리서치 --dry-run",
+  "modes": [
+   "research"
+  ]
+ },
+ {
+  "id": "mode-pick",
+  "kind": "skill",
+  "icon_badge": "🗂️",
+  "icon_svg": "<svg viewBox=\"0 0 48 48\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 10h12v12H8zM28 10h12v12H28zM8 30h12v12H8zM28 36l4 4 8-9\"/></svg>",
+  "color": "#d97706",
+  "title_ko": "모드 골라 담기",
+  "title_en": "Pick a mode",
+  "summary_ko": "할 일을 고르면 모드를 맞춰 줘요.",
+  "summary_en": "Lets you pick the kind of work and sets the mode.",
+  "detail_ko": "할 일을 고르면 모드를 맞춰 줘요. 직접 입력해야 실행돼요.",
+  "detail_en": "Lets you pick the kind of work and sets the mode. Runs only when you type it.",
+  "example_ko": "/mode-pick --dry-run",
+  "example_en": "/mode-pick --dry-run",
+  "modes": [
+   "coding",
+   "document",
+   "research",
+   "data"
+  ]
  }
 ]

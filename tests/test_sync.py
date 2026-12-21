@@ -69,15 +69,18 @@ class Sync(unittest.TestCase):
         self.assertIn("/hf-models", text("agents/guide.md"))
 
     def test_description_budget(self):
-        """Descriptions sit in every session's prefix: keep each short and the total capped."""
-        sizes = {}
+        """Descriptions sit in every session's prefix: keep each short and the total capped.
+        A skill with disable-model-invocation is not in context (code.claude.com/docs/en/skills), so it has no share."""
+        sizes, manual = {}, set()
         for path in sorted(SETUP.glob("agents/*.md")) + sorted(SETUP.glob("skills/*/SKILL.md")):
             m = re.search(r"^description:\s*(.*)$", path.read_text(encoding="utf-8"), re.M)
             sizes[path.parent.name + "/" + path.name] = len(m.group(1).encode("utf-8")) if m else 0
+            if re.search(r"^disable-model-invocation:\s*true", path.read_text(encoding="utf-8"), re.M):
+                manual.add(path.parent.name + "/" + path.name)
         for name, size in sizes.items():
             with self.subTest(name):
                 self.assertLessEqual(size, 230)
-        self.assertLessEqual(sum(sizes.values()), 2800)
+        self.assertLessEqual(sum(v for k, v in sizes.items() if k not in manual), 1750)
 
     def test_hf_skill_keeps_the_download_gates(self):
         text = (SETUP / "skills" / "hf-models" / "SKILL.md").read_text(encoding="utf-8")
@@ -133,8 +136,11 @@ class RuleParity(unittest.TestCase):
                 return subprocess.run([sys.executable, str(SETUP / "hooks" / "workbench_session.py")], env=env, input=b"{}",
                                       capture_output=True, check=True).stdout.decode("utf-8")
             full = rules("coding\nPython\n")
-            self.assertEqual(rules(""), full)
-            self.assertEqual(rules("something else"), full)
+            none = rules("")
+            self.assertEqual(rules("something else"), none)
+            self.assertEqual(rules("default\n"), none)
+            self.assertIn("- L3 (however small)", none)
+            self.assertNotIn("Mode: ", none)
             for mode in ("document", "research", "data"):
                 lean = rules(mode + "\n")
                 self.assertLess(len(lean), len(full))
