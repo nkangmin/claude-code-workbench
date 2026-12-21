@@ -203,12 +203,14 @@ def check_modes(report, root):
         except (OSError, ValueError, KeyError, TypeError):
             if not path.name.startswith("skipped-"):  # already set aside by /mode-undo skip
                 report.add("WARN", "mode backup %s is broken" % path.name, "run /mode-undo skip or /mode-reset")
+    # an install made before the rename still records itself under the old name
+    installed = any((root / n).is_file() for n in (install.MANIFEST, install.OLD_MANIFEST))
     for folder, kind in (("skills-off", "skills"), ("agents-off", "agents")):
         off = root / folder
         names = sorted(p.name for p in off.iterdir()
                        if (p.is_dir() if kind == "skills" else p.is_file() and p.suffix.lower() == ".md")
                        and not p.name.startswith(".")) if off.is_dir() else []
-        orphans = [n for n in names if n not in recorded or not (root / install.MANIFEST).is_file()]
+        orphans = [n for n in names if n not in recorded or not installed]
         if orphans:
             report.add("WARN", "%s/ has %s with no install manifest or backup record: %s"
                        % (folder, kind, ", ".join(orphans)),

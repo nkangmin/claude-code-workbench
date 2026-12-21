@@ -109,6 +109,12 @@ class Doctor(unittest.TestCase):
             self.assertIn(text, warnings)
         self.assertNotIn("SECRETMODE", self.run_doctor()[2])
 
+    def test_recorded_agents_under_the_old_manifest_name_are_not_orphans(self):
+        put(self.claude / install.OLD_MANIFEST, {})
+        put(self.claude / "mode-backup.json", {"skillMoves": [{"name": "architect.md"}]})
+        put(self.claude / "agents-off" / "architect.md", "x")
+        self.assertNotIn("agents-off/", self.lines("WARN"))
+
     def test_compaction_overrides_and_parked_agents(self):
         put(self.claude / "settings.json", {"autoCompactWindow": 200000, "autoCompactEnabled": False,
                                             "env": {"DISABLE_AUTO_COMPACT": "TOPSECRET"}})

@@ -7,9 +7,9 @@ import json
 import os
 import sys
 
-PILLS = (("default", "Default", "100;116;139"), ("coding", "Coding", "0;190;210"),
-         ("document", "Document", "230;160;20"), ("data", "Data", "16;170;110"),
-         ("research", "Research", "140;90;230"))
+PILLS = (("default", "Default", "100;116;139", "\u2302"), ("coding", "Coding", "0;190;210", "</>"),
+         ("document", "Document", "230;160;20", "\u25a4"), ("data", "Data", "16;170;110", "\u25ae"),
+         ("research", "Research", "140;90;230", "\u25ce"))
 
 
 def config_dir():
@@ -39,12 +39,12 @@ def breadcrumb(folder, mode):
 
 def render(mode, path=()):
     pills, label = [], ""
-    for name, text, rgb in PILLS:
+    for name, text, rgb, mark in PILLS:
         if name == mode:
             label = text
-            pills.append("\x1b[1;97;48;2;%sm ● %s \x1b[0m" % (rgb, text))
+            pills.append("\x1b[1;97;48;2;%sm ● %s %s \x1b[0m" % (rgb, mark, text))
         else:
-            pills.append("\x1b[2m %s \x1b[0m" % text)
+            pills.append("\x1b[2m %s %s \x1b[0m" % (mark, text))
     crumb = " · " + " > ".join([label] + list(path)) if path else ""
     return " ".join(pills) + crumb
 

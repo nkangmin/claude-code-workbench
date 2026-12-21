@@ -43,7 +43,7 @@ class StatusLineTest(Base):
         out = self.shown()
         for label in ("Default", "Coding", "Document", "Data", "Research"):
             self.assertIn(label, out)
-        self.assertIn("● Default", out)
+        self.assertIn("● \u2302 Default", out)
         self.assertEqual(out.count("●"), 1)
         self.assertTrue((self.state / "statusline-seen").is_file())
 
@@ -51,13 +51,13 @@ class StatusLineTest(Base):
         self.put(self.root / "mode", "data\n")
         self.put(self.state / "active-task.json", {"mode": "data", "path": ["분석·통계", "Python\x1b[31m"]})
         out = self.shown()
-        self.assertIn("● Data", out)
+        self.assertIn("● \u25ae Data", out)
         self.assertIn("· Data > 분석·통계 > Python[31m", out)
 
     def test_bad_state_still_renders(self):
         self.put(self.root / "mode", "nonsense")
         self.put(self.state / "active-task.json", "{broken")
-        self.assertIn("● Default", self.shown())
+        self.assertIn("● \u2302 Default", self.shown())
         self.assertEqual(line.breadcrumb(str(self.root), "default"), [])
 
 
