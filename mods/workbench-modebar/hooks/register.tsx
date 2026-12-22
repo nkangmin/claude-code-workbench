@@ -64,6 +64,19 @@ async function loadItems($: any) {
 
 const reopen = ($: any) => update($, panel, p => ({ ...p, closed: false }))
 
+// A rescan writes only the connectors it is given: the ones the app has connected now.
+async function connectorArgs($: any): Promise<string[]> {
+  try {
+    const result = await $.tool.call({ tool: 'mcp__ccd_connectors__session_connectors_status' })
+    const on = (JSON.parse(String(result?.text)).servers as any[])
+      .filter(s => s?.kind === 'connector' && s.status === 'connected')
+      .map(s => ({ id: s.id, name: s.name }))
+    return ['--connectors-json', JSON.stringify(on)]
+  } catch {
+    return [] // no app to ask
+  }
+}
+
 // Runs mode_backup.py with an argv array (no shell), then re-reads the file.
 // `key` names the card an error belongs to; '' is the panel itself.
 async function runCli($: any, key: string, args: string[]) {
@@ -73,7 +86,7 @@ async function runCli($: any, key: string, args: string[]) {
   try {
     const python = (await $.env.get('OS')) === 'Windows_NT' ? 'python' : 'python3'
     const script = `${await configDir($)}/skills/mode-default/mode_backup.py`
-    const result = await $.process.run([python, script, ...args, '--lang', 'ko'], {
+    const result = await $.process.run([python, script, ...args, '--lang', 'ko', ...(await connectorArgs($))], {
       timeoutMs: 180000,
       env: { PYTHONUTF8: '1' },
     })

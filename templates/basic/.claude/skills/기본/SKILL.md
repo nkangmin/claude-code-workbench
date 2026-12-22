@@ -24,7 +24,13 @@ MCP servers and untouched skill copies the modes added are removed; the user's o
    on, the user decides which copy to keep) or the folder is a link. With `failed`: name what failed; if anything is
    parked the mode is `default` and a second run finishes the rest, else the mode text stays as before (a bad history
    file has to be fixed or removed by the user).
-4. Print each item of `remaining` (from `reset-to-default`): badge, name, Korean description. If there are any, add:
-   "위 입력창 위 패널의 [제거] 또는 [직접 끄기] 버튼을 눌러 바로 해제할 수 있습니다." With `remainingProblem`, say the list may be
-   incomplete. Never run `MB remove-item` unless the user asks for that item.
+4. In the desktop app, rewrite the list with the connectors that are really connected (`claude mcp list` is wrong
+   about them): call `mcp__ccd_connectors__session_connectors_status` (load it with ToolSearch if deferred), write the
+   `connector` entries whose status is `connected`, without `Claude Docs`, as `[{"id": ..., "name": ...}]` to a temp
+   JSON file, and run `MB scan-remaining --lang ko --connectors-file <TEMP_JSON>` (`--lang en` otherwise). Without that
+   tool, skip the call: the list then has no connectors, so say they were not checked.
+   Print each item of the new `default-remaining.json` (the `items` of that run; without it, `remaining` from
+   `reset-to-default`): badge, name, description. If there are any, add:
+   "위 입력창 위 패널의 [제거] 또는 [직접 끄기] 버튼을 눌러 바로 해제할 수 있습니다." With `remainingProblem` or `ok: false`, say
+   the list may be incomplete. Never run `MB remove-item` unless the user asks for that item.
 5. Follow steps 7 and 8 of `../mode-pick/PICK.md` (handoff notes, new session). Changes apply in a new session.

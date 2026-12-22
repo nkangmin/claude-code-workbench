@@ -12,6 +12,7 @@
   set-mode TEXT | clear-mode
   reset-to-default [--dry-run]   reset-exec, then mode `default`; on failure the mode is left as it was unless items are parked
   scan-remaining [--lang ko|en]  what is still on and needs the user -> workbench-state/default-remaining.json
+                                 connectors only from --connectors-file PATH or --connectors-json LIST
   remove-item KIND ID            turn one listed item off (plugin: disable, mcp: remove after a backup, skill: to skills-off)
   cache-get KEY | cache-put KEY   research results, kept for 7 days (items as JSON on stdin or --file)
 One-call batch commands (a plan is JSON; plugin calls always use --scope user; only reset-to-default uninstalls,
@@ -2453,12 +2454,10 @@ LEFT_ERRORS = {
     "ko": {"kind": "이 종류는 여기서 끌 수 없습니다. claude.ai 설정에서 직접 끄세요.", "protected": "보호된 항목이라 끄거나 지울 수 없습니다.",
            "unlisted": "지금 켜져 있는 항목 중 여기서 끌 수 있는 항목이 아닙니다.", "same": "끄지 못했습니다. 상태가 그대로입니다.",
            "taken": "skills-off에 같은 이름이 이미 있어 옮기지 않았습니다.", "cli": "claude CLI를 찾지 못했습니다.",
-           "connectors": "claude.ai 커넥터 목록을 읽지 못했습니다. 목록의 커넥터는 이전에 확인한 것입니다.",
            "unread": "현재 상태를 읽지 못해 목록을 갱신하지 않았습니다: %s"},
     "en": {"kind": "This kind cannot be turned off here. Use the claude.ai settings.", "protected": "Protected item: it is never turned off or removed.",
            "unlisted": "Not an active item that can be turned off here.", "same": "Not turned off: the state did not change.",
            "taken": "skills-off already has this name, so nothing was moved.", "cli": "claude CLI not found.",
-           "connectors": "The claude.ai connectors could not be read; the listed ones are from an earlier check.",
            "unread": "The current state could not be read, so the list was not updated: %s"},
 }
 
@@ -2489,6 +2488,10 @@ def korean_info():
         return {}
 
 
+CONNECTOR_LOOK = {"google drive": ("📁", "#1fa463"), "github": ("🐙", "#8b5cf6"), "notion": ("📝", "#9ca3af"),
+                  "gmail": ("✉️", "#d93025"), "slack": ("💬", "#c2185b")}
+
+
 def left_item(render, catalog, info, lang, kind, ident, why, raw="", **action):
     ko, en, badge, color = LEFT_KINDS[kind]
     base = ident.rpartition("@")[0] or ident if kind == "plugin" else ident
@@ -2505,6 +2508,9 @@ def left_item(render, catalog, info, lang, kind, ident, why, raw="", **action):
         elif not what:
             what = "A %s." % en
         what = what if what.endswith((".", "!", "?", "…")) else what + "."
+    if kind == "connector" and ident.casefold() in CONNECTOR_LOOK:
+        badge, color = CONNECTOR_LOOK[ident.casefold()]
+        card["from_catalog"] = False
     svg = card["svg"] if card["from_catalog"] else render.fallback_svg(base, color, kind)
     if not render.svg_is_safe(svg):
         svg = render.fallback_svg(base, color, kind)
@@ -2514,30 +2520,31 @@ def left_item(render, catalog, info, lang, kind, ident, why, raw="", **action):
                  "icon_svg": svg, "icon_badge": badge, "color": color}, **action)
 
 
-def cli_connectors(store):
-    """-> ([names], None) or (None, why): the "claude.ai NAME: URL - state" lines of `claude mcp list`."""
-    prefix = claude_argv()
-    if not prefix:
-        return None, "claude CLI not found"
-    # from the config folder, so no project's own servers are started for the health check
-    code, out = run_claude(prefix, ["mcp", "list"], 60, env=cli_env(store), cwd=str(store.root) if store.root.is_dir() else None)
-    if code != 0:
-        return None, "claude mcp list failed"
-    names = []
-    for line in out.splitlines():
-        found = re.match(r"\s*claude\.ai (.{1,100}?): https?://", line)
-        if found and found.group(1).isprintable() and not re.search(r"disabled\s*$", line, re.I):
-            names.append(found.group(1).strip())
-    return sorted(set(names)), None
-
-
-def known_connectors(store):
-    """Names in the last written file; only shown again (nothing acts on a connector) when the CLI gave no answer."""
+def app_connectors(args):
+    """The connectors the desktop app reports as connected: [{"id", "name"}] or names, from --connectors-file/-json.
+    Without either there is no verified list, so none: `claude mcp list` calls unconnected ones "Connected"."""
+    text = args.connectors_json
     try:
-        items = json.loads(remaining_file(store).read_text(encoding="utf-8-sig"))["items"]
-        return sorted({i["id"] for i in items if i["kind"] == "connector" and isinstance(i["id"], str)})
-    except (OSError, ValueError, KeyError, TypeError):
-        return []
+        if args.connectors_file:
+            text = Path(args.connectors_file).read_text(encoding="utf-8-sig")
+        if text is None:
+            return []
+        entries = json.loads(text.lstrip("\ufeff"))
+    except (OSError, ValueError) as error:
+        raise Bad("connectors list not readable: %s" % error)
+    if not isinstance(entries, list):
+        raise Bad("connectors list must be a JSON array")
+    names = set()
+    for entry in entries:
+        if isinstance(entry, dict):
+            if entry.get("status", "connected") != "connected":
+                continue
+            entry = entry.get("name")
+        if not (isinstance(entry, str) and entry.strip() and len(entry) <= 100 and entry.isprintable()):
+            raise Bad("connectors list has an entry without a usable name")
+        if entry.strip().casefold() != "claude docs":  # built into the app: nothing to turn off
+            names.add(entry.strip())
+    return sorted(names)
 
 
 def remaining_items(store, lang, connectors=()):
@@ -2554,7 +2561,7 @@ def remaining_items(store, lang, connectors=()):
     for pid, have in sorted(state.items()):
         if left_protected(store, "plugin", pid):
             continue
-        if plugin_market(pid) == "synced":  # listed by the account even when it is off here
+        if plugin_market(pid) == "synced" and have["enabled"]:
             add("plugin", pid, "synced", have["description"], action_type="open_url", action="disable", url=PLUGINS_URL)
         elif have["enabled"] and have["scope"] == "user" and PLUGIN_ID.fullmatch(pid):
             add("plugin", pid, "plugin", have["description"], action_type="cli_remove", action="disable")
@@ -2576,17 +2583,12 @@ def remaining_items(store, lang, connectors=()):
 
 def scan_remaining(store, args):
     """Rewrite default-remaining.json. An unreadable state leaves the old file: an empty list would close the panel."""
-    lang = left_lang(args)
-    names, why = cli_connectors(store)
     try:
-        items = remaining_items(store, lang, known_connectors(store) if names is None else names)
+        items = remaining_items(store, left_lang(args), app_connectors(args))
     except Bad as error:
         return {"version": 1, "ok": False, "problem": str(error), "items": []}, 1
     store.write(remaining_file(store), json.dumps({"version": 1, "items": items}, indent=2, ensure_ascii=False) + "\n")
-    out = {"version": 1, "ok": not why, "items": items}
-    if why:
-        out["problem"] = LEFT_ERRORS[lang]["connectors"]
-    return out, 1 if why else 0
+    return {"version": 1, "ok": True, "items": items}, 0
 
 
 def backup_server(store, name, config):
@@ -2774,6 +2776,8 @@ def main(argv=None):
     ap.add_argument("--out", help="plan-mode: write the plan JSON to this file")
     ap.add_argument("--save-plan", action="store_true", help="plan-mode: write to <claude dir>/workbench-state/mode-plan.json")
     ap.add_argument("--lang", default=None)
+    ap.add_argument("--connectors-file", help="JSON list of the connectors the app reports as connected")
+    ap.add_argument("--connectors-json", help="the same list as an argument")
     ap.add_argument("--project-dir")
     ap.add_argument("--html", nargs="?", const="", default=None)
     ap.add_argument("--open", action="store_true")

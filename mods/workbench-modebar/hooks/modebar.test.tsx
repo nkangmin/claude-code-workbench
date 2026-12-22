@@ -78,7 +78,11 @@ const ITEMS = [
 ]
 
 // Stands for the engine: the file, the CLI and the commands. Loads the panel once.
-async function setup($: any, on: any, reply = { exitCode: 0, stdout: '{"ok":true}' }) {
+async function setup($: any, on: any, reply = { exitCode: 0, stdout: '{"ok":true}' }, connected = ['gh']) {
+  on('tool.call', () => {
+    const out = JSON.stringify({ servers: connected.map(name => ({ id: 'u1', name, kind: 'connector', status: 'connected' })) })
+    return { result: out, text: out } as never
+  })
   const world = { items: [...ITEMS], runs: [] as string[][], commands: [] as string[] }
   on('env.get', () => ({ value: '/cfg' }))
   on('fs.read', (_: any, e: any) => {
@@ -120,7 +124,7 @@ test('remove needs a second press and passes the id as argv', async ($, on) => {
   expect(world.runs.length).toBe(0)
   expect(await text(ui)).toContain('확인: 제거')
   await ui.press({ key: 'act:plugin:p@mk' })
-  expect(world.runs[0]?.slice(2)).toEqual(['remove-item', 'plugin', 'p@mk', '--lang', 'ko'])
+  expect(world.runs[0]?.slice(2)).toEqual(['remove-item', 'plugin', 'p@mk', '--lang', 'ko', '--connectors-json', JSON.stringify([{ id: 'u1', name: 'gh' }])])
   expect(await text(ui)).toContain('(3개)')
   await ui.unmount()
 })
@@ -156,5 +160,14 @@ test('close hides the panel until Default is pressed again', async ($, on) => {
   expect((await text(ui)).includes('직접 해제')).toBe(false)
   await ui.press({ key: 'default' })
   expect(await text(ui)).toContain('직접 해제')
+  await ui.unmount()
+})
+
+test('the file is drawn as it is, whatever the app reports', async ($, on) => {
+  await setup($, on, undefined, [])
+  const ui = await $.ui.mount(DESKTOP)
+  const drawn = await text(ui)
+  expect(drawn).toContain('(4개)')
+  expect(drawn).toContain('GitHub')
   await ui.unmount()
 })

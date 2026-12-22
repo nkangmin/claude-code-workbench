@@ -13,9 +13,9 @@ import catalog_render  # noqa: E402
 
 THIRD = "tool@some-market"
 FAKE = base.FAKE.replace('if args[0] == "mcp":', '''if args[:2] == ["mcp", "list"]:
-    if os.path.exists(os.path.join(home, "fail_mcp_list")):
-        sys.exit(1)
     print("claude.ai Google Drive: https://drive.example/mcp - Connected")
+    print("claude.ai Notion: https://n.example/mcp - ! Needs authentication")
+    print("claude.ai Old: https://o.example/mcp - disabled")
     print("plugin:x:y: https://x.example/mcp - Connected\\\\nmine: my-server - Connected")
     sys.exit(0)
 if args[:2] == ["mcp", "remove"] and os.path.exists(os.path.join(home, "fail_mcp")):
@@ -35,7 +35,8 @@ class DefaultRemaining(unittest.TestCase):
             {"id": "docs@mk", "scope": "user", "enabled": True, "description": "Write documents"},
             {"id": "proj@mk", "scope": "project", "enabled": True},
             {"id": "off@mk", "scope": "user", "enabled": False},
-            {"id": "slides@synced", "scope": "synced", "enabled": False},
+            {"id": "slides@synced", "scope": "synced", "enabled": True},
+            {"id": "gone@synced", "scope": "synced", "enabled": False},
             {"id": "agents-md@builtin", "scope": "user", "enabled": True},
             {"id": "workbench-modebar@inline", "scope": "session", "enabled": True},
             {"id": "workbench@claude-code-workbench", "scope": "user", "enabled": True}])
@@ -63,11 +64,9 @@ class DefaultRemaining(unittest.TestCase):
             "docs@mk": ("plugin", "cli_remove", "disable", "local_removable"),
             "proj@mk": ("plugin", "slash_cmd", "disable", "account_manual"),
             "slides@synced": ("plugin", "open_url", "disable", "account_manual"),
-            "Google Drive": ("connector", "open_url", "disable", "account_manual"),
             "mine": ("mcp", "cli_remove", "remove", "local_removable"),
             "pdf-maker": ("skill", "cli_remove", "disable", "local_removable")})
         self.assertEqual(items["slides@synced"]["url"], "https://claude.ai/customize/plugins")
-        self.assertEqual(items["Google Drive"]["url"], "https://claude.ai/settings/connectors")
         self.assertEqual(items["proj@mk"]["command"], "/plugin")
         for item in items.values():
             self.assertLessEqual(FIELDS, set(item))
@@ -87,12 +86,41 @@ class DefaultRemaining(unittest.TestCase):
             self.assertEqual(code, 0, out)
             self.assertFalse(task.exists())
             self.assertEqual((self.root / "mode").read_text(encoding="utf-8").strip(), "default")
-            self.assertEqual(self.ids(), {("plugin", "proj@mk"), ("plugin", "slides@synced"),
-                                          ("connector", "Google Drive"), ("mcp", "mine")})
+            self.assertEqual(self.ids(), {("plugin", "proj@mk"),  # slides@synced was turned off, so it is not listed
+                                          ("mcp", "mine")})
             self.assertEqual(self.ids(out["remaining"]), self.ids())
             (self.root / "workbench-state" / "default-remaining.json").unlink()
             (self.root / "mode").unlink()
         self.assertTrue(out["baseline"])
+
+    def connectors(self):
+        return {i["id"]: i for i in self.file()["items"] if i["kind"] == "connector"}
+
+    def test_the_cli_list_never_adds_a_connector(self):  # the stub lists "claude.ai Google Drive ... Connected"
+        self.assertEqual(self.mb("scan-remaining")[0], 0)
+        self.assertEqual(self.connectors(), {})
+
+    def test_connectors_come_only_from_the_given_list(self):
+        given = [{"id": "a", "name": "Google Drive"}, {"id": "b", "name": "GitHub"}, {"id": "c", "name": "claude DOCS"},
+                 {"id": "d", "name": "Off", "status": "needs_auth"}]
+        path = self.fake / "connectors.json"
+        self.write_json(path, given)
+        for args in (("--connectors-file", str(path)), ("--connectors-json", json.dumps(given))):
+            for command in ("scan-remaining", "reset-to-default"):
+                self.assertEqual(self.mb(command, *args)[0], 0)
+                items = self.connectors()
+                self.assertEqual(set(items), {"Google Drive", "GitHub"})
+                self.assertNotEqual(items["GitHub"]["color"], items["Google Drive"]["color"])
+                for item in items.values():
+                    self.assertEqual(item["url"], "https://claude.ai/settings/connectors")
+                    self.assertTrue(catalog_render.svg_is_safe(item["icon_svg"]), item)
+
+    def test_a_bad_connectors_list_keeps_the_old_file(self):
+        self.mb("scan-remaining", "--connectors-json", '["GitHub"]')
+        for bad in ("{}", "not json", "[1]"):
+            code, out = self.mb("scan-remaining", "--connectors-json", bad)
+            self.assertEqual((code, out["ok"]), (1, False), out)
+            self.assertEqual(set(self.connectors()), {"GitHub"})
 
     def test_dry_run_writes_no_file(self):
         self.mb("reset-to-default", "--dry-run")
@@ -151,7 +179,7 @@ class DefaultRemaining(unittest.TestCase):
                 self.assertTrue(self.remove(*args, code=1)["problem"])
         self.assertEqual((self.plugins(), self.servers()), (before, {"mine": self.mine}))
         self.assertTrue((self.root / "skills" / "coding").is_dir() and (self.root / "skills" / "pdf-maker").is_dir())
-        self.assertEqual({tuple(c["args"][:2]) for c in self.calls()}, {("plugin", "list"), ("mcp", "list")})
+        self.assertEqual({tuple(c["args"][:2]) for c in self.calls()}, {("plugin", "list")})
 
     def test_nothing_left_gives_an_empty_list(self):
         (self.fake / "claude.py").write_text(FAKE.replace("claude.ai Google", "Google"), encoding="utf-8")
@@ -163,11 +191,6 @@ class DefaultRemaining(unittest.TestCase):
     def test_an_unreadable_state_never_looks_like_nothing_left(self):
         self.mb("scan-remaining")
         before = self.file()
-        (self.fake / "fail_mcp_list").write_text("x", encoding="utf-8")
-        code, out = self.mb("scan-remaining")
-        self.assertEqual((code, out["ok"], self.file()), (1, False, before))
-        self.assertIn("warning", self.remove("plugin", "docs@mk"))
-        self.assertIn(("connector", "Google Drive"), self.ids())
         before = self.file()
         (self.fake / "fail_list").write_text("x", encoding="utf-8")
         code, out = self.mb("scan-remaining")
