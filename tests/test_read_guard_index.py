@@ -90,7 +90,9 @@ class Ranges(Base):
         self.assertEqual(self.read(path, offset=10, limit=20), "sub")
         self.assertFalse(self.read(path, offset=10, limit=20))  # repeating passes
         self.assertFalse(self.read(path, offset=90, limit=50))  # not inside: passes
+        before = os.stat(path).st_mtime_ns
         self.write("a.txt", "y\n" * 500)
+        os.utime(path, ns=(before + 10 ** 9,) * 2)  # a same-size rewrite can keep the mtime on Windows
         self.assertFalse(self.read(path, offset=10, limit=20))  # file changed
 
     def test_no_limit_is_never_subsumed(self):
