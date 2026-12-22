@@ -62,6 +62,7 @@ def call_hook(name, data, env=None):
         if env is not None:
             os.environ.clear()
             os.environ.update(env)
+        os.environ.setdefault("CLAUDE_CONFIG_DIR", os.path.join(tempfile.gettempdir(), "workbench-no-config"))  # never the real mode
         raw = data if isinstance(data, bytes) else data.encode("utf-8")
         sys.stdin = io.TextIOWrapper(io.BytesIO(raw), encoding="utf-8")
         sys.stdout = io.TextIOWrapper(out, encoding="utf-8", newline="\n", write_through=True)

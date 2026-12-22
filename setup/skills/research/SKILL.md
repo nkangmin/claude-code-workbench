@@ -14,4 +14,4 @@ Local preset (built into `MB plan-mode`; a hint for the plan input):
 - Agents: `implementer`, `debugger`, `architect` go to `agents-off/` in the same plan (research uses `web-reader`, `scout`, `reviewer`).
 
 Helper: `python research_ledger.py REPORT` (this skill's folder; `--max-age-days`).
-Team: up to 4 `web-reader`s on separate questions, `scout` for the local cross-check, you synthesize, `reviewer` (opus for high-stakes decisions) looks for unsupported leaps and missing counter-evidence.
+Team: up to 4 `web-reader`s on separate questions, `scout` for the local cross-check, you synthesize, `reviewer` (opus for high-stakes decisions) looks for unsupported leaps and missing counter-evidence. Agent not installed: use `general-purpose` with an explicit model (haiku reads, sonnet writes, opus judges).

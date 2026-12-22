@@ -903,21 +903,22 @@ class Batch(unittest.TestCase):
         code, out = self.mb("reset-to-default")
         self.assertEqual((code, out["mode"]), (0, "default"), out)
         self.assertEqual((self.root / "mode").read_text(encoding="utf-8").strip(), "default")
-        self.assertTrue((self.root / "skills" / "pdf-maker").is_dir())
+        self.assertTrue((self.root / "skills-off" / "pdf-maker").is_dir())  # v5.2: parked, back on the next mode
         older = self.mb("status")[1]["older"]
         self.assertEqual(self.mb("reset-to-default")[0], 0)
         self.assertEqual(self.mb("status")[1]["older"], older)  # a repeat records nothing
         self.assertEqual(self.mb("undo-plan")[0], 0)
         self.assertEqual((self.root / "mode").read_text(encoding="utf-8").strip(), "coding")
 
-    def test_reset_to_default_failure_keeps_the_mode(self):
+    def test_reset_to_default_failure_with_parked_items_is_default_not_the_old_mode(self):
         self.seed()
         self.mb("apply-plan", data=self.plan())
         (self.root / "mode-backup.history").mkdir(exist_ok=True)
         (self.root / "mode-backup.history" / "000009.json").write_text("{", encoding="utf-8")
         code, out = self.mb("reset-to-default")
         self.assertEqual(code, 1, out)
-        self.assertEqual((self.root / "mode").read_text(encoding="utf-8").strip(), "coding")
+        self.assertEqual((self.root / "mode").read_text(encoding="utf-8").strip(), "default")
+        self.assertIn("default-parked.json", {p.name for p in (self.root / "workbench-state").iterdir()})
 
     def test_reset_exec_orphans_only_with_flag_and_baseline_message(self):
         self.item("lonely", "x", folder="skills-off")

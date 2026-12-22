@@ -5,6 +5,7 @@ The first line of ~/.claude/mode (set by /coding, /document, /research, /data, /
 no mode (or an unknown one) means default: no mode block. It runs only at session start, /clear and compaction, so the prompt prefix
 never changes mid-session.
 - Plugin users get the common rules (CORE) plus the mode block; a plugin cannot ship a CLAUDE.md.
+- A mode file that says `default` (the Default button) means a fresh install: no rules at all.
 - install.py users already have the common rules in CLAUDE.md, so only the mode block is added, in the
   language of that file. A CLAUDE.md from an older install (no modes marker) holds every rule: stay silent.
 Coach mode (plain-language summaries for beginners) is saved by /start (scan.py --coach on|off) and is
@@ -129,6 +130,12 @@ def active_mode():
     return mode if mode in TOOLS else DEFAULT
 
 
+def chosen_default():
+    """True only when the user pressed Default (the file says so): like a fresh install, no rules and no advice.
+    No mode file means no mode was ever chosen, and the common rules stay."""
+    return read("mode").lstrip("\ufeff").split("\n")[0].strip().lower() == DEFAULT
+
+
 def mode_rules(mode, table=EN, plugin=False):
     """The mode block with the helper's path; the line goes away when the helper is not installed.
 
@@ -203,9 +210,9 @@ def main():
     if {"session", "all"} & disabled():
         return 0
     parts, block, mode = [], installed_block(), active_mode()
-    if os.environ.get("WORKBENCH_FORCE_RULES") == "1" or block is None:
+    if os.environ.get("WORKBENCH_FORCE_RULES") == "1" or (block is None and not chosen_default()):
         parts.append("\n".join(filter(None, (CORE, mode_rules(mode, plugin=True)))))
-    elif MARKER in block and mode != DEFAULT:
+    elif block and MARKER in block and mode != DEFAULT:
         parts.append(mode_rules(mode, KO if re.search("[\uac00-\ud7a3]", block) else EN))
     if coach_on():
         parts.append(COACH)

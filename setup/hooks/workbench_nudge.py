@@ -137,6 +137,9 @@ def main():
     if {"nudge", "all"} & set(os.environ.get("WORKBENCH_DISABLED_HOOKS", "").replace(",", " ").split()):
         return 0
     try:
+        from workbench_session import chosen_default
+        if chosen_default():  # like a fresh install: no advice
+            return 0
         data = json.loads(sys.stdin.buffer.read())
         if data.get("is_interrupt") or data.get("tool_name", "Bash") != "Bash":
             return 0

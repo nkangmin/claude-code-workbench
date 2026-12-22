@@ -16,4 +16,4 @@ Local preset (built into `MB plan-mode`; a hint for the plan input):
 
 Helper: `python design_lint.py PATH...` (this skill's folder; `--json`) checks SVG syntax and viewBox, CSS, token JSON
 and basic accessibility. It is not a full validator: also look at the result in a browser.
-Team: `scout` reads existing styles and tokens, `implementer` builds, `reviewer` checks accessibility and consistency.
+Team: `scout` reads existing styles and tokens, `implementer` builds, `reviewer` checks accessibility and consistency. Agent not installed: use `general-purpose` with an explicit model (haiku reads, sonnet writes, opus judges).

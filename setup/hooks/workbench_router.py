@@ -399,6 +399,9 @@ def main():
         if direct:
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": direct}}))
             return 0
+        from workbench_session import chosen_default
+        if chosen_default():  # like a fresh install: no routing advice (the orchestrate guard is armed all the same)
+            return 0
         try:
             from workbench_scope import vague
             if not {"scope", "all"} & set(os.environ.get("WORKBENCH_DISABLED_HOOKS", "").replace(",", " ").split()) and vague(text):  # the scope hook answers; only a large-work phrase also reaches the orchestrator

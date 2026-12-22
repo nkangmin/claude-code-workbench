@@ -207,17 +207,25 @@ def check_modes(report, root):
         recorded.update(json.loads((root / "workbench-state" / "managed.json").read_text(encoding="utf-8-sig"))["skills"])
     except (OSError, ValueError, KeyError, TypeError):
         pass
+    parked, record = set(), root / "workbench-state" / "default-parked.json"
+    if record.exists():  # what Default turned off; the next mode switch brings it back
+        try:
+            parked = set(json.loads(record.read_text(encoding="utf-8-sig"))["items"])
+        except (OSError, ValueError, KeyError, TypeError):
+            report.add("WARN", "workbench-state/default-parked.json is broken, so parked items will not come back",
+                       "fix the JSON, or move the items back from the -off folders by hand")
     # an install made before the rename still records itself under the old name
     installed = any((root / n).is_file() for n in (install.MANIFEST, install.OLD_MANIFEST))
-    for folder, kind in (("skills-off", "skills"), ("agents-off", "agents")):
+    for folder, kind in (("skills-off", "skills"), ("agents-off", "agents"), ("commands-off", "commands")):
         off = root / folder
         names = sorted(p.name for p in off.iterdir()
                        if (p.is_dir() if kind == "skills" else p.is_file() and p.suffix.lower() == ".md")
                        and not p.name.startswith(".")) if off.is_dir() else []
-        orphans = [n for n in names if n not in recorded or not installed]
+        orphans = [n for n in names if "%s/%s" % (kind, n) not in parked and (n not in recorded or not installed)]
         if orphans:
             report.add("WARN", "%s/ has %s with no install manifest or backup record: %s"
                        % (folder, kind, ", ".join(orphans)),
+                       "move them back to commands/ by hand, or remove them" if kind == "commands" else
                        "run /mode-reset --include-orphans (python install.py --apply --modes adds it)")
     cache = root / "mode-research-cache.json"
     if cache.is_file():
@@ -231,7 +239,7 @@ def check_modes(report, root):
             report.add("WARN", "%d research cache entries are older than 7 days" % stale,
                        "delete mode-research-cache.json; research will refill it")
     if len(report) == before:
-        report.add("PASS", "mode, mode backups, skills-off, agents-off and research cache are consistent")
+        report.add("PASS", "mode, mode backups, the -off folders and research cache are consistent")
 
 
 def git(folder, *args):

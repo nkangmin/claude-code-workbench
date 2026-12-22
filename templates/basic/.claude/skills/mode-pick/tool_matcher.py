@@ -247,7 +247,7 @@ def match(mode, names, project=None, allow=(), claude_dir="~/.claude", exclude=(
     out["supplement"] = None
     if out["candidates"] < ENOUGH:
         digest = hashlib.sha1("|".join(sorted(keys)).encode("utf-8")).hexdigest()[:8]
-        out["supplement"] = {"need": ENOUGH - out["candidates"], "agent": "web-reader", "model": "haiku",
+        out["supplement"] = {"need": ENOUGH - out["candidates"], "agent": "web-reader", "fallbackAgent": "general-purpose", "model": "haiku",
                              "max_lines": 10, "cache_key": "pick-%s-%s" % (mode, digest), "ttl_days": 7,
                              "tasks": list(dict.fromkeys(keys.values())),
                              "accept": "official vendor item, or a popular GitHub repository with its star count"}

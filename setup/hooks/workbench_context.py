@@ -239,6 +239,9 @@ def main():
     if {"context", "all"} & set(os.environ.get("WORKBENCH_DISABLED_HOOKS", "").replace(",", " ").split()):
         return 0
     try:
+        from workbench_session import chosen_default
+        if chosen_default():  # like a fresh install: no advice
+            return 0
         data = json.loads(sys.stdin.buffer.read())
         session = state_key(data.get("session_id"))
         if not session:

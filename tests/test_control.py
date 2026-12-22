@@ -40,7 +40,7 @@ def temp(case):
 def run(name, payload, folder, **env):
     return subprocess.run([sys.executable, str(HOOKS / name)], input=json.dumps(payload).encode(),
                           capture_output=True, check=True,
-                          env=dict(os.environ, WORKBENCH_STATE_DIR=str(folder), **env)).stdout.decode()
+                          env={**os.environ, "CLAUDE_CONFIG_DIR": str(folder), "WORKBENCH_STATE_DIR": str(folder), **env}).stdout.decode()
 
 
 class Stats(unittest.TestCase):

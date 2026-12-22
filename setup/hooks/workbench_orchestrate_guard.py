@@ -43,6 +43,10 @@ DIRECTIVE = ("Workbench orchestrate guard: %s Stop editing directly. Invoke the 
              "(/orchestrate): size the task L2 or L3, dispatch scout and architect first, show the plan to the user "
              "in plain language, and wait for their OK before any edit. Once the user agrees (or a PLAN.md exists) "
              "this guard stays quiet.")
+# After Default the orchestrator, architect and /orchestrate are parked: same stop, a way out that needs none of them
+DIRECTIVE_DEFAULT = ("Workbench guard: %s Stop editing. Write a short PLAN.md yourself (goal, files, risk, how to check), "
+                     "show it to the user in plain language and wait for their OK before any edit. Once the user agrees "
+                     "this guard stays quiet.")
 WHY = {"A": "this file touches a high-risk area (%s).",
        "B": "this is the 3rd code file edited in one turn, so the change is bigger than a single fix."}
 
@@ -242,7 +246,7 @@ def check(data):
     if name.lower() in EXEMPT_NAMES or TEST.search(rel) or ext in DOCS:
         return None
     from workbench_modes import DEFAULT
-    from workbench_session import active_mode
+    from workbench_session import active_mode, chosen_default
     strict = active_mode() != DEFAULT  # B and C are work-mode triggers; A holds in every mode
     if ext in CODE and strict:
         owned = plan_owned(root, cwd)
@@ -305,7 +309,7 @@ def check(data):
                 elif parent_transcript(tp):  # a subagent transcript's size is not a main-transcript offset
                     state["denied_offset"] = transcript_size(parent_transcript(tp))
         write_json_atomic(sp, state)  # if it cannot be kept, the computed decision still stands
-    return DIRECTIVE % (WHY[kind] % rel if kind == "A" else WHY[kind]) if kind else None
+    return (DIRECTIVE_DEFAULT if chosen_default() else DIRECTIVE) % (WHY[kind] % rel if kind == "A" else WHY[kind]) if kind else None
 
 
 def main():

@@ -3,6 +3,7 @@
 Versions follow the plugin version in `setup/.claude-plugin/plugin.json`. Dates are when the change was pushed.
 
 ## Unreleased
+- **Default parks everything you added:** skills (except the mode skills), agents, commands, `CLAUDE.md`, `statusLine` and `autoCompactWindow` are moved aside and recorded, never deleted, and the next work mode puts them back. Plugins you installed are turned off and come back on too. Existing files and newer settings are never overwritten; a conflict keeps its record and exits 1. Your own MCP servers stay and are listed as manual. While Default is on, the hooks add no rules or advice (safety checks stay), and `install.py` and the doctor accept parked items.
 - **Default removes what a mode installed:** a plugin a mode newly installed is now uninstalled (`--scope user`, data kept), not only disabled; `verify` fails while one is left. Plugins you installed yourself are never removed.
 - **Recommendations:** more trusted entries for Coding, Document, Data and Research; a sub-task with fewer than 4 relevant items is marked for web supplement.
 - **Design mode:** `/design` / `/디자인`, a sixth mode button, `design_lint.py`, 8 design categories in the picker.

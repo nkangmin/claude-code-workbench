@@ -69,12 +69,43 @@ RETIRED = RETIRED_TEAM + ["skills/mode-undo/%s" % n for n in ("SKILL.md", "mode_
                                                               "catalog_render.py")]
 
 
+PARKED = "workbench-state/default-parked.json"  # what /mode-default turned off; the next mode brings it back
+
+
+def parked_items(root):
+    """Names Default parked. A broken record stops the run (load_json) instead of recreating what is parked."""
+    items = load_json(root / PARKED, {}).get("items")
+    return items if isinstance(items, dict) else {}
+
+
+def rules_path(root):
+    """CLAUDE.md, or CLAUDE.md.off while Default has it parked."""
+    md, off = root / "CLAUDE.md", root / "CLAUDE.md.off"
+    return off if off.exists() and not os.path.lexists(md) and "CLAUDE.md" in parked_items(root) else md
+
+
+def forget_parked(root):
+    """After an uninstall: drop records of parked files that were ours and are gone, so nothing waits for them."""
+    items = parked_items(root)
+    left = {}
+    for name, entry in items.items():
+        folder, _, item = name.partition("/")
+        places = [root / name, root / (folder + "-off") / item] if item else [root / name, root / (name + ".off")]
+        if folder in ("settings", "plugins") or any(os.path.lexists(p) for p in places):
+            left[name] = entry
+    if left != items:
+        write(root / PARKED, json.dumps({"version": 1, "items": left}, indent=2, ensure_ascii=False) + "\n")
+
+
 def installed_path(root, key):
     """Manifest file keys: a bare hook name, or a path relative to ~/.claude. Other keys give None."""
     if key in TEAM or key in MODES or key in RETIRED:
         off = root / ("agents-off/" + key[7:])
         if key.startswith("agents/") and not (root / key).exists() and off.exists():
             return off  # a mode switch parked it; check, upgrade and uninstall follow it there
+        parts = key.split("/")
+        if parts[0] == "skills" and not os.path.lexists(root / "skills" / parts[1]) and (root / "skills-off" / parts[1]).is_dir():
+            return root.joinpath("skills-off", *parts[1:])
         return root / key
     return root / "hooks" / key if key in HOOKS else None
 WINDOWS = os.name == "nt"
@@ -185,11 +216,13 @@ def has_hook(settings, handler):
 
 
 def merge(settings, lean, root, record, stop_gate=False):
-    hooks = commands(root, stop_gate)
+    hooks, parked = commands(root, stop_gate), parked_items(root)
     values, lists = profile(lean)
     changes = []
     for path, value in values.items():
         node, key, name = parent(settings, path), path[-1], ".".join(path)
+        if key not in node and "settings/" + name in parked:
+            continue  # Default took it out; the next mode puts the recorded value back
         if key not in node:
             node[key] = value
             record["values"].append([list(path), value])
@@ -482,7 +515,7 @@ def backup(root):
         number += 1
         folder = base.with_name("%s-%d" % (base.name, number))
     folder.mkdir(parents=True)
-    for name in ("settings.json", "CLAUDE.md", MANIFEST, OLD_MANIFEST):
+    for name in ("settings.json", "CLAUDE.md", "CLAUDE.md.off", MANIFEST, OLD_MANIFEST):
         if (root / name).exists():
             shutil.copy2(root / name, folder / name)
     # claude.ai sync folders can be removed by the lean profile
@@ -715,7 +748,7 @@ def main(argv=None):
         return statusline(root, args.apply, args.replace_statusline)
     if args.uninstall:
         statusline(root, True, uninstall=True)
-    settings_path, md_path, manifest_path = root / "settings.json", root / "CLAUDE.md", root / MANIFEST
+    settings_path, md_path, manifest_path = root / "settings.json", rules_path(root), root / MANIFEST
     settings = load_json(settings_path, {})
     old_manifest = root / OLD_MANIFEST
     legacy = old_manifest.exists()
@@ -764,6 +797,7 @@ def main(argv=None):
                 if "/skills/" in "/" + name and not any(path.parent.iterdir()):
                     path.parent.rmdir()
         apply_moves(root, moves, folder)
+        forget_parked(root)
         manifest_path.unlink(missing_ok=True)
         if legacy:
             old_manifest.unlink()

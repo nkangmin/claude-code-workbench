@@ -15,4 +15,4 @@ Local preset (built into `MB plan-mode`; a hint for the plan input):
 - Agents: `implementer`, `debugger`, `architect` all on (they come back from `agents-off/` in the same plan).
 
 Helper: `python code_map.py PATH|--changed` (this skill's folder) lists symbols with line ranges.
-Team: `scout` then `implementer` (L2); `architect`, `implementer`s, `debugger`, `reviewer` with approval (L3).
+Team: `scout` then `implementer` (L2); `architect`, `implementer`s, `debugger`, `reviewer` with approval (L3). Agent not installed: use `general-purpose` with an explicit model (haiku reads, sonnet writes, opus judges).

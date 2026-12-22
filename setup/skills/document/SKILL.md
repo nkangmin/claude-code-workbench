@@ -14,4 +14,4 @@ Local preset (built into `MB plan-mode`; a hint for the plan input):
 - Agents: `implementer` on; `debugger`, `architect` go to `agents-off/` in the same plan.
 
 Helper: `python doc_lint.py PATH...` (this skill's folder; `--glossary`, `--max-chars`).
-Team: `scout` gathers terms and facts, `implementer` drafts long parts, `reviewer` checks claims against sources (opus for executive or legal text).
+Team: `scout` gathers terms and facts, `implementer` drafts long parts, `reviewer` checks claims against sources (opus for executive or legal text). Agent not installed: use `general-purpose` with an explicit model (haiku reads, sonnet writes, opus judges).

@@ -138,7 +138,7 @@ class RuleParity(unittest.TestCase):
             full = rules("coding\nPython\n")
             none = rules("")
             self.assertEqual(rules("something else"), none)
-            self.assertEqual(rules("default\n"), none)
+            self.assertEqual(rules("default\n"), "")  # the Default button: like a fresh install
             self.assertIn("- L3 (however small)", none)
             self.assertNotIn("Mode: ", none)
             for mode in ("document", "research", "data", "design"):

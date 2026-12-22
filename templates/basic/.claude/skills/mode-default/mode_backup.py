@@ -10,7 +10,7 @@
   reset-plan             what the recorded switches changed, against the baseline, plus orphans and conflicts
   clear-cache            remove the research cache (only when the user asks)
   set-mode TEXT | clear-mode
-  reset-to-default [--dry-run]   reset-exec, then mode `default`; on failure the mode is left as it was
+  reset-to-default [--dry-run]   reset-exec, then mode `default`; on failure the mode is left as it was unless items are parked
   cache-get KEY | cache-put KEY   research results, kept for 7 days (items as JSON on stdin or --file)
 One-call batch commands (a plan is JSON; plugin calls always use --scope user; only reset-to-default uninstalls,
 and only plugins a mode itself installed):
@@ -30,12 +30,16 @@ external skills (copied from <claude dir>/plugins/marketplaces into skills/, par
 local skills/agents (moved). What the modes added or toggled is kept in workbench-state/managed.json; Default
 (reset-exec) removes managed MCP servers, parks managed external skills and puts plugins back as they were before modes.
 reset-to-default goes further for plugins: all are turned off except @builtin, @inline (the mode bar) and workbench.
+It also parks everything the user added (skills except the mode skills, agents, commands, CLAUDE.md -> CLAUDE.md.off, and
+statusLine/autoCompactWindow in settings.json). workbench-state/default-parked.json lists it, and the plugins it turned
+off; the next apply-plan puts it back before its own changes. A name that is taken is a conflict: nothing is overwritten,
+the record stays, exit 1. MCP servers the user added stay and are listed in manual_only.
 Plugins a mode installed (installedByMode in managed.json) are uninstalled with --keep-data; undo-plan installs them again.
 Removed MCP configs stay in the backup so undo restores them; env and header values are never printed.
 Env WORKBENCH_CLAUDE_BIN overrides the claude executable (a path or a JSON argv list).
 
 Files under --claude-dir (default ~/.claude): mode, mode-backup.json, mode-backup.history/, skills-off/,
-agents-off/, mode-research-cache.json. Nothing is deleted or overwritten in the backup chain or the item folders.
+agents-off/, commands-off/, mode-research-cache.json. Nothing is deleted or overwritten in the backup chain or the item folders.
 Agent moves (agents/x.md <-> agents-off/x.md) are recorded as skillMoves entries named x.md.
 --dry-run writes nothing. Output is one JSON value; exit 1 = something failed, 2 = bad input.
 """
@@ -48,6 +52,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from pathlib import Path
 
 TTL = 7 * 24 * 3600
@@ -55,12 +60,18 @@ TTL = 7 * 24 * 3600
 PROTECTED = {"coding", "document", "research", "data", "mode-reset", "handoff", "find-skills",
              "team", "kit-init", "orchestrate", "safe-ask", "start", "fix", "check", "idea", "hf-models",
              "기본", "mode-default", "코딩", "문서", "데이터", "리서치", "mode-pick", "design", "디자인"}
+# what Default leaves on: only the skills that switch modes
+MODE_SKILLS = {"mode-default", "기본", "mode-pick", "mode-reset", "coding", "코딩", "document", "문서", "data", "데이터",
+               "research", "리서치", "design", "디자인"}
+PARK_FOLDERS = {"skills": "skills-off", "agents": "agents-off", "commands": "commands-off"}
+PARK_SETTINGS = ("statusLine", "autoCompactWindow")
 # agents that are never turned off
 PROTECTED_AGENTS = {"scout", "web-reader", "reviewer", "chief-orchestrator", "guide"}
 FOLDERS = (("skills", "skills-off"), ("agents", "agents-off"))
 KEYS = {"plugins": ("id", "enabledBefore"), "connectors": ("name", "enabledBefore"), "skillMoves": ("name", "from", "to")}
 # optional backup lists (older backups lack them): allowed actions
-LAYER_ACTIONS = {"mcp": ("add", "remove"), "externalSkills": ("add", "park", "unpark")}
+LAYER_ACTIONS = {"mcp": ("add", "remove"), "externalSkills": ("add", "park", "unpark"),
+                 "parked": ("park", "adopt", "unpark")}
 EXT_REVERSE = {"add": "park", "park": "unpark", "unpark": "park"}
 LAYERS = ("plugins", "mcp", "externalSkills", "local")
 SECRET_KEYS = ("env", "headers")
@@ -70,6 +81,25 @@ SKILL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 
 class Bad(Exception):
     pass
+
+
+class Conflict(Bad):
+    """Something of the user's is in the way: it is left alone and reported."""
+
+
+def retry(call, *args):
+    """A virus scanner or the app may hold a file for a moment on Windows."""
+    for wait in (0.1, 0.3, 0.6):
+        try:
+            return call(*args)
+        except PermissionError:
+            time.sleep(wait)
+    return call(*args)
+
+
+def plain(name):
+    """Name for matching: macOS may list Korean names decomposed; Windows and macOS open skills/Coding. as skills/coding."""
+    return unicodedata.normalize("NFC", name).rstrip(". ").casefold()
 
 
 class Store:
@@ -88,7 +118,7 @@ class Store:
         path.parent.mkdir(parents=True, exist_ok=True)
         temp = path.with_name(path.name + ".tmp")
         temp.write_bytes(text.encode("utf-8"))
-        os.replace(temp, path)
+        retry(os.replace, temp, path)
 
     def move(self, source, target):
         """Rename that never overwrites (os.rename alone would replace an empty folder or a file on POSIX)."""
@@ -96,7 +126,7 @@ class Store:
             raise Bad("target occupied: %s" % target)
         if not self.dry:
             target.parent.mkdir(parents=True, exist_ok=True)
-            os.rename(source, target)
+            retry(os.rename, source, target)
 
     def numbered(self, prefix=""):
         if not self.history.is_dir():
@@ -149,8 +179,7 @@ class Store:
         return names
 
     def is_protected(self, name):
-        # Windows and macOS open skills/Coding. as skills/coding
-        return name.rstrip(". ").casefold() in {n.casefold() for n in self.protected()}
+        return plain(name) in {plain(n) for n in self.protected()}
 
     def item_path(self, text):
         """A recorded path -> Path directly inside one of the four item folders, else Bad."""
@@ -252,7 +281,8 @@ def push(store, args):
     return push_core(store, payload(args), args.mode)
 
 
-def push_core(store, data, mode):
+def push_core(store, data, mode, unparking=()):
+    """unparking: names ("agents/x.md") that apply_batch puts back before the moves run."""
     if not isinstance(data, dict):
         raise Bad("expected one backup object")
     data.setdefault("version", 1)
@@ -263,7 +293,7 @@ def push_core(store, data, mode):
     check(data)
     rejected, moves, unchanged = [], [], []
     for name in ("plugins", "connectors"):  # entries that change nothing are not recorded
-        data[name] = [e for e in data[name] if e.get("uninstalled")
+        data[name] = [e for e in data[name] if e.get("uninstalled") or e.get("recordOnly")
                       or bool(e.get("enabledBefore")) != bool(e.get("enabledAfter"))]
     for entry in data["skillMoves"]:
         try:
@@ -271,6 +301,9 @@ def push_core(store, data, mode):
             store.keep_on(target)
             if not os.path.lexists(source):
                 if os.path.lexists(target):
+                    if "%s/%s" % (source.parent.name, source.name) in unparking:
+                        moves.append({"name": source.name, "from": source.as_posix(), "to": target.as_posix()})
+                        continue
                     unchanged.append(entry.get("name"))
                     continue
                 raise Bad("nothing to move at %s" % source)
@@ -282,9 +315,10 @@ def push_core(store, data, mode):
             continue
         moves.append({"name": source.name, "from": source.as_posix(), "to": target.as_posix()})
     data["skillMoves"] = moves
-    empty = not (data["plugins"] or data["connectors"] or moves or data["mcp"] or data["externalSkills"])
+    empty = not (data["plugins"] or data["connectors"] or moves or data["mcp"] or data["externalSkills"]
+                 or data["parked"])
     before = data["modeBefore"]
-    same = (before or "").split("\n")[0] == mode if mode else before is None
+    same = (before or "").split("\n")[0] == mode if mode else before in (None, "default")
     if empty and same:
         return {"written": False, "rejected": rejected, "unchanged": unchanged}, 0
     new = store.root / "mode-backup.new.json"
@@ -403,10 +437,11 @@ def reset_plan(store, args):
             out["skillMoves"].append({"name": name, "from": source.as_posix(), "to": target.as_posix()})
         elif os.path.lexists(source) and os.path.lexists(target):
             out["conflicts"].append({"name": name, "from": source.as_posix(), "to": target.as_posix()})
+    parked = parked_or_empty(store)[0]  # Default turned these off: neither orphans nor lost
     for on, off_name in FOLDERS:
         off = store.root / off_name
         for path in sorted(off.iterdir()) if off.is_dir() else []:
-            if path.name.startswith(".") or path.name in moves or (on == "skills" and path.name.casefold() in external):
+            if path.name.startswith(".") or path.name in moves or "%s/%s" % (on, path.name) in parked or (on == "skills" and path.name.casefold() in external):
                 continue
             if on == "skills":
                 if not path.is_dir():
@@ -516,6 +551,7 @@ REASONS_KO = {
     "agent policy": "이 모드의 에이전트 설정에 따릅니다",
     "stays off": "지금은 필요 없어서 꺼 둡니다",
     "official listing": "공식 목록에 있는 플러그인입니다",
+    "restored after Default": "기본 모드가 치워 둔 항목이라 되돌립니다",
     "picked": "직접 고른 항목이라 켭니다",
     "not install-ready (unofficial or no claude CLI)": "공식 플러그인이 아니거나 claude CLI가 없어 설치하지 않습니다",
 }
@@ -559,12 +595,14 @@ TEXT = {
            "web": "claude.ai 웹 설정에서만 바꿀 수 있습니다. '%s' 항목을 직접 켜거나 끄세요.",
            "connector": "커넥터 '%s'는 claude.ai 설정 또는 /mcp 메뉴에서 직접 되돌리세요.",
            "install": "공식 마켓플레이스 플러그인이 아니라 자동 설치하지 않습니다. 직접 확인한 뒤 /plugin 메뉴에서 설치하세요.",
+           "mcp": "직접 추가한 MCP 서버라 그대로 둡니다. 필요 없으면 `claude mcp remove --scope user %s` 로 직접 지우세요(설정은 되돌아오지 않습니다).",
            "synced": "로컬 비활성 완료 · 앱 화면은 claude.ai 계정 항목이라 앱/웹에서 해제 필요"},
     "en": {"scope": "This plugin is not user scope, so it is left alone. Turn it on or off yourself in the /plugin menu.",
            "auth": "A login is needed. Open settings (/mcp or claude.ai settings) and click '%s' to sign in.",
            "web": "Only claude.ai web settings can change this. Switch '%s' on or off there yourself.",
            "connector": "Connector '%s' must be switched back in claude.ai settings or the /mcp menu.",
            "install": "Not from an official marketplace, so it is not installed automatically. Review it and install it yourself in the /plugin menu.",
+           "mcp": "You added this MCP server, so it stays. To drop it, run `claude mcp remove --scope user %s` yourself (its config does not come back).",
            "synced": "Disabled locally · the app lists it as a claude.ai account item, so turn it off in the app or on the web"},
 }
 
@@ -1101,6 +1139,283 @@ def run_layers(store, layers, mode, done_mcp, done_ext, reverse=False):
     return failed
 
 
+# -- what Default parks (names: skills/x, agents/x.md, commands/x.md, CLAUDE.md, settings/statusLine, plugins/ID)
+def parked_file(store):
+    return store.root / "workbench-state" / "default-parked.json"
+
+
+def load_parked(store):
+    """{name: {} or {"value": first, "later": [...]}} of what Default turned off. Unreadable is Bad, never "nothing parked"."""
+    path = parked_file(store)
+    if not os.path.lexists(path):
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        items = data["items"]
+        if data["version"] == 1 and isinstance(items, dict) and all(isinstance(v, dict) for v in items.values()):
+            return items
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    raise Bad("workbench-state/default-parked.json is unreadable; fix it or set it aside")
+
+
+def parked_or_empty(store):
+    try:
+        return load_parked(store), None
+    except Bad as error:
+        return {}, str(error)
+
+
+def save_parked(store, items):
+    store.write(parked_file(store), json.dumps({"version": 1, "items": items}, indent=2, ensure_ascii=False) + "\n")
+
+
+def setting_key(name):
+    return name[9:] if name.startswith("settings/") and name[9:] in PARK_SETTINGS else None
+
+
+def device(path):
+    try:
+        return os.stat(path).st_dev
+    except OSError:
+        return None
+
+
+def parked_plugins(items):
+    return {n[8:] for n in items if n.startswith("plugins/")}
+
+
+def parked_pair(store, name):
+    """-> (on path, off path); a record is data, so anything outside the known places is Bad."""
+    if name == "CLAUDE.md":
+        return store.root / name, store.root / "CLAUDE.md.off"
+    folder, _, item = name.partition("/")
+    if (folder not in PARK_FOLDERS or not item or item.startswith(".") or "\0" in item or os.path.basename(item) != item
+            or (folder != "skills" and not item.casefold().endswith(".md"))):
+        raise Bad("not something Default parks: %s" % name)
+    for base in (store.root / folder, store.root / PARK_FOLDERS[folder]):
+        if os.path.normcase(os.path.realpath(base)) != os.path.normcase(str(base)) and (
+                folder != "skills" or device(base) != device(store.root)):
+            raise Conflict("%s is a link; nothing is moved through links to another place" % base.name)
+    return store.root / folder / item, store.root / PARK_FOLDERS[folder] / item
+
+
+def read_settings(store):
+    path = store.root / "settings.json"
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        data = None
+    if not isinstance(data, dict):
+        raise Bad("settings.json is unreadable; left alone")
+    return data
+
+
+def write_settings(store, data):
+    """Atomic; follows a linked settings.json and keeps its permissions."""
+    path = Path(os.path.realpath(store.root / "settings.json"))
+    fd, temp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write((json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8", "backslashreplace"))
+        if path.exists():
+            shutil.copymode(path, temp)
+        retry(os.replace, temp, path)
+    except BaseException:
+        if os.path.exists(temp):
+            os.unlink(temp)
+        raise
+
+
+def parked_is_on(store, name):
+    key = setting_key(name)
+    return key in read_settings(store) if key else os.path.lexists(parked_pair(store, name)[0])
+
+
+def park_one(store, op):
+    """Turn one item off; the record is written first, so a crash never leaves an unrecorded item. False = already so."""
+    name, key, items = op["name"], setting_key(op["name"]), load_parked(store)
+    if key:
+        settings = read_settings(store)
+        if key not in settings:
+            return False
+        entry, value = items.get(name) or {}, settings[key]
+        if "value" not in entry:
+            items[name] = {"value": value}
+        elif value not in (entry["value"], (entry.get("later") or [None])[-1]):
+            entry["later"] = (entry.get("later") or []) + [value]  # set since: the first value stays the one to restore
+        save_parked(store, items)
+        del settings[key]
+        write_settings(store, settings)
+        return True
+    on, off = parked_pair(store, name)
+    if op["action"] == "adopt":  # a mode had already turned it off: only record it, so it comes back too
+        if name in items or os.path.lexists(on) or not os.path.lexists(off):
+            return False
+    else:
+        if not os.path.lexists(on):
+            return False
+        if os.path.lexists(off):
+            raise Conflict("target occupied: %s" % off)
+        if not name.startswith("skills/") and (not os.path.isfile(on) or (os.path.islink(on) and name != "CLAUDE.md")):
+            raise Bad("not a regular file: %s" % name)
+    items.setdefault(name, {})
+    save_parked(store, items)
+    if op["action"] != "adopt":
+        store.move(on, off)
+    return True
+
+
+LEFT = "; the record stays. If that is what you want, remove its entry from workbench-state/default-parked.json"
+
+
+def unpark_one(store, op, reverse=False):
+    """Put one item back, never over something the user made since. False = already so. A conflict keeps the record.
+    reverse: undo of the newest Default, so a setting goes back to what that run took away."""
+    name, key, items = op["name"], setting_key(op["name"]), load_parked(store)
+    entry = items.get(name, op)
+    later = entry.get("later") if reverse and key else None
+
+    def drop():
+        if later:
+            later.pop()
+            if not later:
+                del entry["later"]
+            save_parked(store, items)
+        elif items.pop(name, None) is not None:
+            save_parked(store, items)
+    if key:
+        if "value" not in entry:
+            raise Bad("no recorded value for %s" % key)
+        value, settings = later[-1] if later else entry["value"], read_settings(store)
+        if key in settings:
+            if settings[key] != value:
+                raise Conflict("you set a new value after Default and it is kept" + LEFT)
+            drop()
+            return False
+        settings[key] = value
+        write_settings(store, settings)
+        drop()
+        return True
+    on, off = parked_pair(store, name)
+    if os.path.lexists(on):
+        if os.path.lexists(off):
+            raise Conflict("target occupied: %s" % on)
+        drop()
+        return False
+    if not os.path.lexists(off):
+        raise Conflict("it is at neither place" + LEFT)
+    store.move(off, on)
+    drop()
+    return True
+
+
+def run_parked(store, ops, reverse=False):
+    """-> (names changed, conflicts, failed). Ops are marked: `same` = no change, `notDone` = conflict or failure."""
+    done, conflicts, failed = [], [], []
+    for op in ops:
+        if reverse and op.get("notDone"):
+            continue
+        try:
+            if reverse and op["action"] == "adopt":  # it was off before Default too
+                items = load_parked(store)
+                changed = items.pop(op["name"], None) is not None
+                if changed:
+                    save_parked(store, items)
+            elif (op["action"] == "unpark") != reverse:
+                changed = unpark_one(store, op, reverse)
+            else:
+                changed = park_one(store, {"name": op["name"], "action": "park"} if reverse else op)
+        except (Bad, OSError) as error:
+            (conflicts if isinstance(error, Conflict) else failed).append({"name": op["name"], "reason": str(error)})
+            op["notDone"] = True
+            continue
+        if changed:
+            done.append(op["name"])
+        else:
+            op["same"] = True
+    return done, conflicts, failed
+
+
+def parked_preview(store, ops, reverse=False):
+    """Dry run: what run_parked would do, and the names that are taken."""
+    out = {"wouldPark": [], "wouldRestore": [], "conflicts": []}
+    for op in ops:
+        if op["action"] == "adopt" or (reverse and op.get("notDone")):  # adopt moves nothing
+            continue
+        try:
+            pair = None if setting_key(op["name"]) else parked_pair(store, op["name"])
+            out["wouldRestore" if (op["action"] == "unpark") != reverse else "wouldPark"].append(op["name"])
+            if pair and all(os.path.lexists(p) for p in pair):
+                out["conflicts"].append({"name": op["name"], "reason": "on and parked copies both exist"})
+        except Bad as error:
+            out["conflicts"].append({"name": op["name"], "reason": str(error)})
+    return out
+
+
+def unpark_ops(items):
+    return [dict({"name": n, "action": "unpark"}, **({"value": e["value"]} if "value" in e else {}))
+            for n, e in sorted(items.items()) if not n.startswith("plugins/")]
+
+
+def fresh_ops(store, plan, managed):
+    """Default: park all the user added -> (ops, moves still to run, failed). Items a mode had turned off are adopted
+    instead of moved back; items a mode had turned on go off as a plain move, as before the modes."""
+    items, why = parked_or_empty(store)
+    if why:
+        return [], [], [{"name": "default-parked.json", "reason": why}]
+    ops, moves, leaving, failed = [], [], set(), []
+    is_mode_skill = lambda n: plain(n) in MODE_SKILLS
+    for move in plan["skillMoves"]:
+        source, target = Path(move["from"]), Path(move["to"])
+        if target.parent.name in PARK_FOLDERS:
+            name = "%s/%s" % (target.parent.name, target.name)
+            if target.parent.name == "skills" and is_mode_skill(target.name):
+                moves.append(move)
+            elif name not in items:
+                ops.append({"name": name, "action": "adopt"})
+            continue
+        try:
+            store.keep_on(target)
+        except Bad:
+            continue  # protected from a plain move: parked below like the rest
+        moves.append(move)
+        leaving.add("%s/%s" % (source.parent.name, source.name))
+    external = {n.casefold() for n in managed["skills"]}  # their own layer
+    names = ["skills/" + n for n in folder_names(store, "skills")
+             if not is_mode_skill(n) and n.casefold() != "synced" and n.casefold() not in external]
+    names += ["%s/%s" % (f, n) for f in ("agents", "commands") for n in folder_names(store, f, agents=True)]
+    names += ["CLAUDE.md"] if os.path.lexists(store.root / "CLAUDE.md") else []
+    ops += [{"name": n, "action": "park"} for n in names if n not in leaving]
+    try:
+        settings = read_settings(store)
+        ops += [{"name": "settings/" + k, "action": "park", "value": settings[k]} for k in PARK_SETTINGS if k in settings]
+    except Bad as error:
+        failed.append({"name": "settings.json", "reason": str(error)})
+    return ops, moves, failed
+
+
+def parked_problems(store, backup, reverse):
+    problems = []
+    items, why = parked_or_empty(store)
+    if why:
+        problems.append(why)
+    for e in backup.get("parked", []):
+        if reverse and e.get("notDone"):
+            continue
+        try:
+            if (e["action"] == "unpark") == reverse:  # it should be off now
+                if parked_is_on(store, e["name"]):
+                    problems.append("%s is still on" % e["name"])
+            elif e["name"] in items and not (reverse and setting_key(e["name"]) and parked_is_on(store, e["name"])):
+                problems.append("%s was not put back" % e["name"])
+        except Bad as error:
+            problems.append(str(error))
+    return problems
+
+
 def folder_names(store, folder, agents=False):
     base, out = store.root / folder, []
     for path in sorted(base.iterdir()) if base.is_dir() else []:
@@ -1121,13 +1436,19 @@ def snapshot(store, plugins=None):
     servers, mcp_why = mcp_servers(store)
     external = {n.casefold() for n in load_managed(store)["skills"]}
     on = folder_names(store, "skills")
+    try:
+        extras = ["settings/" + k for k in PARK_SETTINGS if k in read_settings(store)]
+    except Bad:
+        extras = []
+    extras += ["commands/" + n for n in folder_names(store, "commands", agents=True)]
+    extras += ["CLAUDE.md"] if os.path.lexists(store.root / "CLAUDE.md") else []
     errors = {k: v for k, v in (("plugins", why), ("mcp", mcp_why)) if v}
     return {"plugins": None if plugins is None else sorted(i for i, h in plugins.items() if h.get("enabled")),
             "installed": None if plugins is None else sorted(i for i in plugins if user_installed(plugins, i)),
             "mcp": None if servers is None else sorted(servers),
             "externalSkills": sorted(n for n in on if n.casefold() in external),
             "local": sorted(["skills/" + n for n in on if n.casefold() not in external]
-                            + ["agents/" + n for n in folder_names(store, "agents", agents=True)]),
+                            + ["agents/" + n for n in folder_names(store, "agents", agents=True)] + extras),
             "syncedOff": sorted(i for i, h in (plugins or {}).items() if i.endswith("@synced") and not h.get("enabled")),
             "errors": errors}
 
@@ -1175,11 +1496,15 @@ def expected_problems(store, backup, snap, reverse=False):
         want = (EXT_REVERSE[e["action"]] if reverse else e["action"]) in ("add", "unpark")
         if (find_ci(store.root / "skills", e["name"]) is not None) != want:
             problems.append("external skill %s is %s" % (e["name"], "off" if want else "still on"))
+    problems += parked_problems(store, backup, reverse)
+    parked_again = {e["name"] for e in backup.get("parked", []) if reverse and e["action"] == "unpark"}
     for e in backup.get("skillMoves", []):
         try:
             source, target = store.pair(e)
         except Bad:
             continue
+        if "%s/%s" % (source.parent.name, source.name) in parked_again:
+            continue  # undo went back to Default, where it is parked
         if reverse:
             source, target = target, source
         if not os.path.lexists(target):
@@ -1228,13 +1553,22 @@ def synced_manual(ids, lang):
     return out
 
 
+def user_mcp_manual(store, lang):
+    """Servers the user added stay on (their configs can hold secrets, so no copy is made): names only."""
+    managed = load_managed(store)["mcp"]
+    return [{"kind": "mcp", "id": n, "name": n, "instruction": TEXT[lang]["mcp"] % n}
+            for n in sorted(mcp_servers(store)[0] or {}) if n not in managed]
+
+
 def verify_block(store, before, backup, reverse=False, plugins=None, lang="en", fresh=False):
     after = snapshot(store, plugins)
     rows, text = compare(before, after)
     problems = expected_problems(store, backup, after, reverse)
     if fresh:
         problems += [p for p in leftovers(store, after) if p not in problems]
-    manual = synced_manual(after["syncedOff"], lang)
+    elif not reverse:  # outside Default nothing may stay parked
+        problems += [p for p in ("%s was not put back" % n for n in sorted(parked_or_empty(store)[0])) if p not in problems]
+    manual = synced_manual(after["syncedOff"], lang) + (user_mcp_manual(store, lang) if fresh else [])
     text += ["%s: %s" % (m["id"], m["instruction"]) for m in manual]
     return {"layers": rows, "text": text, "problems": problems, "manual_only": manual, "ok": not problems}
 
@@ -1267,7 +1601,8 @@ def file_description(file, head):
 
 
 def scan_local(store):
-    items = []
+    """Items Default parked count as on (`parked`): apply-plan puts them back before its own moves."""
+    items, parked = [], parked_or_empty(store)[0]
     for kind, (on, off) in (("skill", FOLDERS[0]), ("agent", FOLDERS[1])):
         for folder in (on, off):
             base = store.root / folder
@@ -1288,7 +1623,9 @@ def scan_local(store):
                     head = ""
                 desc = file_description(file, head)[:200].strip("\"' ")
                 protected = (store.is_protected(ident) if kind == "skill" else ident.casefold() in PROTECTED_AGENTS)
-                items.append({"kind": kind, "id": ident, "on": folder == on, "description": desc, "protected": protected})
+                back = folder == off and "%s/%s" % (on, path.name) in parked and not os.path.lexists(store.root / on / path.name)
+                items.append({"kind": kind, "id": ident, "on": folder == on or back, "description": desc,
+                              "protected": protected, "parked": back})
     return items
 
 
@@ -1392,7 +1729,7 @@ def plan_layers(store, mode, extra, plan, pending):
 def plan_core(store, mode, lang, project_dir, extra, pending=None):
     ptext = project_text(project_dir)
     plan = {"mode": mode, "lang": lang, "modeBefore": store.mode(), "auto_enable": [], "auto_disable": [], "keep": [],
-            "manual_only": [], "plugins": "ok", "mcp": "ok"}
+            "restore": [], "manual_only": [], "plugins": "ok", "mcp": "ok"}
     bucket = {"enable": plan["auto_enable"], "disable": plan["auto_disable"], "keep": plan["keep"]}
     external = {n.casefold() for n in load_managed(store)["skills"]}
     for item in scan_local(store):
@@ -1404,18 +1741,31 @@ def plan_core(store, mode, lang, project_dir, extra, pending=None):
                  "reason": reason}
         if decision != "keep":
             entry["action"] = "move"
+        elif item["parked"]:
+            plan["restore"].append(dict(entry, reason="restored after Default"))
+            continue
         bucket[decision].append(entry)
+    for name in sorted(parked_or_empty(store)[0]):
+        kind = {"commands": "command", "settings": "setting", "CLAUDE.md": "file"}.get(name.split("/")[0])
+        if kind:
+            plan["restore"].append({"kind": kind, "id": name, "name": name, "description": "",
+                                    "reason": "restored after Default"})
     prefix = claude_argv()
     state, why = plugin_state(prefix)
     if state is None:
         plan["plugins"] = "skipped: %s" % why
         state = {}
+    off = parked_plugins(parked_or_empty(store)[0])
+    state = {pid: dict(have, enabled=True, parked=True) if pid in off and not have["enabled"] else have
+             for pid, have in state.items()}  # Default turned it off, so it counts as on
     for pid, have in sorted(state.items()):
         decision, reason = judge(mode, pid, have["description"], have["enabled"], plugin_protected(pid),
                                  referenced(pid.split("@")[0], ptext))
         entry = {"kind": "plugin", "id": pid, "name": pid, "description": have["description"][:120], "reason": reason}
         if decision != "keep" and not switchable(pid, have):
             plan["manual_only"].append(dict(entry, instruction=TEXT[lang]["scope"]))
+        elif decision == "keep" and have.get("parked"):
+            plan["restore"].append(dict(entry, reason="restored after Default"))
         elif decision == "keep":
             bucket["keep"].append(entry)
         else:
@@ -1536,7 +1886,7 @@ def planned(plan, layers=None):
 
 def resolve_layers(store, wants, dry):
     """Plan wants -> ops that really have to run (configs from mcp-pending.json, or from disk for removals)."""
-    out = {"mcp": [], "externalSkills": [], "failed": [], "unchanged": [], "conflicts": [], "prefix": None}
+    out = no_layers()
     managed = load_managed(store)
     servers, why = mcp_servers(store)
     pending = load_pending(store)
@@ -1606,23 +1956,42 @@ def move_entries(store, moves):
     return out
 
 
-def trim_backup(store, done, done_mcp=(), done_ext=()):
-    """Keep in the backup only the plugin, MCP and external-skill changes that really happened."""
+def trim_backup(store, done, done_mcp=(), done_ext=(), parked=()):
+    """Keep in the backup only the plugin, MCP and external-skill changes that really happened (of the parked items also
+    the marked failures: undo skips them, verify reports them)."""
     ids = {o["id"] for o in done}
     keep_mcp = {(o["name"], o["action"]) for o in done_mcp}
     keep_ext = {(o["name"], o["action"]) for o in done_ext}
     try:
         data = store.read(store.current)
-        data["plugins"] = [e for e in data.get("plugins", []) if e.get("id") in ids]
+        data["plugins"] = [e for e in data.get("plugins", []) if e.get("id") in ids or e.get("recordOnly")]
         data["mcp"] = [e for e in data.get("mcp", []) if (e["name"], e["action"]) in keep_mcp]
         data["externalSkills"] = [e for e in data.get("externalSkills", []) if (e["name"], e["action"]) in keep_ext]
+        data["parked"] = [e for e in parked if not e.get("same")]
         store.write(store.current, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     except (Bad, OSError):
         pass
 
 
 def no_layers():
-    return {"mcp": [], "externalSkills": [], "failed": [], "unchanged": [], "conflicts": [], "prefix": None}
+    return {"mcp": [], "externalSkills": [], "parked": [], "failed": [], "unchanged": [], "conflicts": [], "prefix": None,
+            "parkPlugins": set(), "unparkPlugins": set()}
+
+
+def restore_plugins(store, pids, off, state):
+    """Forget the parked plugins that are on again, or that this mode wants off (`off`) -> conflicts.
+    They were on before Default, so managed.json says so too: /mode-reset turns them on."""
+    items, managed, conflicts = load_parked(store), load_managed(store), []
+    for pid in sorted(pids):
+        if pid not in off and (state is None or not state.get(pid, {}).get("enabled")):
+            if state is not None and pid not in state:
+                conflicts.append({"name": "plugins/" + pid, "reason": "it is not installed any more" + LEFT})
+            continue  # kept on record; a failed call or a manual step is reported by the plugin layer
+        items.pop("plugins/" + pid, None)
+        managed["plugins"].setdefault(pid, {})["enabledBefore"] = True
+    save_managed(store, managed)
+    save_parked(store, items)
+    return conflicts
 
 
 def layer_out(ops):
@@ -1637,16 +2006,20 @@ def apply_batch(store, backup_moves, plugin_resolved, mode, mode_text, mode_befo
     records = load_managed(store)["plugins"]
     data = {"modeBefore": mode_before, "plugins": [
         dict({"id": o["id"], "enabledBefore": o["enabledBefore"], "enabledAfter": o["action"] not in ("disable", "uninstall")},
-             **({"uninstalled": True, "managed": records.get(o["id"])} if o["action"] == "uninstall" else {}))
-        for o in plugin_resolved["ops"]], "connectors": [], "skillMoves": backup_moves,
-        "mcp": layers["mcp"], "externalSkills": layers["externalSkills"]}
+             **({"uninstalled": True, "managed": records.get(o["id"])} if o["action"] == "uninstall" else {}),
+             **({"parked": True} if o["id"] in layers["parkPlugins"] | layers["unparkPlugins"] else {}))
+        for o in plugin_resolved["ops"]] + [
+        {"id": pid, "enabledBefore": on, "enabledAfter": on, "parked": True, "recordOnly": True}  # already as wanted
+        for pid, on in sorted((p, bool((plugin_resolved.get("state") or {}).get(p, {}).get("enabled"))) for p in layers["unparkPlugins"] - {o["id"] for o in plugin_resolved["ops"]})], "connectors": [], "skillMoves": backup_moves,
+        "mcp": layers["mcp"], "externalSkills": layers["externalSkills"], "parked": layers["parked"]}
+    unparking = {o["name"] for o in layers["parked"] if o["action"] == "unpark"}
     if fresh:
         data["fresh"] = True
     if before is not None:
         data["snapshotBefore"] = before
-    pushed = push_core(store, data, mode)[0]
+    pushed = push_core(store, data, mode, unparking)[0]
     out = {"rejected": pushed["rejected"], "unchanged_moves": pushed.get("unchanged", []), "written": pushed["written"],
-           "moved": [], "plugins": [], "mcp": [], "externalSkills": []}
+           "moved": [], "plugins": [], "mcp": [], "externalSkills": [], "parked": [], "restored": []}
     conflicts = [{"name": r["name"], "reason": r["reason"]} for r in pushed["rejected"]] + list(layers["conflicts"])
     failed = list(plugin_resolved["failed"]) + list(layers["failed"])
     out["conflicts"], out["failed"] = conflicts, failed
@@ -1655,15 +2028,26 @@ def apply_batch(store, backup_moves, plugin_resolved, mode, mode_text, mode_befo
         out["wouldRun"] = [op_argv(o["action"], o["id"]) for o in plugin_resolved["ops"]] + [
             ["mcp", "add-json" if o["action"] == "add" else "remove", "--scope", "user", o["name"]] for o in layers["mcp"]]
         out["wouldChangeSkills"] = layer_out(layers["externalSkills"])
+        preview = parked_preview(store, layers["parked"])
+        conflicts += preview.pop("conflicts")
+        out.update(preview)
         return out
     if not pushed["written"]:
         return out
     clear_mode(store, None)
+    out["restored"], clash, bad = run_parked(store, [o for o in layers["parked"] if o["action"] == "unpark"])
+    conflicts += clash
+    failed += bad
     moved = run_moves(store, False)[0]
     out["moved"] = moved["moved"]
     failed += [{"name": f["name"], "reason": f["reason"]} for f in moved["failed"]]
     done, done_mcp, done_ext = [], [], []
     try:
+        if layers["parkPlugins"]:  # recorded before they are turned off
+            items = load_parked(store)
+            for pid in layers["parkPlugins"]:
+                items.setdefault("plugins/" + pid, {})
+            save_parked(store, items)
         done, bad = run_ops(plugin_resolved, done)
         failed += bad
         installed = installed_now(plugin_resolved, done)
@@ -1681,9 +2065,20 @@ def apply_batch(store, backup_moves, plugin_resolved, mode, mode_text, mode_befo
                 managed["plugins"][pid] = {"enabledBefore": False, "installedByMode": True,
                                            "installedAt": installed_at(store, pid)}
             save_managed(store, managed)
+        if layers["unparkPlugins"]:
+            state = plugin_resolved["after"] if "after" in plugin_resolved else plugin_resolved.get("state")
+            again = restore_plugins(store, layers["unparkPlugins"], layers.get("staysOff", ()), state)
+            clash = clash + again
+            conflicts += again
+        incomplete = bool(clash)
         failed += run_layers(store, layers, mode, done_mcp, done_ext)
+        out["parked"], clash, bad = run_parked(store, [o for o in layers["parked"] if o["action"] != "unpark"])
+        if clash or incomplete:
+            out["incomplete"] = True  # something of the user's is in the way: never a clean success
+        conflicts += clash
+        failed += bad
     finally:  # keep only changes that really happened (also when interrupted), so undo stays exact
-        trim_backup(store, done, done_mcp, done_ext)
+        trim_backup(store, done, done_mcp, done_ext, layers["parked"])
     out["plugins"] = [{"id": o["id"], "action": o["action"]} for o in done]
     out["mcp"], out["externalSkills"] = layer_out(done_mcp), layer_out(done_ext)
     if mode_text:
@@ -1695,7 +2090,25 @@ def apply_batch(store, backup_moves, plugin_resolved, mode, mode_text, mode_befo
         backup = None
     out["verify"] = verify_block(store, before, backup, plugins=plugin_resolved.get("after") or (
         plugin_resolved.get("state") if not done else None), lang=lang, fresh=fresh)
+    if fresh and mode_before in (None, "default") and backup:
+        forget_empty_repeat(store, backup, out)
     return out
+
+
+def forget_empty_repeat(store, backup, out):
+    """A repeated Default that changed nothing leaves the chain as it was: the earlier backup already says it all."""
+    older = store.numbered()
+    if not older or any(out[k] for k in ("moved", "plugins", "mcp", "externalSkills", "parked", "restored")):
+        return
+    try:
+        last = store.read(older[-1])
+    except Bad:
+        return
+    known = {e["name"] for e in last.get("parked", [])}
+    if last.get("fresh") and all(e["name"] in known for e in backup["parked"]):
+        store.current.unlink()  # written a moment ago by this run
+        store.promote()
+        out["written"] = False
 
 
 def apply_plan(store, args):
@@ -1708,6 +2121,9 @@ def apply_plan(store, args):
         raise Bad("the plan is stale: the mode changed since it was made. Run plan-mode again and apply the new plan.")
     wants = {"mcp": [], "externalSkills": []}
     moves, plugins, bad = planned(plan, wants)
+    parked, why = parked_or_empty(store)  # all of it comes back, whatever the plan file says
+    back, stays_off = parked_plugins(parked), {pid for action, pid in plugins if action == "disable"}
+    plugins += [("enable", pid) for pid in sorted(back - {pid for _, pid in plugins})]
     resolved = resolve_ops(plugins, store.dry, lang)
     resolved["failed"] += bad
     managed = load_managed(store)
@@ -1716,13 +2132,17 @@ def apply_plan(store, args):
         if state is not None:
             drop_stale(store, managed, state)
     layers = resolve_layers(store, wants, store.dry)
+    layers.update(parked=unpark_ops(parked), unparkPlugins=back, staysOff=stays_off)
+    if why:
+        layers["failed"].append({"name": "default-parked.json", "reason": why})
+    moves = [m for m in moves if m[2] or "%s/%s" % (FOLDERS[m[0] == "agent"][0], item_name(m[0], m[1])) not in parked]
     store.promote()
     out = apply_batch(store, move_entries(store, moves), resolved, mode, str(plan.get("mode_text") or mode), store.mode(),
                       lang=lang, layers=layers)
     clear_pending(store)  # used or not, configs never outlive the plan (no-op on a dry run)
     out.update({"dryRun": store.dry, "unchanged": resolved["unchanged"] + layers["unchanged"],
                 "manual_only": resolved["manual_only"] + [m for m in plan.get("manual_only") or [] if isinstance(m, dict)]})
-    return out, 1 if out["failed"] else 0
+    return out, 1 if out["failed"] or out.get("incomplete") else 0
 
 
 def undo_plan(store, args):
@@ -1737,13 +2157,14 @@ def undo_plan(store, args):
     wanted = [("install" if e.get("uninstalled") else "enable" if e.get("enabledBefore") else "disable", e["id"]) for e in entries]
     resolved = resolve_ops(wanted, store.dry, lang_of(args),
                            {e["id"]: bool(e.get("enabledBefore")) for e in entries if e.get("uninstalled")})
-    layers = dict(no_layers(), mcp=list(backup.get("mcp", [])), externalSkills=list(backup.get("externalSkills", [])))
+    layers = dict(no_layers(), mcp=list(backup.get("mcp", [])), externalSkills=list(backup.get("externalSkills", [])),
+                  parked=list(backup.get("parked", [])))
     before = None if store.dry else snapshot(store, resolved.get("state"))
     moved = run_moves(store, True)[0]
     failed = list(resolved["failed"]) + [{"name": f["name"], "reason": f["reason"]} for f in moved["failed"]]
     out = {"createdAt": backup.get("createdAt"), "older": len(store.numbered()), "moved": moved["moved"],
            "unchanged": moved["unchanged"] + resolved["unchanged"], "plugins": [], "mcp": [], "externalSkills": [],
-           "dryRun": store.dry,
+           "conflicts": [], "dryRun": store.dry,
            "manual_only": resolved["manual_only"] + [
                {"kind": "connector", "id": str(c["name"]), "name": str(c["name"]), "instruction": TEXT[lang_of(args)]["connector"] % c["name"]}
                for c in backup["connectors"]]}
@@ -1751,7 +2172,13 @@ def undo_plan(store, args):
         out["wouldRun"] = [op_argv(o["action"], o["id"]) for o in resolved["ops"]] + [
             ["mcp", "remove" if o["action"] == "add" else "add-json", "--scope", "user", o["name"]] for o in layers["mcp"]]
         out["wouldChangeSkills"] = [{"name": o["name"], "action": EXT_REVERSE[o["action"]]} for o in layers["externalSkills"]]
+        out.update(parked_preview(store, layers["parked"], reverse=True))
     else:
+        # a conflict does not hold the undo up: its record stays, so the next switch tries again
+        changed, out["conflicts"], bad = run_parked(store, layers["parked"], reverse=True)
+        failed += bad
+        restored = {o["name"] for o in layers["parked"] if o["action"] == "park"}
+        out["restored"], out["parked"] = [n for n in changed if n in restored], [n for n in changed if n not in restored]
         done, bad = run_ops(resolved)
         back = installed_now(resolved, done)
         if back:  # still the modes' own: the next Default uninstalls them again
@@ -1763,6 +2190,16 @@ def undo_plan(store, args):
             save_managed(store, managed)
         out["plugins"] = [{"id": o["id"], "action": o["action"]} for o in done]
         failed += bad
+        flagged = [e for e in entries if e.get("parked")]
+        if flagged:
+            state = resolved["after"] if "after" in resolved else resolved.get("state")
+            items = load_parked(store)
+            for e in flagged:
+                if not e.get("enabledBefore"):  # back to Default, where it is parked
+                    items.setdefault("plugins/" + e["id"], {})
+                elif (state or {}).get(e["id"], {}).get("enabled"):
+                    items.pop("plugins/" + e["id"], None)
+            save_parked(store, items)
         if layers["mcp"]:
             layers["prefix"] = claude_argv()
         done_mcp, done_ext = [], []
@@ -1772,14 +2209,16 @@ def undo_plan(store, args):
         out["verify"] = verify_block(store, before, backup, reverse=True, plugins=resolved.get("after") or (
             resolved.get("state") if not done else None), lang=lang_of(args))
         before = backup["modeBefore"]
-        if before:
+        if backup.get("fresh") and failed and parked_or_empty(store)[0]:
+            pass  # part of it is still parked: stay in Default until the undo is finished
+        elif before:
             set_mode(store, argparse.Namespace(value=before))
         else:
             clear_mode(store, None)
     out["failed"] = failed
     if not failed and not store.dry:
         out["popped"] = pop(store, args)[0]["popped"]
-    return out, 1 if failed else 0
+    return out, 1 if failed or (out["conflicts"] and not store.dry) else 0
 
 
 def reset_exec(store, args):
@@ -1789,6 +2228,18 @@ def reset_exec(store, args):
     for pid, info in sorted(managed["plugins"].items()):  # back to the state before modes first touched it
         wanted[pid] = "enable" if info.get("enabledBefore") else "disable"
     layers = no_layers()
+    if getattr(args, "fresh", False):
+        layers["parked"], plan["skillMoves"], bad = fresh_ops(store, plan, managed)
+        layers["failed"] += bad
+        names = {o["name"] for o in layers["parked"]}  # their conflicts are reported by the parking itself
+        plan["conflicts"] = [c for c in plan["conflicts"] if "/".join(Path(c["to"]).parts[-2:]) not in names]
+    else:
+        parked, why = parked_or_empty(store)
+        layers.update(parked=unpark_ops(parked), unparkPlugins=parked_plugins(parked))
+        wanted.update({pid: "enable" for pid in layers["unparkPlugins"]})
+        if why:
+            layers["failed"].append({"name": "default-parked.json", "reason": why})
+        plan["skillMoves"] = [m for m in plan["skillMoves"] if "/".join(Path(m["to"]).parts[-2:]) not in parked]
     if getattr(args, "fresh", False):  # Default: like a new install, not like before the modes
         state, why = plugin_state(claude_argv())
         if state is None:
@@ -1804,6 +2255,10 @@ def reset_exec(store, args):
             if have["enabled"] and not pid.endswith(("@builtin", "@inline")) and not plugin_protected(pid):
                 wanted[pid] = "disable"
     resolved = resolve_ops([(action, pid) for pid, action in wanted.items()], store.dry, lang_of(args))
+    if getattr(args, "fresh", False):  # what a mode turned on simply goes off; the rest was the user's choice
+        in_mode = (store.mode() or "").split("\n")[0] in WORK_MODES
+        layers["parkPlugins"] = {o["id"] for o in resolved["ops"] if o["action"] == "disable" and not o["id"].endswith("@builtin")
+                                 and not (in_mode and managed["plugins"].get(o["id"], {}).get("enabledBefore") is False)}
     servers, why = mcp_servers(store)
     if servers is None and managed["mcp"]:
         layers["failed"].append({"name": "mcp", "kind": "mcp", "reason": why})
@@ -1822,10 +2277,12 @@ def reset_exec(store, args):
     manual = resolved["manual_only"] + [
         {"kind": "connector", "id": str(c["name"]), "name": str(c["name"]), "instruction": TEXT[lang_of(args)]["connector"] % c["name"]}
         for c in plan["connectors"]]
-    if not (resolved["ops"] or resolved["failed"] or plan["skillMoves"] or plan["failed"] or layers["mcp"]
-            or layers["externalSkills"] or layers["failed"] or store.mode() not in (None, "default") or args.clear_cache):
+    if getattr(args, "fresh", False):
+        manual += user_mcp_manual(store, lang_of(args))
+    if not (resolved["ops"] or layers["unparkPlugins"] or resolved["failed"] or plan["skillMoves"] or plan["failed"] or layers["mcp"]
+            or layers["externalSkills"] or layers["parked"] or layers["failed"] or store.mode() not in (None, "default") or args.clear_cache):
         return {"baseline": True, "orphans": plan["orphans"], "conflicts": plan["conflicts"] + layers["conflicts"],
-                "manual_only": manual}, 0
+                "manual_only": manual}, 1 if getattr(args, "fresh", False) and plan["conflicts"] + layers["conflicts"] else 0
     out = apply_batch(store, plan["skillMoves"], resolved, None, None, store.mode(), lang=lang_of(args), layers=layers,
                       fresh=getattr(args, "fresh", False))
     out["failed"] += [{"name": "reset-plan", "reason": f} for f in plan["failed"]]
@@ -1833,19 +2290,24 @@ def reset_exec(store, args):
         out["cacheCleared"] = clear_cache(store, args)[0]["cleared"]
     out.update({"dryRun": store.dry, "orphans": plan["orphans"], "manual_only": manual, "unchanged": resolved["unchanged"]})
     out["conflicts"] += plan["conflicts"]
-    return out, 1 if out["failed"] else 0
+    unfinished = out.get("incomplete") or (getattr(args, "fresh", False) and not store.dry and out["conflicts"])
+    return out, 1 if out["failed"] or unfinished else 0
 
 
 def reset_to_default(store, args):
-    """reset-exec (undoable), then mode `default`. A failure puts the mode file back as it was."""
+    """reset-exec (undoable), then mode `default`. A failure with nothing parked puts the mode file back as it was;
+    with something parked the mode is `default` all the same, and the exit code says it is not finished."""
     before = store.mode_file.read_bytes() if store.mode_file.is_file() else None
     done = False
     args.fresh = True
     try:
         out, code = reset_exec(store, args)
-        done = code == 0
+        done = not out.get("failed")
     finally:
-        if not done and not store.dry:
+        partly = not done and not store.dry and any(parked_or_empty(store))  # an unreadable record may hold items too
+        if partly:
+            store.write(store.mode_file, "default\n")
+        elif not done and not store.dry:
             if before is None:
                 clear_mode(store, None)
             else:
@@ -1855,6 +2317,8 @@ def reset_to_default(store, args):
         out["mode"] = "default"
         if not store.dry:  # the status line would keep showing the finished task
             (store.root / "workbench-state" / "active-task.json").unlink(missing_ok=True)
+    elif partly:
+        out["mode"] = "default"
     out["dryRun"] = store.dry
     return out, code
 
@@ -1869,7 +2333,9 @@ def load_render():
 
 
 CARD_KINDS = {"mcp": ("mcp", "MCP 서버", "MCP server"),
-              "external-skill": ("skill", "외부 스킬(마켓플레이스에서 복사)", "External skill (copied from a marketplace)")}
+              "external-skill": ("skill", "외부 스킬(마켓플레이스에서 복사)", "External skill (copied from a marketplace)"),
+              "command": ("skill", "명령", "Command"), "file": ("skill", "파일", "File"),
+              "setting": ("skill", "설정", "Setting")}
 
 
 def emit_cards(store, args, catalog_render, items, lang, mode=None):
@@ -1912,7 +2378,7 @@ def render_cards(store, args):
         if not args.lang and plan.get("lang") in ("ko", "en"):
             lang = plan["lang"]
     items = []
-    for key, status in (("auto_enable", "enable"), ("auto_disable", "disable"), ("keep", "keep"), ("manual_only", "manual")):
+    for key, status in (("restore", "enable"), ("auto_enable", "enable"), ("auto_disable", "disable"), ("keep", "keep"), ("manual_only", "manual")):
         for entry in plan.get(key) or []:
             if isinstance(entry, dict):
                 kind = str(entry.get("kind", ""))

@@ -190,7 +190,7 @@ class Layers(unittest.TestCase):
         code, out = self.mb("reset-to-default")
         self.assertEqual((code, out["failed"], out["mode"]), (0, [], "default"), out)
         self.assertEqual(self.servers(), {"mine": self.mine})
-        self.assertTrue((self.root / "skills" / "pdf-maker").is_dir())
+        self.assertTrue((self.root / "skills-off" / "pdf-maker").is_dir())  # v5.2: parked, back on the next mode
         self.assertFalse((self.root / "skills" / "sql-helper").exists())
         self.assertEqual(self.plugins(), {"docs@mk": False, "slides@synced": False, "workbench@claude-code-workbench": True})
         self.assertTrue(out["verify"]["ok"], out["verify"])
@@ -213,7 +213,7 @@ class Layers(unittest.TestCase):
         self.assertEqual((code, dry["wouldRun"]), (0, [["disable", "slides@synced", "--scope", "user"]]), dry)
         self.assertEqual(self.plugins(), start)
         code, out = self.mb("reset-to-default")
-        self.assertEqual((code, out["failed"], out["manual_only"]), (0, [], []), out)
+        self.assertEqual((code, out["failed"], [m["id"] for m in out["manual_only"]]), (0, [], ["mine"]), out)  # the user's MCP server
         self.assertEqual(self.plugins(), dict(start, **{"slides@synced": False}))
         self.assertTrue(self.mb("reset-to-default", "--dry-run")[1].get("baseline"))
         self.assertEqual(self.mb("undo-plan")[0], 0)
