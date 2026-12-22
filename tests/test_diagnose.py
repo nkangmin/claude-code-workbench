@@ -201,5 +201,38 @@ class Diagnose(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(REPO, "setup", "agents", agent + ".md")), agent)
 
 
+
+class Observability(unittest.TestCase):
+    def test_new_counters_and_no_leaks(self):
+        deny = lambda reason: {"permissionDecision": "deny", "permissionDecisionReason": reason}
+        secret_path = "C:/Users/someone/private/" + SECRET + ".py"
+        index = "Workbench read guard: %s is 40 KB (900 lines). Grep, then Read with offset and limit.  Index: %s" % (
+            secret_path, SECRET)
+        stop = lambda reason: {"type": "attachment", "uuid": "s" + reason[20:30], "timestamp": NOW,
+                               "attachment": {"type": "hook_blocking_error", "toolUseID": "stop", "blockingError": reason}}
+        rows = [hook("i1", "workbench_read_guard.py", deny(index)),
+                result("i1", index, True),  # the same refusal as a result is counted once
+                hook("s1", "workbench_read_guard.py", deny(diagnose.workbench_read_guard.SUBSUMED)),
+                result("a1", "Workbench orchestrate guard: this file touches a high-risk area (%s)." % secret_path, True),
+                result("b1", "Workbench guard: this is the 3rd code file edited in one turn, so it is bigger.", True),
+                result("c1", "Workbench ownership guard: %s is not in the Owned files list." % secret_path, True)]
+        rows += [stop(diagnose.workbench_stop.REASON)]
+        rows += [stop(gate[1]) for gate in diagnose.workbench_modes.GATES.values()]
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "p"))
+            with open(os.path.join(tmp, "p", "s.jsonl"), "w", encoding="utf-8") as f:
+                f.write("".join(json.dumps(r) + "\n" for r in rows))
+            data = diagnose.analyze(tmp)
+        h = data["hooks"]
+        self.assertEqual(h["index"]["hits_recorded"], 1)
+        self.assertEqual(h["subsumed_ranges"]["blocks_recorded"], 1)
+        self.assertEqual(h["orchestrate_guard"], {"a": 1, "b": 1, "c": 1})
+        self.assertEqual(h["stop_gate"]["blocks_by_mode"],
+                         dict.fromkeys(("coding", "document", "research", "data", "design"), 1))
+        self.assertGreater(data["prefix"]["estimated_tokens"], 0)
+        shown = json.dumps(data) + diagnose.text_report(data)
+        for private in (SECRET, "someone", "private/"):
+            self.assertNotIn(private, shown)
+
 if __name__ == "__main__":
     unittest.main()

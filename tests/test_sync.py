@@ -27,6 +27,12 @@ def files(base):
 
 
 
+# bytes with LF endings, and the installed rules in characters
+BYTE_BUDGETS = {"agents/chief-orchestrator.md": 4900, "skills/orchestrate/SKILL.md": 4700,
+                "CLAUDE.en.md": 1700, "CLAUDE.ko.md": 1820}
+EN_BUDGET, KO_BUDGET = 2480, 1360
+
+
 class Sync(unittest.TestCase):
     def test_setup_and_template_are_identical(self):
         plugin, template = files(SETUP), files(TEMPLATE)
@@ -159,13 +165,32 @@ class RuleParity(unittest.TestCase):
 
     def test_installed_rules_stay_within_their_budget(self):
         import workbench_session as ps
-        for lang, table, budget in (("en", ps.EN, 2622), ("ko", ps.KO, 1417)):
+        for lang, table, budget in (("en", ps.EN, EN_BUDGET), ("ko", ps.KO, KO_BUDGET)):
             common = len("\n".join(self.read("CLAUDE.%s.md" % lang)) + "\n")
             for mode in ps.TOOLS:
                 # the helper path depends on where the repo is, so count a fixed, long one (90 characters)
                 block, count = re.subn(r"(?<=python ).*?(?= PATH)", "x" * 90, ps.mode_rules(mode, table))
                 self.assertEqual(count, 1)
                 self.assertLess(common + len(block) + 1, budget - 10, (lang, mode))
+
+    def test_prefix_byte_budgets(self):
+        """Ceilings a little above today's sizes, so the prompts cannot quietly grow back."""
+        def size(name):
+            return len((SETUP / name).read_bytes().replace(b"\r\n", b"\n"))
+        for name, budget in BYTE_BUDGETS.items():
+            with self.subTest(name):
+                self.assertLessEqual(size(name), budget)
+
+    def test_compression_kept_the_orchestration_rules(self):
+        for name in ("agents/chief-orchestrator.md", "skills/orchestrate/SKILL.md"):
+            text = (SETUP / name).read_text(encoding="utf-8")
+            with self.subTest(name):
+                for part in ("L0", "L1", "L2", "L3", "STATUS", "OWNED_FILES", "FACTS/DIFF_SUMMARY", "TEST_RESULT",
+                             "OPEN_RISKS/NEXT", "overlapping files", "owned-file matrix", "do-not-touch",
+                             "PLAN.md", "approval" if "agents" in name else "OK", "haiku", "sonnet", "opus",
+                             "trust_remote_code=True", "HF_TOKEN", "local_files_only=True", "never pasted" if "skills" in name else "never file contents",
+                             "skip, loosen or mock"):
+                    self.assertIn(part, text)
 
     def test_deduplicated_rules_still_reach_both_kinds_of_user(self):
         import workbench_session as ps

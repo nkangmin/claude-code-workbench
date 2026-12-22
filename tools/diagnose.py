@@ -16,6 +16,7 @@ import datetime
 import glob
 import json
 import os
+import re
 import statistics
 import sys
 
@@ -26,7 +27,10 @@ import output_replay  # noqa: E402
 import workbench_context  # noqa: E402
 import workbench_guard  # noqa: E402
 import workbench_math  # noqa: E402
+import workbench_modes  # noqa: E402
 import workbench_nudge  # noqa: E402
+import workbench_read_guard  # noqa: E402
+import workbench_session  # noqa: E402
 import workbench_stop  # noqa: E402
 import session_replay  # noqa: E402
 
@@ -37,6 +41,11 @@ USAGE = (("input", "input_tokens"), ("cache_write", "cache_creation_input_tokens
          ("cache_read", "cache_read_input_tokens"), ("output", "output_tokens"))
 READ_DENY = "Workbench read guard:"
 STOP_MARK = workbench_stop.REASON.split(",")[0]  # "Workbench: you edited code this turn and ran nothing..."
+# each mode's stop-gate reason up to its first full stop
+STOP_MARKS = {mode: reason.split(". ")[0] for mode, reason in
+              dict({"coding": workbench_stop.REASON}, **{m: g[1] for m, g in workbench_modes.GATES.items()}).items()}
+SUBSUMED_MARK = workbench_read_guard.SUBSUMED.split(";")[0]
+ORCHESTRATE_HEADS = ("Workbench orchestrate guard:", "Workbench guard: ", "Workbench ownership guard:")
 NUDGE_MARKS = ("Bash calls in a row have failed", "the same command failed twice")
 REJECTED = "doesn't want to proceed"
 CLEAR_MARK = "<command-name>/clear</command-name>"
@@ -121,6 +130,7 @@ class Report:
         self.asks = collections.Counter()
         self.recorded = collections.defaultdict(set)  # hook -> ids of the things it did
         self.stop_lines = collections.Counter()
+        self.gates = collections.Counter()  # (mode, "meta" or "attachment") -> stop-gate blocks
         self.hook_records = 0
         self.compactions = collections.Counter()
         self.pre_tokens = []
@@ -265,6 +275,25 @@ class Report:
             if isinstance(usage.get(field), int):
                 row[name] = max(row[name], usage[field])
 
+    def add_deny(self, reason, key):
+        """Index hits, subsumed ranges and orchestrate triggers, from a refusal's own wording."""
+        if reason.startswith(READ_DENY) and " Index: " in reason:
+            self.recorded["index"].add(key)
+        if reason.startswith(SUBSUMED_MARK):
+            self.recorded["subsumed"].add(key)
+        if reason.startswith(ORCHESTRATE_HEADS):
+            if reason.startswith(ORCHESTRATE_HEADS[2]):
+                self.recorded["trigger_c"].add(key)
+            elif "high-risk area" in reason:
+                self.recorded["trigger_a"].add(key)
+            elif "3rd code file" in reason:
+                self.recorded["trigger_b"].add(key)
+
+    def add_gate(self, text, source):
+        for mode, mark in STOP_MARKS.items():
+            if mark in text:
+                self.gates[mode, source] += 1
+
     def add_hook(self, item):
         if item.get("type") == "system" and item.get("subtype") == "compact_boundary":
             meta = item.get("compactMetadata")
@@ -278,6 +307,7 @@ class Report:
         if item.get("type") == "user" and item.get("isMeta"):
             if STOP_MARK in str(content):
                 self.stop_lines["meta"] += 1
+            self.add_gate(str(content), "meta")
             return
         attachment = item.get("attachment")
         if not isinstance(attachment, dict) or not str(attachment.get("type")).startswith("hook"):
@@ -294,6 +324,8 @@ class Report:
                 self.asks[label if label in workbench_guard.WHY else "other"] += 1
         if out.get("permissionDecision") == "deny" and reason.startswith(READ_DENY):
             self.recorded["read_deny"].add(key)
+        if out.get("permissionDecision") == "deny":
+            self.add_deny(reason, key)
         if "updatedInput" in out:
             if "workbench_read_guard" in command:
                 self.recorded["grep_cap"].add(key)
@@ -305,6 +337,8 @@ class Report:
             self.recorded["context"].add(key)
         if attachment.get("type") == "hook_blocking_error" and STOP_MARK in str(attachment):
             self.stop_lines["attachment"] += 1
+        if attachment.get("type") == "hook_blocking_error":
+            self.add_gate(str(attachment), "attachment")
 
     def add_tools(self, item, streak):
         """Main-session tool calls and results. `streak` is this file's run of failed Bash results."""
@@ -345,6 +379,10 @@ class Report:
             self.leaks["bulky %s result" % name]["cut"] += web_cut
         if block.get("is_error") is True and text.find(READ_DENY, 0, 200) >= 0:
             self.recorded["read_deny"].add(use_id)
+        if block.get("is_error") is True:
+            found = text.find("Workbench ", 0, 200)
+            if found >= 0:
+                self.add_deny(text[found:], use_id)
         if name == "Bash":
             if block.get("is_error") is True and REJECTED not in text:
                 streak.append(len(text))
@@ -433,7 +471,11 @@ class Report:
             "context_notes": {"recorded": recorded("context")},
             "nudge": {"recorded": recorded("nudge"), "triggers_estimated": self.replay["nudges"]},
             "stop_gate": {"blocks_recorded": max(self.stop_lines.values(), default=0),
-                          "blocks_estimated_if_enabled": self.replay["blocked"], "turns": self.replay["turns"]},
+                          "blocks_estimated_if_enabled": self.replay["blocked"], "turns": self.replay["turns"],
+                          "blocks_by_mode": {m: max(self.gates[m, "meta"], self.gates[m, "attachment"]) for m in STOP_MARKS}},
+            "index": {"hits_recorded": recorded("index")},
+            "subsumed_ranges": {"blocks_recorded": recorded("subsumed")},
+            "orchestrate_guard": {t: recorded("trigger_" + t) for t in ("a", "b", "c")},
             "compactions": {"recorded": sum(self.compactions.values()), "by_trigger": dict(self.compactions),
                             "avg_pre_tokens": sum(self.pre_tokens) // len(self.pre_tokens) if self.pre_tokens else None},
         }
@@ -446,6 +488,7 @@ class Report:
         result["reset_cost"] = self.reset_cost()
         result["routing"] = self.routing()
         result["active_mode"] = active_mode()
+        result["prefix"] = prefix_size()
         result["recommendations"] = recommend(result)
         return result
 
@@ -602,6 +645,20 @@ def show(value):
     return f"{value:,}" if isinstance(value, int) else str(value)
 
 
+def prefix_size():
+    """Characters this kit adds to every session: the hook's rules per mode and the listed descriptions."""
+    setup = os.path.join(os.path.dirname(HERE), "setup")
+    rules = {mode: len(workbench_session.CORE) + 1 + len(workbench_session.mode_rules(mode, plugin=True))
+             for mode in workbench_modes.TOOLS}
+    described = 0
+    for path in glob.glob(os.path.join(setup, "agents", "*.md")) + glob.glob(os.path.join(setup, "skills", "*", "SKILL.md")):
+        with open(path, encoding="utf-8") as f:
+            found = re.search(r'^description:\s*(.*)$', f.read(4000), re.M)
+        described += len(found.group(1).strip('"')) if found else 0
+    return {"rules_chars_by_mode": rules, "description_chars": described,
+            "estimated_tokens": (max(rules.values()) + described) // 4}
+
+
 def text_report(data):
     t, h = data["tokens"], data["hooks"]
     lines = ["Session logs: %d files%s" % (data["files"], "" if data["days"] is None else ", last %d days" % data["days"]),
@@ -634,6 +691,11 @@ def text_report(data):
                   show(h["nudge"]["recorded"]), show(h["nudge"]["triggers_estimated"])),
               "  stop gate (opt-in): blocks seen %s; estimated %s of %s turns if enabled" % (
                   show(s["blocks_recorded"]), show(s["blocks_estimated_if_enabled"]), show(s["turns"])),
+              "  stop gate by mode: %s" % ", ".join("%s %d" % (m, n) for m, n in s["blocks_by_mode"].items()),
+              "  inline index hits: %s; subsumed-range blocks: %s" % (
+                  show(h["index"]["hits_recorded"]), show(h["subsumed_ranges"]["blocks_recorded"])),
+              "  orchestrate guard: trigger A %s, B %s, C %s" % tuple(show(h["orchestrate_guard"][t]) for t in "abc"),
+              "  prefix (estimated): about %s tokens per session" % show(data["prefix"]["estimated_tokens"]),
               "  compactions: %s %s, average size before %s" % (
                   show(c["recorded"]), c["by_trigger"] or "", show(c["avg_pre_tokens"])),
               "", "(d) Recommendations"]
