@@ -26,7 +26,7 @@ function icon(shapes: string, color: string, lit: boolean) {
   const glow = lit
     ? `<filter id="g" x="-100%" y="-100%" width="300%" height="300%"><feDropShadow dx="0" dy="0" stdDeviation="1.600" flood-color="${color}"/></filter>`
     : ''
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="-3 -3 22 22">${glow}<g fill="none" stroke="${lit ? color : DIM}" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round"${lit ? ' filter="url(#g)"' : ''}>${shapes}</g></svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="-3 -3 22 22">${glow}<g fill="none" stroke="${lit ? color : DIM}" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round"${lit ? ' filter="url(#g)"' : ''}>${shapes}</g></svg>`
 }
 
 const active = atom({ plugin: 'workbench-modebar', key: 'mode' } as const, 'default')
@@ -288,14 +288,14 @@ export const register: Register = on => {
                     gap="xs"
                     width="100%"
                     paddingX={1}
-                    paddingY={0.25}
+                    paddingY={0}
                     borderStyle="round"
                     borderColor={lit ? color : DIM}
                     borderDimColor={!lit}
                     backgroundColor={lit ? `${color}33` : undefined}
                   >
-                    <Svg source={icon(shapes, color, lit)} alt={lit ? `${label} (current)` : label} width={24} height={24} />
-                    <Text size="heading" bold={lit} dimColor={!lit} wrap="truncate-end">{label}</Text>
+                    <Svg source={icon(shapes, color, lit)} alt={lit ? `${label} (current)` : label} width={16} height={16} />
+                    <Text bold={lit} dimColor={!lit} wrap="truncate-end">{label}</Text>
                   </Box>
                 </Button>
               </Box>
