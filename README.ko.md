@@ -52,7 +52,7 @@ python3 install.py --uninstall
 
 **작업 모드** (선택, `python3 install.py --apply --modes`). 여섯 가지: `default`, `coding`, `document`, `research`, `data`, `design`.
 
-- `/coding`, `/document`, `/research`, `/data`, `/design`(또는 `/코딩`, `/문서`, `/리서치`, `/데이터`, `/디자인`)은 체크박스 두 번으로 작업을 묻고(`/mode-pick`) 도구를 추천한 뒤, 계획을 보여 주고 한 번 확인받아 로컬 스킬·에이전트·플러그인을 켜고 끈다. 전환은 아무것도 제거하지 않는다. 웹 검색은 `--refresh`를 붙이거나 믿을 만한 항목이 4개 미만인 작업에서만 한다.
+- `/coding`, `/document`, `/research`, `/data`, `/design`(또는 `/코딩`, `/문서`, `/리서치`, `/데이터`, `/디자인`)은 체크박스 두 번으로 작업을 묻고(`/mode-pick`) 도구를 추천한 뒤, 계획을 보여 주고 한 번 확인받아 로컬 스킬·에이전트·플러그인을 켜고 끈다. 전환은 아무것도 제거하지 않는다. 웹 검색은 `--refresh`를 붙이거나 믿을 만한 항목이 4개 미만인 작업에서만 한다. 플러그인에는 영어 이름만 있고, 한글 별칭은 `install.py --modes`로 설치한다.
 - `/mode-default`(또는 `/기본`)는 Claude Code를 처음 설치한 상태로 되돌린다. 추가한 스킬·에이전트·명령·전역 `CLAUDE.md`는 삭제하지 않고 보관해 다음 모드에서 돌려놓고, 플러그인은 끄며 모드가 직접 설치한 것은 제거한다. 끄지 못한 것(claude.ai 커넥터, 직접 추가한 MCP 서버)은 입력창 위 패널에 나열한다.
 - `/mode-reset`은 전환이 켠 것만 되돌리고 모드를 지운다. 덮어쓰지 않으며 `--dry-run`은 아무것도 쓰지 않는다. `/mode-undo`는 없어졌다.
 - 모드마다 읽기 전용 점검 도구가 있다: `code_map.py`, `doc_lint.py`, `research_ledger.py`, `data_profile.py`, `design_lint.py`(SVG·CSS·토큰 JSON, [templates/basic/.claude/skills](templates/basic/.claude/skills)).

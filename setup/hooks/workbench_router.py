@@ -221,6 +221,9 @@ RESET_MODE = re.compile(
 UNDO_MODE = re.compile(
     r"(?:%(wm)s\s*모드.{0,10}%(u)s|%(u)s.{0,8}%(wm)s\s*모드|%(st)s모드.{0,10}%(u)s|%(st)s(?:취소|되돌려|원복).{0,8}모드)"
     r"|\b(?:undo|revert)\s+(?:the\s+|my\s+)?(?:last\s+)?mode(?:\s+(?:switch|change))?\b" % dict(wm=_WM, u=_UNDO_KO, st=_START), I)
+DEFAULT_MODE = re.compile(  # the whole prompt only: "바꿔" is also a code verb, so no looser match
+    r"^\s*(?:(?:이제|다시|지금)\s*)?기본\s*모드\s*(?:로|를|으로)?\s*(?:(?:바꿔|전환|변경|돌아가|돌려)(?:\s*(?:줘|주세요))?|해\s*(?:줘|주세요))[\s.!]*$"
+    r"|^\s*(?:switch|change|go)\s+(?:back\s+)?to\s+(?:the\s+)?default\s+mode[\s.!]*$", I)
 MODE_WORDS = {"코딩": "coding", "문서": "document", "리서치": "research", "조사": "research", "데이터": "data", "디자인": "design",
               "coding": "coding", "document": "document", "research": "research", "data": "data", "design": "design"}
 SWITCH_MODE = re.compile(
@@ -281,7 +284,7 @@ def command_note(text):
     # A Korean "모드 ..." phrase in a code request ("다크 모드 초기화 버그 고쳐줘") is a task, not a directive.
     reset = reset if reset and not (code_task and HANGUL.search(reset.group(0))) else None
     undo = undo if undo and not (code_task and HANGUL.search(undo.group(0))) else None
-    if reset or undo:  # both mean the Default mode: back to the baseline
+    if reset or undo or DEFAULT_MODE.search(text):  # all mean the Default mode: back to the baseline
         mb = tool_path("mode_backup.py")
         if not mb:
             return ""

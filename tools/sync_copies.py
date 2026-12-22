@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Copy templates/basic/.claude/{agents,skills} (the source) to setup/{agents,skills}.
 
+Names with non-ASCII letters (the Korean aliases) stay out of setup/: the plugin loader turns them into
+"workbench:--", so they would hide each other. install.py --modes installs them from templates/.
+
   python3 tools/sync_copies.py            same as --check: list differences, exit 1 if any
   python3 tools/sync_copies.py --apply    copy new and changed files
   python3 tools/sync_copies.py --apply --prune   also delete files that exist only in setup/
@@ -18,9 +21,14 @@ def files(base):
             if p.is_file() and "__pycache__" not in p.parts and p.name != ".DS_Store"}
 
 
+def shipped(source):
+    """The source files that belong in the plugin copy."""
+    return {name: path for name, path in files(source).items() if name.isascii()}
+
+
 def diff(source, target):
     """(copy, extra): names missing or different in target, names only in target."""
-    have, want = files(target), files(source)
+    have, want = files(target), shipped(source)
     copy = sorted(n for n, p in want.items() if n not in have or p.read_bytes() != have[n].read_bytes())
     return copy, sorted(set(have) - set(want))
 
@@ -46,6 +54,10 @@ def main(argv=None, source=ROOT / "templates" / "basic" / ".claude", target=ROOT
             for name in extra:
                 (target / name).unlink()
                 print("deleted " + name)
+                folder = (target / name).parent  # an emptied skill folder would still be listed by name
+                while folder != target and not any(folder.iterdir()):
+                    folder.rmdir()
+                    folder = folder.parent
         copy, extra = diff(source, target)
     for name in copy:
         print("differs: " + name)

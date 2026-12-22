@@ -14,6 +14,7 @@ import diagnose  # noqa: E402
 
 NOW = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
 SECRET = "SECRET-TEXT"
+USER = "someone"  # paths are built at run time so the publish scan does not match this file
 
 
 def line(kind, content, uid, stamp=NOW, **extra):
@@ -45,7 +46,7 @@ def session():
     rows = [line("user", SECRET + " please", "u1"), reply("m1a", "m1", 5), reply("m1b", "m1", 40),
             call("read", "Read", {"file_path": "C:\\Users\\someone\\private\\big.py"}), result("read", "x" * 30000),
             call("web", "WebFetch", {"url": SECRET}), result("web", SECRET * 1000),
-            call("write", "Write", {"file_path": "/home/someone/a.py", "content": "y" * 25000}), result("write", "ok")]
+            call("write", "Write", {"file_path": "/home/" + USER + "/a.py", "content": "y" * 25000}), result("write", "ok")]
     for n in range(3):
         rows += [call("f%d" % n, "Bash", {"command": "false " + SECRET}), result("f%d" % n, SECRET, True)]
     rows += [call("rm", "Bash", {"command": "rm -rf " + SECRET}), result("rm", "ok"),
@@ -205,7 +206,7 @@ class Diagnose(unittest.TestCase):
 class Observability(unittest.TestCase):
     def test_new_counters_and_no_leaks(self):
         deny = lambda reason: {"permissionDecision": "deny", "permissionDecisionReason": reason}
-        secret_path = "C:/Users/someone/private/" + SECRET + ".py"
+        secret_path = "C:/Users/" + USER + "/private/" + SECRET + ".py"
         index = "Workbench read guard: %s is 40 KB (900 lines). Grep, then Read with offset and limit.  Index: %s" % (
             secret_path, SECRET)
         stop = lambda reason: {"type": "attachment", "uuid": "s" + reason[20:30], "timestamp": NOW,

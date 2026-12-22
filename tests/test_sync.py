@@ -35,14 +35,16 @@ EN_BUDGET, KO_BUDGET = 2480, 1360
 
 class Sync(unittest.TestCase):
     def test_setup_and_template_are_identical(self):
-        plugin, template = files(SETUP), files(TEMPLATE)
+        plugin = files(SETUP)
+        template = {n: c for n, c in files(TEMPLATE).items() if n.isascii()}  # Korean aliases are install.py only
         self.assertEqual(sorted(plugin), sorted(template))
         for name, content in plugin.items():
             with self.subTest(name):
                 self.assertEqual(content, template[name])
 
     def test_installer_team_matches_setup(self):
-        self.assertEqual(sorted(install.TEAM + install.MODES), sorted(files(SETUP)))
+        self.assertEqual(sorted(install.TEAM + install.MODES), sorted(files(TEMPLATE)))
+        self.assertEqual(sorted(n for n in install.TEAM + install.MODES if n.isascii()), sorted(files(SETUP)))
 
     def test_agents_have_frontmatter_and_handoff_keys(self):
         for path in (SETUP / "agents").glob("*.md"):
@@ -116,6 +118,20 @@ class Sync(unittest.TestCase):
     def test_repo_copies_are_in_sync(self):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(sync_copies.main(["--check"]), 0)
+
+
+class PluginNames(unittest.TestCase):
+    def test_plugin_names_are_ascii_and_unique_after_normalizing(self):
+        """The plugin loader replaces other letters with "-", so two such names would hide each other."""
+        for kind, names in (("skills", [p.name for p in (SETUP / "skills").iterdir()]),
+                            ("agents", [p.stem for p in (SETUP / "agents").iterdir()])):
+            for path in SETUP.glob("skills/*/SKILL.md" if kind == "skills" else "agents/*.md"):
+                declared = re.search(r"(?m)^name: (.+)$", path.read_text(encoding="utf-8"))
+                if declared:
+                    self.assertTrue(declared.group(1).isascii(), str(path))
+            normalized = [re.sub(r"[^a-z0-9_-]", "-", n.lower()) for n in names]
+            self.assertEqual([n for n in names if not n.isascii()], [], kind)
+            self.assertEqual(len(normalized), len(set(normalized)), kind)
 
 
 class RuleParity(unittest.TestCase):

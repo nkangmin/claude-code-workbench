@@ -43,10 +43,11 @@ def frontmatter(path):
 
 class Structure(unittest.TestCase):
     def test_every_agent_and_skill_is_installed_and_synced(self):
-        for base in (SETUP, TEMPLATE):
+        everything = set(install.TEAM + install.MODES)
+        for base, want in ((TEMPLATE, everything), (SETUP, {n for n in everything if n.isascii()})):
             found = {p.relative_to(base).as_posix() for folder in ("agents", "skills")
                      for p in (base / folder).rglob("*") if p.is_file() and "__pycache__" not in p.parts}
-            self.assertEqual(found, set(install.TEAM + install.MODES), base)
+            self.assertEqual(found, want, base)
 
     def test_agents_have_model_turn_limit_and_reply_limit(self):
         for path in (SETUP / "agents").glob("*.md"):

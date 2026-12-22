@@ -11,8 +11,10 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "tools"))
 import pitfalls  # noqa: E402
 
-PLANTED = ("sk-ant-api03-PLANTEDKEY", "hunter2", "alice@example.com", "db.internal.example",
-           "/home/alice", "C:\\Users\\alice", "비밀번호", "아니 다시 해줘", "SECRETTEXT")
+KEY = "sk-ant-api03-" + "PLANTEDKEY"  # built at run time so the publish scan does not match this file
+HOME = "/home/" + "alice"
+PLANTED = (KEY, "hunter2", "alice@example.com", "db.internal.example",
+           HOME, "C:\\Users\\alice", "비밀번호", "아니 다시 해줘", "SECRETTEXT")
 JUNK = " ".join(PLANTED)
 
 
@@ -34,9 +36,9 @@ def hook(uid, decision, reason):
 def session():
     rows = [row("user", "please do " + JUNK, "u1")]
     for n in range(3):
-        rows += bash("g%d" % n, "cd '/home/alice' && TOKEN=hunter2 git push https://db.internal.example " + JUNK,
+        rows += bash("g%d" % n, "cd '" + HOME + "' && TOKEN=hunter2 git push https://db.internal.example " + JUNK,
                      "Permission denied " + JUNK)
-        rows += bash("m%d" % n, "/home/alice/bin/SECRETTEXT --key sk-ant-api03-PLANTEDKEY", "boom " + JUNK)
+        rows += bash("m%d" % n, HOME + "/bin/SECRETTEXT --key " + KEY, "boom " + JUNK)
         rows += bash("p%d" % n, "python -m SECRETTEXT " + JUNK, "No module named SECRETTEXT")
     rows += bash("once", "npm test", "FAILED " + JUNK)
     rows += [row("assistant", [{"type": "text", "text": JUNK}], "at"),

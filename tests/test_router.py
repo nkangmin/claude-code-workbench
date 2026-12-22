@@ -217,6 +217,15 @@ class Router(unittest.TestCase):
         for prompt in ("스킬 하나 만들어줘 파일 정리용", "모드 설명해줘", "what is a mode"):
             self.assertNotIn("mode_backup", self.fresh(prompt), prompt)
 
+    def test_default_mode_by_name(self):
+        sys.path.insert(0, str(HOOKS))
+        import workbench_router as router
+        for prompt in ("기본 모드로 바꿔 줘", "기본 모드로 돌아가", "이제 기본 모드로 전환",
+                       "switch to default mode"):
+            self.assertIn("reset-to-default --dry-run", router.command_note(prompt), prompt)
+        for prompt in ("다크 모드를 기본 모드로 바꿔줘", "기본 모드 설명해줘", "make default mode switch to dark in app.py"):
+            self.assertEqual(router.command_note(prompt), "", prompt)
+
     def test_reset_and_undo_together_go_to_default(self):
         for prompt in ("모드 초기화하고 취소해줘", "모드 초기화 취소해줘"):
             self.assertIn("reset-to-default --dry-run", self.fresh(prompt), prompt)
@@ -234,8 +243,8 @@ class Router(unittest.TestCase):
         import workbench_router as router
         from unittest import mock
         with mock.patch.object(router.os, "name", "nt"):
-            self.assertEqual(router.q(r"C:\Users\a b\x$y\m.py"), "'C:/Users/a b/x$y/m.py'")
-            self.assertEqual(router.q(r"C:\Users\a\m.py"), "C:/Users/a/m.py")
+            self.assertEqual(router.q(r"C:\Users\me b\x$y\m.py"), "'C:/Users/me b/x$y/m.py'")
+            self.assertEqual(router.q(r"C:\Users\me\m.py"), "C:/Users/me/m.py")
 
     def test_py_cmd_windows_vs_posix(self):
         sys.path.insert(0, str(HOOKS))
