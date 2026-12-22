@@ -12,7 +12,8 @@
   set-mode TEXT | clear-mode
   reset-to-default [--dry-run]   reset-exec, then mode `default`; on failure the mode is left as it was
   cache-get KEY | cache-put KEY   research results, kept for 7 days (items as JSON on stdin or --file)
-One-call batch commands (a plan is JSON; plugin calls always use --scope user and never uninstall):
+One-call batch commands (a plan is JSON; plugin calls always use --scope user; only reset-to-default uninstalls,
+and only plugins a mode itself installed):
   plan-mode MODE [--lang ko|en] [--project-dir D] [--file EXTRA] [--out FILE | --save-plan]   scan local skills, agents and plugins -> one plan
                          EXTRA = {"install":[{id,official,description}], "mcp":[{name,config}], "skills":[{name,source}]}
   apply-plan [--plan FILE|stdin] [--dry-run]    push the backup, move everything, toggle plugins, verify, set the mode
@@ -29,6 +30,7 @@ external skills (copied from <claude dir>/plugins/marketplaces into skills/, par
 local skills/agents (moved). What the modes added or toggled is kept in workbench-state/managed.json; Default
 (reset-exec) removes managed MCP servers, parks managed external skills and puts plugins back as they were before modes.
 reset-to-default goes further for plugins: all are turned off except @builtin, @inline (the mode bar) and workbench.
+Plugins a mode installed (installedByMode in managed.json) are uninstalled with --keep-data; undo-plan installs them again.
 Removed MCP configs stay in the backup so undo restores them; env and header values are never printed.
 Env WORKBENCH_CLAUDE_BIN overrides the claude executable (a path or a JSON argv list).
 
@@ -261,7 +263,8 @@ def push_core(store, data, mode):
     check(data)
     rejected, moves, unchanged = [], [], []
     for name in ("plugins", "connectors"):  # entries that change nothing are not recorded
-        data[name] = [e for e in data[name] if bool(e.get("enabledBefore")) != bool(e.get("enabledAfter"))]
+        data[name] = [e for e in data[name] if e.get("uninstalled")
+                      or bool(e.get("enabledBefore")) != bool(e.get("enabledAfter"))]
     for entry in data["skillMoves"]:
         try:
             source, target = store.pair(entry)
@@ -532,6 +535,16 @@ def official_id(pid):
     return isinstance(pid, str) and "@" in pid and pid.rsplit("@", 1)[1] in OFFICIAL_MARKETPLACES
 
 
+def removable(pid, info):
+    """Only a plugin a mode itself installed may be uninstalled (enabledBefore: false proves nothing)."""
+    return (info.get("installedByMode") is True and official_id(pid) and not plugin_protected(pid)
+            and not pid.endswith(("@builtin", "@inline", "@synced")))
+
+
+def user_installed(state, pid):
+    return pid in state and state[pid]["scope"] == "user"
+
+
 def reason_text(reason, lang):
     if lang != "ko":
         return reason
@@ -643,18 +656,28 @@ def plugin_state(prefix):
     except ValueError:
         return None, "claude plugin list gave no JSON"
     if isinstance(data, dict):
-        data = data.get("plugins") or data.get("installed") or []
+        data = data.get("plugins", data.get("installed"))
+    # an unknown shape is not "nothing installed": that would drop every record
+    if not isinstance(data, list) or not all(
+            isinstance(i, dict) and isinstance(i.get("id") or i.get("name"), str) for i in data):
+        return None, "claude plugin list gave an unknown format"
     state = {}
-    for item in data if isinstance(data, list) else []:
-        if isinstance(item, dict) and isinstance(item.get("id") or item.get("name"), str):
+    for item in data:
+        if item.get("id") or item.get("name"):
+            if user_installed(state, item.get("id") or item.get("name")):
+                continue  # also listed for a project: the user-scope entry is the one changed here
             state[item.get("id") or item.get("name")] = {
                 "scope": item.get("scope") or "user", "enabled": bool(item.get("enabled", True)),
                 "description": (str(item.get("description") or "") or manifest_description(item.get("installPath")))[:200]}
     return state, None
 
 
+def op_argv(action, pid):
+    return [action, pid, "--scope", "user"] + (["--keep-data"] if action == "uninstall" else [])
+
+
 def plugin_call(prefix, action, pid):
-    code, out = run_claude(prefix, ["plugin", action, pid, "--scope", "user", "--json"])
+    code, out = run_claude(prefix, ["plugin", *op_argv(action, pid), "--json"])
     if code != 0:
         return False
     try:
@@ -663,14 +686,16 @@ def plugin_call(prefix, action, pid):
         return bool(re.search(r'"outcome"\s*:\s*"ok"', out))
 
 
-def resolve_ops(wanted, dry, lang="en"):
-    """wanted = [(action, id)] with action enable|disable|install -> what really has to run."""
+def resolve_ops(wanted, dry, lang="en", want=None):
+    """wanted = [(action, id)] with action enable|disable|install|uninstall -> what really has to run.
+    want = {id: enabled} for installs that must end in a given state (undo of an uninstall)."""
+    want = want or {}
     out = {"ops": [], "unchanged": [], "manual_only": [], "failed": [], "prefix": None}
     valid = []
     for action, pid in wanted:
-        if action not in ("enable", "disable", "install") or not isinstance(pid, str) or not PLUGIN_ID.fullmatch(pid):
+        if action not in ("enable", "disable", "install", "uninstall") or not isinstance(pid, str) or not PLUGIN_ID.fullmatch(pid):
             out["failed"].append({"id": str(pid)[:80], "reason": "invalid plugin id or action"})
-        elif action == "disable" and plugin_protected(pid):
+        elif action in ("disable", "uninstall") and plugin_protected(pid):
             out["unchanged"].append({"id": pid, "reason": "protected (safety hooks)"})
         elif action == "install" and not official_id(pid):
             out["manual_only"].append({"kind": "plugin", "id": pid, "name": pid, "instruction": TEXT[lang]["install"]})
@@ -689,13 +714,18 @@ def resolve_ops(wanted, dry, lang="en"):
     out["prefix"], out["state"] = prefix, state
     for action, pid in valid:
         have = state.get(pid)
-        if have is None:
+        # undo of an uninstall brings the user-scope copy back even when a project or local copy is listed
+        if have is None or (action == "install" and pid in want and not user_installed(state, pid)):
             if action == "install":
-                out["ops"].append({"action": action, "id": pid, "enabledBefore": False})
+                out["ops"].append({"action": action, "id": pid, "enabledBefore": False, "want": want.get(pid, True)})
             else:
                 out["unchanged"].append({"id": pid, "reason": "not installed"})
         elif not switchable(pid, have):
             out["manual_only"].append({"kind": "plugin", "id": pid, "name": pid, "instruction": TEXT[lang]["scope"]})
+        elif action == "uninstall":
+            out["ops"].append({"action": action, "id": pid, "enabledBefore": have["enabled"]})
+        elif action == "install" and have["enabled"] != want.get(pid, have["enabled"]):
+            out["ops"].append({"action": "enable" if want[pid] else "disable", "id": pid, "enabledBefore": have["enabled"]})
         elif action == "install" or have["enabled"] == (action == "enable"):
             out["unchanged"].append({"id": pid, "reason": "already so"})
         else:
@@ -709,9 +739,16 @@ def run_ops(resolved, done=None):
     for op in resolved["ops"]:
         if plugin_call(prefix, op["action"], op["id"]) or plugin_call(prefix, op["action"], op["id"]):
             done.append(op)
-        else:
-            failed.append({"id": op["id"], "reason": "%s failed twice" % op["action"]})
-    if done:
+            if op["action"] == "install" and not op.get("want", True):  # it was installed but off
+                plugin_call(prefix, "disable", op["id"])  # checked below
+            continue
+        if op["action"] == "uninstall":  # a first call that timed out may still have removed it
+            state, _ = plugin_state(prefix)
+            if state is not None and not user_installed(state, op["id"]):
+                done.append(op)
+                continue
+        failed.append({"id": op["id"], "reason": "%s failed twice" % op["action"]})
+    if done or any(op["action"] == "install" for op in resolved["ops"]):
         state, _ = plugin_state(prefix)
         resolved["after"] = state
         for op in list(done):
@@ -719,10 +756,21 @@ def run_ops(resolved, done=None):
                 failed.append({"id": op["id"], "reason": "state unknown after %s" % op["action"]})
                 continue
             have = state.get(op["id"])
-            if have is None or have["enabled"] != (op["action"] != "disable"):
+            if op["action"] == "uninstall":
+                wrong = user_installed(state, op["id"])
+            else:
+                wrong = (have is None or have["enabled"] != op.get("want", op["action"] != "disable")
+                         or (op["action"] == "install" and not user_installed(state, op["id"])))
+            if wrong:
                 done.remove(op)
                 failed.append({"id": op["id"], "reason": "state not changed after %s" % op["action"]})
     return done, failed
+
+
+def installed_now(resolved, done):
+    """Ids this run installed, also when a later check failed (they were absent before)."""
+    after = resolved.get("after") or {}
+    return [o["id"] for o in resolved["ops"] if o["action"] == "install" and (o in done or user_installed(after, o["id"]))]
 
 
 # -- MCP servers and external skills (the two layers besides plugins and local items)
@@ -743,7 +791,7 @@ def managed_file(store):
 
 
 def load_managed(store):
-    """{"mcp": {name: {modes}}, "skills": {name: {source, modes}}, "plugins": {id: {enabledBefore}}}.
+    """{"mcp": {name: {modes}}, "skills": {name: {source, modes}}, "plugins": {id: {enabledBefore, installedByMode?, installedAt?}}}.
     An unreadable file counts as empty: then nothing looks mode-added, so nothing is removed."""
     try:
         data = json.loads(managed_file(store).read_text(encoding="utf-8-sig"))
@@ -761,6 +809,33 @@ def load_managed(store):
 
 def save_managed(store, managed):
     store.write(managed_file(store), json.dumps(managed, indent=2, ensure_ascii=False) + "\n")
+
+
+def installed_at(store, pid):
+    """When the user-scope copy was installed (plugins/installed_plugins.json), or None if that cannot be read."""
+    try:
+        data = json.loads((store.root / "plugins" / "installed_plugins.json").read_text(encoding="utf-8-sig"))
+        for entry in data["plugins"][pid]:
+            if entry.get("scope") == "user" and isinstance(entry.get("installedAt"), str):
+                return entry["installedAt"] or None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+    return None
+
+
+def drop_stale(store, managed, state):
+    """Forget installs that are no longer provably the modes' own: the user-scope copy is gone, or it was installed
+    at another time (the user removed it and installed it again). Such a plugin is never uninstalled."""
+    stale = []
+    for pid, info in managed["plugins"].items():
+        if info.get("installedByMode"):
+            at = installed_at(store, pid)
+            if not user_installed(state, pid) or at is None or at != info.get("installedAt"):
+                stale.append(pid)
+    for pid in stale:
+        del managed["plugins"][pid]
+    if stale:
+        save_managed(store, managed)  # writes nothing on a dry run
 
 
 def pending_file(store):
@@ -1048,6 +1123,7 @@ def snapshot(store, plugins=None):
     on = folder_names(store, "skills")
     errors = {k: v for k, v in (("plugins", why), ("mcp", mcp_why)) if v}
     return {"plugins": None if plugins is None else sorted(i for i, h in plugins.items() if h.get("enabled")),
+            "installed": None if plugins is None else sorted(i for i in plugins if user_installed(plugins, i)),
             "mcp": None if servers is None else sorted(servers),
             "externalSkills": sorted(n for n in on if n.casefold() in external),
             "local": sorted(["skills/" + n for n in on if n.casefold() not in external]
@@ -1083,6 +1159,10 @@ def expected_problems(store, backup, snap, reverse=False):
             problems.append("%s state unknown: %s" % (label, snap["errors"].get(key) or "not read"))
     if snap["plugins"] is not None:
         for e in backup.get("plugins", []):
+            if e.get("uninstalled") and (e["id"] in snap["installed"]) != reverse:
+                problems.append("plugin %s is %s" % (e["id"], "not installed" if reverse else "still installed"))
+            if e.get("uninstalled") and not reverse:
+                continue
             want = bool(e.get("enabledBefore") if reverse else e.get("enabledAfter", not e.get("enabledBefore")))
             if (e["id"] in snap["plugins"]) != want and not (reverse and not want and plugin_protected(e["id"])):
                 problems.append("plugin %s is %s" % (e["id"], "off" if want else "on"))
@@ -1105,6 +1185,21 @@ def expected_problems(store, backup, snap, reverse=False):
         if not os.path.lexists(target):
             problems.append("%s is not at %s" % (e["name"], target.parent.name))
     return problems
+
+
+def leftovers(store, snap):
+    """After Default nothing the modes added may be left, whatever the backup says (it drops failed changes)."""
+    managed = load_managed(store)
+    plugins = [pid for pid, info in sorted(managed["plugins"].items())
+               if removable(pid, info) and installed_at(store, pid) in (None, info.get("installedAt"))]
+    problems = []
+    for key, label, names in (("plugins", "plugin", plugins), ("mcp", "MCP", managed["mcp"])):
+        if snap[key] is None and names:
+            problems.append("%s state unknown: %s" % (label, snap["errors"].get(key) or "not read"))
+    problems += ["plugin %s is still installed" % pid for pid in plugins if pid in (snap["installed"] or [])]
+    problems += ["MCP server %s is still there" % name for name in sorted(managed["mcp"]) if name in (snap["mcp"] or [])]
+    return problems + ["external skill %s is still on" % name for name in sorted(managed["skills"])
+                       if find_ci(store.root / "skills", name) is not None]
 
 
 def app_listing(names):
@@ -1133,10 +1228,12 @@ def synced_manual(ids, lang):
     return out
 
 
-def verify_block(store, before, backup, reverse=False, plugins=None, lang="en"):
+def verify_block(store, before, backup, reverse=False, plugins=None, lang="en", fresh=False):
     after = snapshot(store, plugins)
     rows, text = compare(before, after)
     problems = expected_problems(store, backup, after, reverse)
+    if fresh:
+        problems += [p for p in leftovers(store, after) if p not in problems]
     manual = synced_manual(after["syncedOff"], lang)
     text += ["%s: %s" % (m["id"], m["instruction"]) for m in manual]
     return {"layers": rows, "text": text, "problems": problems, "manual_only": manual, "ok": not problems}
@@ -1149,7 +1246,8 @@ def verify(store, args):
         backup = store.load_current()
     except Bad:
         pass
-    block = verify_block(store, (backup or {}).get("snapshotBefore"), backup, lang=lang_of(args))
+    fresh = bool((backup or {}).get("fresh")) or (store.mode() or "").split("\n")[0] == "default"
+    block = verify_block(store, (backup or {}).get("snapshotBefore"), backup, lang=lang_of(args), fresh=fresh)
     block["mode"] = store.mode()
     block["backup"] = (backup or {}).get("createdAt")
     return block, 0 if block["ok"] else 1
@@ -1532,14 +1630,18 @@ def layer_out(ops):
 
 
 def apply_batch(store, backup_moves, plugin_resolved, mode, mode_text, mode_before, clear_cache=False, lang="en",
-                layers=None):
+                layers=None, fresh=False):
     """Shared by apply-plan and reset-exec: backup first (atomic), then moves, plugins, external skills, MCP, verify."""
     layers = layers or no_layers()
     before = None if store.dry else snapshot(store, plugin_resolved.get("state"))
+    records = load_managed(store)["plugins"]
     data = {"modeBefore": mode_before, "plugins": [
-        {"id": o["id"], "enabledBefore": o["enabledBefore"], "enabledAfter": o["action"] != "disable"}
+        dict({"id": o["id"], "enabledBefore": o["enabledBefore"], "enabledAfter": o["action"] not in ("disable", "uninstall")},
+             **({"uninstalled": True, "managed": records.get(o["id"])} if o["action"] == "uninstall" else {}))
         for o in plugin_resolved["ops"]], "connectors": [], "skillMoves": backup_moves,
         "mcp": layers["mcp"], "externalSkills": layers["externalSkills"]}
+    if fresh:
+        data["fresh"] = True
     if before is not None:
         data["snapshotBefore"] = before
     pushed = push_core(store, data, mode)[0]
@@ -1550,7 +1652,7 @@ def apply_batch(store, backup_moves, plugin_resolved, mode, mode_text, mode_befo
     out["conflicts"], out["failed"] = conflicts, failed
     if store.dry:
         out["wouldMove"] = [m["name"] for m in pushed["backup"]["skillMoves"]] if "backup" in pushed else []
-        out["wouldRun"] = [[o["action"], o["id"], "--scope", "user"] for o in plugin_resolved["ops"]] + [
+        out["wouldRun"] = [op_argv(o["action"], o["id"]) for o in plugin_resolved["ops"]] + [
             ["mcp", "add-json" if o["action"] == "add" else "remove", "--scope", "user", o["name"]] for o in layers["mcp"]]
         out["wouldChangeSkills"] = layer_out(layers["externalSkills"])
         return out
@@ -1564,10 +1666,20 @@ def apply_batch(store, backup_moves, plugin_resolved, mode, mode_text, mode_befo
     try:
         done, bad = run_ops(plugin_resolved, done)
         failed += bad
-        if mode and done:  # the state before modes first touched a plugin; Default goes back to it
+        installed = installed_now(plugin_resolved, done)
+        gone = {o["id"] for o in done if o["action"] == "uninstall"} - {f["id"] for f in bad}
+        if gone:
+            managed = load_managed(store)
+            for pid in gone:
+                managed["plugins"].pop(pid, None)
+            save_managed(store, managed)
+        if mode and (done or installed):  # the state before modes first touched a plugin; Default goes back to it
             managed = load_managed(store)
             for op in done:
                 managed["plugins"].setdefault(op["id"], {"enabledBefore": bool(op["enabledBefore"])})
+            for pid in installed:
+                managed["plugins"][pid] = {"enabledBefore": False, "installedByMode": True,
+                                           "installedAt": installed_at(store, pid)}
             save_managed(store, managed)
         failed += run_layers(store, layers, mode, done_mcp, done_ext)
     finally:  # keep only changes that really happened (also when interrupted), so undo stays exact
@@ -1582,7 +1694,7 @@ def apply_batch(store, backup_moves, plugin_resolved, mode, mode_text, mode_befo
     except Bad:
         backup = None
     out["verify"] = verify_block(store, before, backup, plugins=plugin_resolved.get("after") or (
-        plugin_resolved.get("state") if not done else None), lang=lang)
+        plugin_resolved.get("state") if not done else None), lang=lang, fresh=fresh)
     return out
 
 
@@ -1598,6 +1710,11 @@ def apply_plan(store, args):
     moves, plugins, bad = planned(plan, wants)
     resolved = resolve_ops(plugins, store.dry, lang)
     resolved["failed"] += bad
+    managed = load_managed(store)
+    if not store.dry and any(info.get("installedByMode") for info in managed["plugins"].values()):
+        state = resolved["state"] if "state" in resolved else plugin_state(claude_argv())[0]
+        if state is not None:
+            drop_stale(store, managed, state)
     layers = resolve_layers(store, wants, store.dry)
     store.promote()
     out = apply_batch(store, move_entries(store, moves), resolved, mode, str(plan.get("mode_text") or mode), store.mode(),
@@ -1616,8 +1733,10 @@ def undo_plan(store, args):
         backup = store.load_current()
     except Bad as error:
         return {"problem": str(error), "hint": "ask whether to run skip"}, 2
-    wanted = [("enable" if e.get("enabledBefore") else "disable", e["id"]) for e in backup["plugins"] if isinstance(e["id"], str)]
-    resolved = resolve_ops(wanted, store.dry, lang_of(args))
+    entries = [e for e in backup["plugins"] if isinstance(e["id"], str)]
+    wanted = [("install" if e.get("uninstalled") else "enable" if e.get("enabledBefore") else "disable", e["id"]) for e in entries]
+    resolved = resolve_ops(wanted, store.dry, lang_of(args),
+                           {e["id"]: bool(e.get("enabledBefore")) for e in entries if e.get("uninstalled")})
     layers = dict(no_layers(), mcp=list(backup.get("mcp", [])), externalSkills=list(backup.get("externalSkills", [])))
     before = None if store.dry else snapshot(store, resolved.get("state"))
     moved = run_moves(store, True)[0]
@@ -1629,11 +1748,19 @@ def undo_plan(store, args):
                {"kind": "connector", "id": str(c["name"]), "name": str(c["name"]), "instruction": TEXT[lang_of(args)]["connector"] % c["name"]}
                for c in backup["connectors"]]}
     if store.dry:
-        out["wouldRun"] = [[o["action"], o["id"], "--scope", "user"] for o in resolved["ops"]] + [
+        out["wouldRun"] = [op_argv(o["action"], o["id"]) for o in resolved["ops"]] + [
             ["mcp", "remove" if o["action"] == "add" else "add-json", "--scope", "user", o["name"]] for o in layers["mcp"]]
         out["wouldChangeSkills"] = [{"name": o["name"], "action": EXT_REVERSE[o["action"]]} for o in layers["externalSkills"]]
     else:
         done, bad = run_ops(resolved)
+        back = installed_now(resolved, done)
+        if back:  # still the modes' own: the next Default uninstalls them again
+            managed = load_managed(store)
+            for e in entries:
+                if e["id"] in back:
+                    managed["plugins"][e["id"]] = dict(e.get("managed") or {"enabledBefore": False}, installedByMode=True,
+                                                         installedAt=installed_at(store, e["id"]))
+            save_managed(store, managed)
         out["plugins"] = [{"id": o["id"], "action": o["action"]} for o in done]
         failed += bad
         if layers["mcp"]:
@@ -1667,7 +1794,12 @@ def reset_exec(store, args):
         if state is None:
             layers["failed"].append({"name": "plugins", "kind": "plugin", "reason": why})
         wanted = {pid: action for pid, action in wanted.items() if pid.endswith("@builtin")}
+        if state is not None:
+            drop_stale(store, managed, state)
         for pid, have in sorted((state or {}).items()):
+            if have["scope"] == "user" and removable(pid, managed["plugins"].get(pid, {})):  # also when it is off
+                wanted[pid] = "uninstall"
+                continue
             # built-ins ship with the app, @inline is the mode bar, workbench carries the safety hooks
             if have["enabled"] and not pid.endswith(("@builtin", "@inline")) and not plugin_protected(pid):
                 wanted[pid] = "disable"
@@ -1694,7 +1826,8 @@ def reset_exec(store, args):
             or layers["externalSkills"] or layers["failed"] or store.mode() not in (None, "default") or args.clear_cache):
         return {"baseline": True, "orphans": plan["orphans"], "conflicts": plan["conflicts"] + layers["conflicts"],
                 "manual_only": manual}, 0
-    out = apply_batch(store, plan["skillMoves"], resolved, None, None, store.mode(), lang=lang_of(args), layers=layers)
+    out = apply_batch(store, plan["skillMoves"], resolved, None, None, store.mode(), lang=lang_of(args), layers=layers,
+                      fresh=getattr(args, "fresh", False))
     out["failed"] += [{"name": "reset-plan", "reason": f} for f in plan["failed"]]
     if args.clear_cache and not store.dry and out["written"] is not None:
         out["cacheCleared"] = clear_cache(store, args)[0]["cleared"]

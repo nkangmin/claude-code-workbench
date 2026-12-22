@@ -6,13 +6,17 @@ import tempfile
 import unittest
 from pathlib import Path
 
-PICK = Path(__file__).resolve().parents[1] / "setup" / "skills" / "mode-pick"
+PICK = Path(__file__).resolve().parents[1] / "templates" / "basic" / ".claude" / "skills" / "mode-pick"
 REGISTRY = json.loads((PICK / "trusted_registry.json").read_text(encoding="utf-8"))
 
 
 def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
+
+THIN = {("coding", "refactor"), ("document", "mail"), ("document", "edit"), ("document", "translate"),
+        ("document", "form"), ("document", "notion"), ("data", "stats"), ("data", "model"),
+        ("research", "decide"), ("research", "topic")}
 
 
 class Matcher(unittest.TestCase):
@@ -159,6 +163,53 @@ class Matcher(unittest.TestCase):
                 listed = [n for layer in ("picks", "mcp", "skills") for n in REGISTRY[layer][mode][c["id"]]]
                 listed += [n for n, w in REGISTRY["web"].items() if c["id"] in w["match"].get(mode, [])]
                 self.assertTrue(listed, (mode, c["id"]))
+
+
+class Coverage(unittest.TestCase):
+    """Every category and sub-task: enough candidates without local skills, or a supplement request."""
+
+    @classmethod
+    def setUpClass(cls):
+        temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        cls.claude = Path(temp.name)
+        root = cls.claude / "plugins" / "marketplaces" / "claude-plugins-official"
+        names = {layer: {n for mode in REGISTRY[layer].values() for found in mode.values() for n in found}
+                 for layer in ("picks", "mcp", "skills")}
+        write(root / ".claude-plugin" / "marketplace.json",
+              json.dumps({"plugins": [{"name": n, "source": "./plugins/%s" % n} for n in names["picks"]]}))
+        for name in names["mcp"]:
+            write(root / "external_plugins" / name / ".mcp.json",
+                  json.dumps({name: {"type": "http", "url": "https://example.invalid/mcp"}}))
+        for name in names["skills"]:
+            write(root / "plugins" / "p" / "skills" / name / "SKILL.md", "---\ndescription: x\n---\n")
+        sys.path.insert(0, str(PICK))
+        cls.addClassCleanup(sys.path.remove, str(PICK))
+        import tool_matcher
+        cls.match = staticmethod(tool_matcher.match)
+        cls.taxonomy = json.loads((PICK / "taxonomy.json").read_text(encoding="utf-8"))
+
+    def test_four_or_supplement_and_notion_only_for_notion(self):
+        thin = set()
+        for mode, categories in self.taxonomy.items():
+            for c in categories:
+                for chosen in [[c["en"]]] + [[c["en"], s["en"]] for s in c["subs"]]:
+                    result, _ = self.match(mode, chosen, claude_dir=self.claude)
+                    found = [e["name"] for k in ("plugins", "mcp", "skills", "local_skills")
+                             if result[k] != "없음" for e in result[k]]
+                    where = (mode, chosen)
+                    self.assertEqual(len(found), len(set(found)), where)
+                    self.assertEqual(result["missing"], [], where)
+                    if c["id"] != "notion":
+                        self.assertFalse([n for n in found if "notion" in n], where)
+                    if len(found) < 4:
+                        self.assertEqual(result["supplement"]["need"], 4 - len(found), where)
+                        if len(chosen) == 1:
+                            thin.add((mode, c["id"]))
+                    else:
+                        self.assertIsNone(result["supplement"], where)
+        # categories where no four honest candidates are recorded; adding to this list is a regression
+        self.assertEqual({t for t in thin if t[0] != "design"}, THIN)
 
 
 class PickSteps(unittest.TestCase):

@@ -3,6 +3,8 @@
 Versions follow the plugin version in `setup/.claude-plugin/plugin.json`. Dates are when the change was pushed.
 
 ## Unreleased
+- **Default removes what a mode installed:** a plugin a mode newly installed is now uninstalled (`--scope user`, data kept), not only disabled; `verify` fails while one is left. Plugins you installed yourself are never removed.
+- **Recommendations:** more trusted entries for Coding, Document, Data and Research; a sub-task with fewer than 4 relevant items is marked for web supplement.
 - **Design mode:** `/design` / `/디자인`, a sixth mode button, `design_lint.py`, 8 design categories in the picker.
 - **Recommendations:** matched per sub-task across plugins, MCP servers, external and local skills; Notion only when `노션` is picked; official web finds are listed for manual install.
 - **Fixes:** a picked plugin that is installed but off is turned on; an already-on pick stays on; a failed state read keeps restore records and fails `verify`; `@synced` entries are reported as needing removal in the app; Default clears `active-task.json`.
