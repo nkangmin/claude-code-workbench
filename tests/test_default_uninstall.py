@@ -36,6 +36,8 @@ class DefaultUninstall(unittest.TestCase):
     def setUp(self):
         layers.Layers.setUp(self)
         (self.fake / "claude.py").write_text(FAKE, encoding="utf-8")
+        self.write_json(self.root / "plugins" / "known_marketplaces.json",
+                        {"claude-plugins-official": {"source": {"source": "github", "repo": "anthropics/claude-plugins-official"}}})
         self.write_json(self.fake / "plugins.json", [
             {"id": MINE, "scope": "user", "enabled": False, "description": "installed and turned off by the user"},
             {"id": "slides@synced", "scope": "synced", "enabled": True},

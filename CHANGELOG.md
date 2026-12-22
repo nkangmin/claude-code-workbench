@@ -2,6 +2,18 @@
 
 Versions follow the plugin version in `setup/.claude-plugin/plugin.json`. Dates are when the change was pushed.
 
+## Unreleased
+
+- Review fixes: a plugin with non-inline MCP servers, a repeated name or a marketplace without a recorded Anthropic GitHub source is never auto-applied; ownership lists are combined and `*`/`{a,b}` globs work; more key-like file names are hidden by diagnose.
+Plugin 4.0.0.
+- **Discovery:** the picker also searches the plugin entries of every local marketplace (not their MCP servers or skills), up to 12 more, and takes free text. Lanes: `auto` (official, `./plugins/` folder, no login or secret found), `optin` (only if checked) and `manual` (other marketplaces: command shown, never run). Cards show trust and login badges; unknown connectors get a generic card. Web results are cached only with https URLs and bounded size.
+- **Local skills:** a mode switch parks skills that neither the mode nor the project calls for in `skills-off/` (not protected ones, `synced` or folders without `SKILL.md`); undo restores them.
+- **Plugin skill names:** English only, so Korean aliases no longer collide. They still come with `install.py --modes`.
+- **Modes:** one line names parked agents; the router's team suggestion and the repeated-failure advice follow the mode. "기본 모드로 바꿔" goes to Default.
+- **Read guard:** the duplicate-read check also hashes the first and last 4 KB of the file.
+- **Smaller prompts:** the Hugging Face procedure lives in `hf-models`; the orchestrator prompts keep the gates.
+- **Tools (repository only):** `tools/plan_check.py` checks `PLAN.md` file ownership, with the logic shared with the orchestrate guard; `tools/diagnose.py --tuning-plan` gives recommendations from counts, tool names and file base names; `tools/release.py` skips only reviewed old test matches, by blob and rule.
+
 ## 3.0.0 (2026-12-22)
 - **Mode bar layout:** six buttons spread across one row, with the current task, a `해제 대기 N` badge that reopens the removal panel, a sign-in warning and a reload button. The status line adds the same warnings and fits the terminal width.
 - **Default:** connectors are read before the reset, so the removal list is written once. Backups of removed MCP configs are limited to your Windows user (a note is shown when that fails).

@@ -13,6 +13,8 @@ BULLET = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 ALIAS_LINE = re.compile(r"약칭|alias|abbrev", re.I)
 ALIAS = re.compile(r"\b([A-Z])\s*=\s*`([^`]+)`")
 BRACES = re.compile(r"\{([^{}]*)\}")
+TOKEN = re.compile(r"(?:\{[^{}]*\}|[^,\s])+")  # a comma or space inside braces does not split
+BOLD = re.compile(r"(?<![^\s,;])\*\*(?![/.\s*])(.+?)(?<![/\s*])\*\*(?![^\s,;:.])")  # markdown, not a "**" glob
 # files that change together: an edit of one rewrites the other
 PAIRS = (("package.json", "package-lock.json"), ("package.json", "yarn.lock"), ("package.json", "pnpm-lock.yaml"),
          ("package.json", "bun.lockb"), ("package.json", "bun.lock"), ("pyproject.toml", "poetry.lock"),
@@ -24,15 +26,17 @@ PAIRS = (("package.json", "package-lock.json"), ("package.json", "yarn.lock"), (
 def owned_items(text):
     text = re.sub(r"\s*\([^)]*\)", "", text.replace("`", ""))  # "(new)", "(HOOKS appended)" are notes
     text = re.split(r"\s+(?:-\s|\u2014)", text)[0]
+    text = BOLD.sub(r"\1", text)
     base = ""
     head, colon, rest = text.partition(":")
-    if colon and head.strip().endswith("/") and "," not in head and " " not in head.strip():
+    if colon and head.strip().endswith("/") and "," not in BRACES.sub("", head) and " " not in head.strip():
         base, text = head.strip(), rest
     out = []
-    for token in re.split(r"[,\s]+", text):
-        token = token.strip("*;") if not token.startswith("**/") else token.rstrip(";")
-        if token and OWNED_PATH.fullmatch(token) and ("/" in token or "." in token or "*" in token or base):
-            out.append(re.sub(r"^(?:\./|/)+", "", (base + token).replace("\\", "/")))  # ".github" keeps its dot
+    for word in TOKEN.findall(text):
+        for token in expand(word.strip(";")):
+            if token and OWNED_PATH.fullmatch(token) and ("/" in token or "." in token or "*" in token or base):
+                for path in expand(base + token):
+                    out.append(re.sub(r"^(?:\./|/)+", "", path.replace("\\", "/")))  # ".github" keeps its dot
     return out
 
 
@@ -65,7 +69,7 @@ def read_plan(path):
 
 
 def plan_owned(root, cwd):
-    """Patterns from the Owned files list of the nearest PLAN.md, or None when there is no list.
+    """Patterns from all Owned files lists of the nearest PLAN.md, or None when there is no list.
 
     A list is a heading or "Owned files:" line followed by bullets (or items after the colon). In a bullet,
     "dir/: a.py, b.py" means dir/a.py and dir/b.py; text after " (" or " - " is a note."""
@@ -74,9 +78,9 @@ def plan_owned(root, cwd):
             lines = read_plan(os.path.join(folder, "PLAN.md"))
         except OSError:
             continue
-        for _, found in lists(lines):
-            if found:
-                return found
+        union = list(dict.fromkeys(path for _, found in lists(lines) for path in found))
+        if union:
+            return union
     return None
 
 
@@ -93,8 +97,7 @@ def cell_paths(cell, aliases):
     Raises ValueError for a path with "," or ";" (scope lists are comma separated) or with a space."""
     quoted = re.findall(r"`([^`]+)`", cell)
     if not quoted:
-        cell = BRACES.sub(lambda m: m.group(0).replace(",", "\0"), cell)
-        quoted = [t.replace("\0", ",") for t in owned_items(cell)]
+        quoted = owned_items(cell)
     out = []
     for token in quoted:
         for path in expand(token.strip().replace("\\", "/")):

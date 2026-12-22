@@ -278,6 +278,12 @@ class TuningPlan(unittest.TestCase):
                               "scout" if n == 0 else SECRET)
         return rows, key
 
+    def test_secret_looking_names_are_hidden(self):
+        for name in ("password_hunter2.txt", "secret-abc1.md", "token 9.txt", "passwords_old_v2"):
+            self.assertTrue(diagnose.RISKY_NAME.search(name), name)
+        for name in ("big.py", "tokenizer.py", "secret_santa.md"):
+            self.assertFalse(diagnose.RISKY_NAME.search(name), name)
+
     def test_numbers_and_privacy(self):
         rows, key = self.planted()
         self.write("p/s.jsonl", rows)

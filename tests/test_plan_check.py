@@ -45,6 +45,18 @@ class Overlap(unittest.TestCase):
     def test_dot_folders_keep_their_dot(self):
         self.assertEqual(own.owned_items(".github/a.py, ./b.py"), [".github/a.py", "b.py"])
 
+    def test_globs_keep_their_star_and_braces_expand(self):
+        self.assertEqual(own.owned_items("*.py, **bold.md**; **/x.py, src/**, `**a/b.py**`"),
+                         ["*.py", "bold.md", "**/x.py", "src/**", "a/b.py"])
+        self.assertEqual(own.owned_items("src/{a,b}.py, lib/{c, d}.js"), ["src/a.py", "src/b.py", "lib/c.js", "lib/d.js"])
+        self.assertEqual(own.owned_items("src/: {a,b}.py"), ["src/a.py", "src/b.py"])
+
+    def test_plan_owned_is_the_union_of_all_lists(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "PLAN.md").write_text("## one\nOwned files:\n- a.py\n\n## two\nOwned files: b.py, a.py\n",
+                                            encoding="utf-8")
+            self.assertEqual(own.plan_owned(tmp, tmp), ["a.py", "b.py"])
+
 
 class PlanCheck(unittest.TestCase):
     def test_scope_lines(self):

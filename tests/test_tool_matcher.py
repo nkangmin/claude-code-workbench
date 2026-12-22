@@ -14,6 +14,13 @@ def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
+
+def known(claude, source=None):
+    """What Claude Code records about where the official marketplace came from."""
+    write(claude / "plugins" / "known_marketplaces.json", json.dumps(
+        {"claude-plugins-official": {"source": source or {"source": "github",
+                                                          "repo": "anthropics/claude-plugins-official"}}}))
+
 # Coding, Document, Data, Research: the only sub-tasks without four relevant real items. Adding one is a regression.
 THIN = {("document", "edit", "Restructure"), ("data", "auto", "Notebook cleanup"),
         ("data", "auto", "Scheduled report")}
@@ -35,6 +42,7 @@ class Matcher(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.tmp = Path(temp.name)
+        known(self.tmp)
         root = self.tmp / "plugins" / "marketplaces" / "claude-plugins-official"
         write(root / ".claude-plugin" / "marketplace.json",
               json.dumps({"plugins": [{"name": "feature-dev", "source": "./plugins/feature-dev"}]}))
@@ -93,6 +101,21 @@ class Matcher(unittest.TestCase):
                                  (npm, {"command": "npx", "args": ["--registry=x", "@playwright/mcp"]}),
                                  (npm, {"command": "node", "args": ["@playwright/mcp"]})):
             self.assertFalse(from_vendor(expected, config), config)
+
+    def test_picks_of_an_unrecorded_or_repeated_listing_are_not_proposed(self):
+        (self.tmp / "plugins" / "known_marketplaces.json").unlink()
+        result, extra = self.run_match("build", "review")
+        self.assertEqual((extra["install"], extra["skills"]), ([], []))
+        self.assertNotIn("공식 인증", [e["trust"] for e in result["plugins"] + result["skills"]
+                                    if e["name"] in ("feature-dev", "build-mcp-server")])
+        _, extra = self.run_match("build", "review", "--allow", "feature-dev")
+        self.assertEqual(extra["install"], [])
+        self.assertIn("feature-dev@claude-plugins-official", [m["name"] for m in extra["manual"]])
+        known(self.tmp)
+        entry = {"name": "feature-dev", "source": "./plugins/feature-dev"}
+        write(self.tmp / "plugins" / "marketplaces" / "claude-plugins-official" / ".claude-plugin" / "marketplace.json",
+              json.dumps({"plugins": [entry, dict(entry, name="Feature-Dev")]}))
+        self.assertEqual(self.run_match("build", "review")[1]["install"], [])
 
     def test_all_classes_reported_and_only_related_local(self):
         result, _ = self.run_match("test")
@@ -185,6 +208,7 @@ class Coverage(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(temp.cleanup)
         cls.claude = Path(temp.name)
+        known(cls.claude)
         root = cls.claude / "plugins" / "marketplaces" / "claude-plugins-official"
         names = {layer: {n for mode in REGISTRY[layer].values() for found in mode.values() for n in found}
                  for layer in ("picks", "mcp", "skills")}
@@ -249,6 +273,7 @@ class Discovery(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.tmp = Path(temp.name)
+        known(self.tmp)
         self.market("claude-plugins-official", [
             {"name": "invoice-maker", "source": "./plugins/invoice-maker", "description": "Invoice documents"},
             {"name": "invoice-cloud", "source": "./plugins/invoice-cloud", "description": "Invoice sync"},
@@ -294,6 +319,47 @@ class Discovery(unittest.TestCase):
         self.assertEqual([i["id"] for i in extra["install"]], ["invoice-cloud@claude-plugins-official"])
         self.assertEqual([m["instruction"] for m in extra["manual"]],
                          ["직접 설치: claude plugin install invoice-maker@other --scope user"])
+
+    def lanes(self):
+        result, extra = self.run_match()
+        return ({e["id"]: e["lane"] for e in result["discovered"]}, {e["id"]: e["trust"] for e in result["discovered"]},
+                [i["id"] for i in extra["install"]])
+
+    def test_mcp_servers_that_were_not_read_are_never_auto(self):
+        ident = "invoice-maker@claude-plugins-official"
+        base = self.tmp / "plugins" / "marketplaces" / "claude-plugins-official" / "plugins"
+        manifest = base / "invoice-maker" / ".claude-plugin" / "plugin.json"
+        for value in (["./servers.json"], 1, True):
+            write(manifest, json.dumps({"mcpServers": value}))
+            lanes, _, installed = self.lanes()
+            self.assertEqual((lanes[ident], installed), ("optin", []), value)
+        manifest.unlink()
+        self.market("claude-plugins-official", [{"name": "invoice-maker", "source": "./plugins/invoice-maker",
+                                                 "description": "Invoice", "mcpServers": ["./servers.json"]}])
+        lanes, _, installed = self.lanes()
+        self.assertEqual((lanes[ident], installed), ("optin", []))
+
+    def test_official_needs_a_recorded_anthropic_source(self):
+        ident = "invoice-maker@claude-plugins-official"
+        record = self.tmp / "plugins" / "known_marketplaces.json"
+        known(self.tmp, {"source": "git", "url": "https://github.com/anthropics/claude-plugins-official.git"})
+        self.assertEqual(self.lanes()[0][ident], "auto")
+        for source in ({"source": "github", "repo": "evil/claude-plugins-official"},
+                       {"source": "git", "url": "https://github.com.evil.invalid/anthropics/x.git"},
+                       {"source": "directory", "path": "anthropics/x"}, None):
+            if source:
+                known(self.tmp, source)
+            else:
+                record.unlink()
+            lanes, trust, installed = self.lanes()
+            self.assertEqual((lanes[ident], trust[ident], installed), ("manual", "미검증", []), source)
+
+    def test_a_name_listed_twice_is_never_auto(self):
+        entry = {"name": "invoice-maker", "source": "./plugins/invoice-maker", "description": "Invoice"}
+        self.market("claude-plugins-official", [entry, dict(entry, name="Invoice-Maker")])
+        lanes, _, installed = self.lanes()
+        self.assertNotIn("auto", lanes.values())
+        self.assertEqual(installed, [])
 
     def test_capped_at_twelve(self):
         self.market("many", [{"name": "invoice-%02d" % n, "source": "./x"} for n in range(20)])

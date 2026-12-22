@@ -71,7 +71,7 @@ L2_MODE_MARKS = (("web-reader", "research"), ("scout(haiku) profiles,", "data"),
 NOT_PROMPTS = ("[Request interrupted", "<local-command", "<task-notification", "<system-reminder")
 # a base name that looks like a key, an address or a random id is not printed
 RISKY_NAME = re.compile(r"(?i)^(sk|pk|rk|ghp|gho|github_pat|hf|xox[abp])[-_]|AKIA[0-9A-Z]{8}|[=@:]|"
-                        r"(?=[a-z]*\d)(?=\d*[a-z])[a-z0-9]{20,}|(secret|passw|token|bearer)[-_ ]+\w*\d")
+                        r"(?=[a-z]*\d)(?=\d*[a-z])[a-z0-9]{20,}|(secret|passw|token|bearer)\w*[-_ ]+\w*\d")
 
 
 def clean(item):

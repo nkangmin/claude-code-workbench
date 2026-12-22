@@ -604,8 +604,27 @@ def plugin_market(pid):
     return pid.rpartition("@")[2].casefold() if "@" in pid else ""
 
 
-def official_id(pid):
-    return isinstance(pid, str) and "@" in pid and pid.rsplit("@", 1)[1] in OFFICIAL_MARKETPLACES
+def anthropic_sourced(root, market):
+    """Claude Code's own record says this marketplace came from github.com/anthropics: a folder name proves nothing.
+    Same rule as tool_matcher.anthropic_sourced."""
+    try:
+        path = Path(root) / "plugins" / "known_marketplaces.json"
+        source = json.loads(path.read_text(encoding="utf-8-sig"))[market]["source"]
+        kind = source["source"]
+        where = str(source.get("repo" if kind == "github" else "url") or "")
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        return False
+    if kind == "github":
+        return bool(re.fullmatch(r"(?i)anthropics/[\w.-]+", where))
+    return kind == "git" and bool(re.fullmatch(
+        r"(?i)(https://github\.com/|git@github\.com:|ssh://git@github\.com/)anthropics/[\w.-]+/?", where))
+
+
+def official_id(pid, root):
+    if not isinstance(pid, str) or "@" not in pid:
+        return False
+    market = pid.rsplit("@", 1)[1]
+    return market in OFFICIAL_MARKETPLACES and anthropic_sourced(root, market)
 
 
 def removable(pid, info):
@@ -765,7 +784,7 @@ def plugin_call(prefix, action, pid):
         return bool(re.search(r'"outcome"\s*:\s*"ok"', out))
 
 
-def resolve_ops(wanted, dry, lang="en", want=None):
+def resolve_ops(root, wanted, dry, lang="en", want=None):
     """wanted = [(action, id)] with action enable|disable|install|uninstall -> what really has to run.
     want = {id: enabled} for installs that must end in a given state (undo of an uninstall)."""
     want = want or {}
@@ -776,7 +795,7 @@ def resolve_ops(wanted, dry, lang="en", want=None):
             out["failed"].append({"id": str(pid)[:80], "reason": "invalid plugin id or action"})
         elif action in ("disable", "uninstall") and plugin_protected(pid):
             out["unchanged"].append({"id": pid, "reason": "protected (safety hooks)"})
-        elif action == "install" and not official_id(pid):
+        elif action == "install" and not official_id(pid, root):
             out["manual_only"].append({"kind": "plugin", "id": pid, "name": pid, "instruction": TEXT[lang]["install"]})
         else:
             valid.append((action, pid))
@@ -1904,7 +1923,7 @@ def plan_core(store, mode, lang, project_dir, extra, pending=None):
                 plan["manual_only"].append(dict(entry, instruction=TEXT[lang]["scope"]))
             continue
         entry = {"kind": "plugin", "id": pid, "name": pid, "description": str(extra_item.get("description") or "")[:120]}
-        if extra_item.get("official") and official_id(pid) and plan["plugins"] == "ok":
+        if extra_item.get("official") and official_id(pid, store.root) and plan["plugins"] == "ok":
             plan["auto_enable"].append(dict(entry, action="install", reason="official listing"))
         else:
             plan["keep"].append(dict(entry, reason="not install-ready (unofficial or no claude CLI)"))
@@ -2234,7 +2253,7 @@ def apply_plan(store, args):
     parked, why = parked_or_empty(store)  # all of it comes back, whatever the plan file says
     back, stays_off = parked_plugins(parked), {pid for action, pid in plugins if action == "disable"}
     plugins += [("enable", pid) for pid in sorted(back - {pid for _, pid in plugins})]
-    resolved = resolve_ops(plugins, store.dry, lang)
+    resolved = resolve_ops(store.root, plugins, store.dry, lang)
     resolved["failed"] += bad
     managed = load_managed(store)
     if not store.dry and any(info.get("installedByMode") for info in managed["plugins"].values()):
@@ -2265,7 +2284,7 @@ def undo_plan(store, args):
         return {"problem": str(error), "hint": "ask whether to run skip"}, 2
     entries = [e for e in backup["plugins"] if isinstance(e["id"], str)]
     wanted = [("install" if e.get("uninstalled") else "enable" if e.get("enabledBefore") else "disable", e["id"]) for e in entries]
-    resolved = resolve_ops(wanted, store.dry, lang_of(args),
+    resolved = resolve_ops(store.root, wanted, store.dry, lang_of(args),
                            {e["id"]: bool(e.get("enabledBefore")) for e in entries if e.get("uninstalled")})
     layers = dict(no_layers(), mcp=list(backup.get("mcp", [])), externalSkills=list(backup.get("externalSkills", [])),
                   parked=list(backup.get("parked", [])))
@@ -2364,7 +2383,7 @@ def reset_exec(store, args):
             # built-ins ship with the app, @inline is the mode bar, workbench carries the safety hooks
             if have["enabled"] and not pid.endswith(("@builtin", "@inline")) and not plugin_protected(pid):
                 wanted[pid] = "disable"
-    resolved = resolve_ops([(action, pid) for pid, action in wanted.items()], store.dry, lang_of(args))
+    resolved = resolve_ops(store.root, [(action, pid) for pid, action in wanted.items()], store.dry, lang_of(args))
     if getattr(args, "fresh", False):  # what a mode turned on simply goes off; the rest was the user's choice
         in_mode = (store.mode() or "").split("\n")[0] in WORK_MODES
         layers["parkPlugins"] = {o["id"] for o in resolved["ops"] if o["action"] == "disable" and not o["id"].endswith("@builtin")

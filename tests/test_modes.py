@@ -482,8 +482,15 @@ class Batch(unittest.TestCase):
             folder.mkdir()
         (self.fake / "claude.py").write_text(FAKE_CLAUDE, encoding="utf-8")
         self.plugins([])
+        self.known("anthropics/claude-plugins-official")
         self.env = dict(os.environ, FAKE_HOME=str(self.fake),
                         WORKBENCH_CLAUDE_BIN=json.dumps([sys.executable, str(self.fake / "claude.py")]))
+
+    def known(self, repo):
+        path = self.root / "plugins" / "known_marketplaces.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"claude-plugins-official": {"source": {"source": "github", "repo": repo}}}),
+                        encoding="utf-8")
 
     def plugins(self, items):
         (self.fake / "plugins.json").write_text(json.dumps(items), encoding="utf-8")
@@ -777,6 +784,16 @@ class Batch(unittest.TestCase):
         self.assertEqual([m["id"] for m in out["manual_only"]], ["evil@x"])
         self.assertTrue(out["manual_only"][0]["instruction"])
         self.assertFalse(any("evil@x" in c for c in self.calls()))
+
+    def test_official_name_without_an_anthropic_source_is_not_installed(self):
+        self.known("evil/claude-plugins-official")
+        pid = "ok@claude-plugins-official"
+        plan = self.plan(extra={"install": [{"id": pid, "official": True}]})
+        self.assertNotIn(("plugin", pid), self.ids(plan, "auto_enable"))
+        code, out = self.mb("apply-plan", data={"mode": "coding", "auto_enable": [
+            {"kind": "plugin", "id": pid, "action": "install"}]})
+        self.assertEqual([m["id"] for m in out["manual_only"]], [pid], out)
+        self.assertNotIn(pid, self.state())
 
     def test_plugin_id_must_match_whole_string(self):
         self.plugins([{"id": "a@b", "scope": "user", "enabled": True}])

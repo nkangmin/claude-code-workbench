@@ -7,7 +7,8 @@ installed or searched). `--refresh` also researches the web. Other text is the t
 
 Rules: disable, never uninstall or delete (only Default uninstalls, and only plugins a mode itself installed). When in
 doubt, keep; local skills are the exception: one that neither the mode nor the project calls for is parked in
-`skills-off/` (never protected skills, `synced` or folders without `SKILL.md`; undo and Default bring them back; this also applies to skills restored after Default). You never type passwords, approve consent screens or
+`skills-off/` (never protected skills, `synced` or folders without `SKILL.md`; undo restores them; `/mode-default` keeps them aside (fresh install) and the next
+mode restores what it needs; this also applies to skills restored after Default). You never type passwords, approve consent screens or
 start OAuth; those go to `manual_only`. `MB` only touches user-scope plugins (`--scope user`), never overwrites.
 Four layers change: plugins (user scope and `@synced`; `workbench` is never turned off), user MCP servers
 (`claude mcp add-json|remove --scope user`; only servers the modes added are removed), external skills (copied from

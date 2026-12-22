@@ -52,9 +52,11 @@ python3 install.py --uninstall
 
 **작업 모드** (선택, `python3 install.py --apply --modes`). 여섯 가지: `default`, `coding`, `document`, `research`, `data`, `design`.
 
-- `/coding`, `/document`, `/research`, `/data`, `/design`(또는 `/코딩`, `/문서`, `/리서치`, `/데이터`, `/디자인`)은 체크박스 두 번으로 작업을 묻고(`/mode-pick`) 도구를 추천한 뒤, 계획을 보여 주고 한 번 확인받아 로컬 스킬·에이전트·플러그인을 켜고 끈다. 전환은 아무것도 제거하지 않는다. 웹 검색은 `--refresh`를 붙이거나 믿을 만한 항목이 4개 미만인 작업에서만 한다. 플러그인에는 영어 이름만 있고, 한글 별칭은 `install.py --modes`로 설치한다.
-- `/mode-default`(또는 `/기본`)는 Claude Code를 처음 설치한 상태로 되돌린다. 추가한 스킬·에이전트·명령·전역 `CLAUDE.md`는 삭제하지 않고 보관해 다음 모드에서 돌려놓고, 플러그인은 끄며 모드가 직접 설치한 것은 제거한다. 끄지 못한 것(claude.ai 커넥터, 직접 추가한 MCP 서버)은 입력창 위 패널에 나열한다.
-- `/mode-reset`은 전환이 켠 것만 되돌리고 모드를 지운다. 덮어쓰지 않으며 `--dry-run`은 아무것도 쓰지 않는다. `/mode-undo`는 없어졌다.
+- `/coding`, `/document`, `/research`, `/data`, `/design`(또는 `/코딩`, `/문서`, `/리서치`, `/데이터`, `/디자인`)은 체크박스 두 번으로 작업을 묻고(`/mode-pick`) 도구를 추천한 뒤, 계획을 보여 주고 한 번 확인받아 로컬 스킬·에이전트·플러그인을 켜고 끈다. 전환은 아무것도 제거하지 않는다. 모드나 프로젝트가 필요로 하지 않는 로컬 스킬은 `skills-off/`로 옮긴다(보호 스킬, `synced`, `SKILL.md`가 없는 폴더는 제외). 웹 검색은 `--refresh`를 붙이거나, 요청하거나, 로컬 결과가 부족할 때만 한다. 플러그인에는 영어 이름만 있고, 한글 별칭은 `install.py --modes`로 설치한다.
+- `/mode-default`(또는 `/기본`)는 Claude Code를 처음 설치한 상태로 되돌린다. 추가한 스킬·에이전트·명령·전역 `CLAUDE.md`는 삭제하지 않고 보관해 다음 모드에서 돌려놓고, 플러그인은 끄며 모드가 직접 설치한 것은 제거한다. 다음 모드는 필요 없는 로컬 스킬을 다시 치워 둔다. 끄지 못한 것(claude.ai 커넥터, 직접 추가한 MCP 서버)은 입력창 위 패널에 나열한다.
+- `/mode-reset`은 전환이 켠 것을 되돌리고, 전환이 치워 둔 스킬을 돌려놓고, 모드를 지운다. 덮어쓰지 않으며 `--dry-run`은 아무것도 쓰지 않는다. `/mode-undo`는 없어졌다.
+- 선택기는 모든 로컬 마켓플레이스의 플러그인도 찾아(한 번에 최대 12개 더) 신뢰·로그인 배지가 붙은 카드로 보여 준다. 항목마다 레인이 있다: `auto`(공식 마켓플레이스의 `plugins/` 폴더에 있고 로그인·비밀 값이 발견되지 않은 것. 포함 목록에 보여 주고 한 번의 확인으로 함께 적용), `optin`(체크해야 추가), `manual`(그 밖의 마켓플레이스. 설치 명령만 보여 주고 실행하지 않음). 다른 마켓플레이스 탐색은 플러그인 항목만 다루며, 그 MCP 서버나 스킬은 찾지 않는다.
+- 일부 에이전트를 끄는 모드는 규칙에 한 줄로 알리고, 여러 부분으로 된 요청에 라우터가 권하는 팀 구성도 모드를 따른다.
 - 모드마다 읽기 전용 점검 도구가 있다: `code_map.py`, `doc_lint.py`, `research_ledger.py`, `data_profile.py`, `design_lint.py`(SVG·CSS·토큰 JSON, [templates/basic/.claude/skills](templates/basic/.claude/skills)).
 
 **모드 바** (선택, 데스크톱 앱과 터미널, 플러그인에는 없음): [mods/workbench-modebar](mods/workbench-modebar)는 입력창 위에 버튼 6개와 현재 작업, 해제 패널을 다시 여는 `해제 대기 N` 배지, 로그인 만료 경고, 새로고침 버튼을 보여 준다. `claude --plugin-dir mods/workbench-modebar`로 불러온다.
@@ -77,7 +79,7 @@ python3 install.py --uninstall
 | 명령 가드 (Bash, PowerShell) | 되돌리기 어려운 명령 전에 묻는다. 승인은 하지 않는다 |
 | 편집 가드 (편집 도구) | 수정 범위를 정하지 않으면 조용하다. 정하면 범위 밖 수정을 거부한다([13](docs/ko/13-install.md)) |
 | 출력 줄이기 (Bash) | 단순한 테스트·빌드·린트 명령과, 범위를 정하지 않은 `git log`, `git diff`, `git show`, `docker logs`, `docker compose logs`, `kubectl logs`(이들은 확인창이 새로 뜨지 않을 때만)를 출력이 짧아지게 고쳐 쓴다. 원래 명령이 내 allow 규칙으로 이미 허용되고, deny·ask 규칙에 걸리지 않고, 조직 관리 정책이 감지되지 않을 때만 "allow"로 답한다 |
-| 읽기 가드 (Read, Grep, Glob) | 큰 파일 통째 읽기(로그·데이터 파일은 더 엄격)와 의존성 폴더 전체 검색을 막고, 중복 읽기는 한 번, 반복이 심하거나 무작위처럼 보이거나 줄이 아주 긴(base64, 압축 번들) 파일은 limit을 주기 전까지 막고, Grep 출력을 제한한다 |
+| 읽기 가드 (Read, Grep, Glob) | 큰 파일 통째 읽기(로그·데이터 파일은 더 엄격)와 의존성 폴더 전체 검색을 막고, 중복 읽기는 한 번(수정 시각, 크기, 앞·뒤 4KB가 같으면 안 바뀐 것으로 본다), 반복이 심하거나 무작위처럼 보이거나 줄이 아주 긴(base64, 압축 번들) 파일은 limit을 주기 전까지 막고, Grep 출력을 제한한다 |
 | 문법 검사 (편집 뒤) | 고친 Python, JSON, Markdown, TOML(Python 3.11+), XML(`.xml`, `.csproj`, `.props`, `.targets`, `.svg`) 파일을 검사해 오류를 알린다. `WORKBENCH_DISABLED_HOOKS=fastcheck`로 끈다 |
 | 오케스트레이터 가드 (편집 전) | 위험 경로(auth, payment, migration, deploy 등) 수정이나 한 턴의 세 번째 코드 파일 수정을, `PLAN.md`·승인·오케스트레이터 실행이 없는 동안 계속 거절한다(거절 직후 쓴 `PLAN.md`는 사용자가 답할 때까지 보류한다). 테스트와 `PLAN.md`는 제외. `WORKBENCH_DISABLED_HOOKS=orchestrate`로 끈다 |
 | 라우터 (요청마다) | 일상어 요청을 `/idea`, `/fix`, `/check`, `/hf-models`, `chief-orchestrator`로 안내하고, 모드 전환·기본 모드 복귀·카탈로그·핸드오프도 일상어로 안내하고, 다른 작업 모드에 맞는 요청이면 세션·모드당 한 번 알린다(짧은 "응"이면 전환한다). 슬래시 명령과 일반 요청에는 조용하다. `router`로 끈다 |
@@ -122,7 +124,7 @@ git commit -m "never rm -rf or cat .env"  -> 허용 (따옴표 안 글자는 자
 | [docs/ko](docs/ko), [docs/en](docs/en) | 가이드, 한국어와 영어 |
 | [tests/](tests) | 위 전부의 단위 테스트 |
 
-토큰이 어디에 쓰이는지 보기(읽기 전용): `python3 tools/diagnose.py --days 7`. 반복되는 실패로 `.claude/pitfalls.md` 초안 만들기(횟수만 담는다. 세션 훅이 신뢰한 폴더에서 이 파일을 1,500자까지 넣는다. `--project DIR`(기본은 `--out`이 든 저장소) 안에서 돈 세션만 세고, `--all-projects`는 전부 센다): `python3 tools/pitfalls.py`. 설정 상태 점검(읽기 전용, 실패가 있으면 종료 코드 1): `python3 tools/doctor.py`. `templates/basic/.claude`의 에이전트·스킬을 고친 뒤: `python3 tools/sync_copies.py --apply`.
+토큰이 어디에 쓰이는지 보기(읽기 전용): `python3 tools/diagnose.py --days 7`. `--tuning-plan`을 붙이면 이 킷의 설정과 습관에 대한 권장만 근거 숫자와 함께 보여 준다. 이 저장소를 clone한 곳에서는 `python3 tools/plan_check.py PLAN.md`가 파트별 수정 범위를 한 줄씩 출력하고, 함께 돌 수 있는 파트가 같은 파일을 가지면 실패한다. 반복되는 실패로 `.claude/pitfalls.md` 초안 만들기(횟수만 담는다. 세션 훅이 신뢰한 폴더에서 이 파일을 1,500자까지 넣는다. `--project DIR`(기본은 `--out`이 든 저장소) 안에서 돈 세션만 세고, `--all-projects`는 전부 센다): `python3 tools/pitfalls.py`. 설정 상태 점검(읽기 전용, 실패가 있으면 종료 코드 1): `python3 tools/doctor.py`. `templates/basic/.claude`의 에이전트·스킬을 고친 뒤: `python3 tools/sync_copies.py --apply`.
 
 ## 이럴 때 이 문서
 | 문제 | 읽을 것 |
