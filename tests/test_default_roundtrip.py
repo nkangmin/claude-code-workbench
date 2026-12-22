@@ -18,12 +18,12 @@ OFF = {"skills-off/": "skills/", "agents-off/": "agents/", "commands-off/": "com
 NFD = unicodedata.normalize("NFD", "가나")
 FILES = {
     "CLAUDE.md": b"\xef\xbb\xbf# \xea\xb7\x9c\xec\xb9\x99\r\nno newline at the end",
-    "skills/plain-one/SKILL.md": b"---\nname: plain-one\ndescription: x\n---\n",
+    "skills/plain-one/SKILL.md": b"---\nname: plain-one\ndescription: code\n---\n",
     "skills/plain-one/deep/er/blob.bin": bytes(range(256)),
     "skills/plain-one/empty.txt": b"",
-    "skills/내 스킬/SKILL.md": "---\nname: 내 스킬\ndescription: 설명\n---\r\n".encode("utf-8"),
+    "skills/내 스킬/SKILL.md": "---\nname: 내 스킬\ndescription: 코드 설명\n---\r\n".encode("utf-8"),
     "skills/내 스킬/참고 자료/표 é 🚀.txt": "값".encode("cp949"),
-    "skills/%s/SKILL.md" % NFD: b"---\nname: nfd\n---\n",
+    "skills/%s/SKILL.md" % NFD: b"---\nname: nfd\ndescription: code\n---\n",
     "agents/architect.md": b"---\nname: architect\r\n---\r\n",
     "agents/검토자 é.md": "검토".encode("utf-8"),
     "commands/ship.md": b"ship\n\n",
@@ -165,7 +165,7 @@ class DefaultRoundtrip(unittest.TestCase):
 
     def test_default_twice_also_parks_what_was_added_in_between(self):
         self.default()
-        added = {"skills/새 스킬/SKILL.md": b"new", "agents/new.md": b"new", "commands/new.md": b"new"}
+        added = {"skills/새 스킬/SKILL.md": b"new code", "agents/new.md": b"new", "commands/new.md": b"new"}
         for name, data in added.items():
             self.put(name, data)
         self.default()

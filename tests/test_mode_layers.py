@@ -281,8 +281,24 @@ class Layers(unittest.TestCase):
         self.assertEqual((code, out["failed"]), (0, []), out)
         self.assert_switched()
 
+    def test_a_switch_parks_local_skills_it_does_not_call_for_and_undo_restores_them(self):
+        for name, about in (("odd", "does a thing"), ("helper", "planning and memory helper"), ("coder", "lint and test code"),
+                            ("handoff", "hand off"), ("synced", "claude.ai skills")):
+            self.skill(self.root / "skills" / name, about)
+        (self.root / "skills" / "no-skill-file").mkdir(parents=True)
+        before = sorted(p.name for p in (self.root / "skills").iterdir())
+        plan = self.plan()
+        code, out = self.mb("apply-plan", "--plan", plan["planFile"])
+        self.assertEqual((code, out["failed"]), (0, []), out)
+        off = {p.name for p in (self.root / "skills-off").iterdir()}
+        self.assertTrue({"odd", "helper"} <= off, off)
+        self.assertFalse(off & {"coder", "handoff", "synced", "no-skill-file"}, off)
+        code, out = self.mb("undo-plan")
+        self.assertEqual((code, out["failed"]), (0, []), out)
+        self.assertEqual(sorted(p.name for p in (self.root / "skills").iterdir()), before)
+
     def test_servers_and_skills_the_modes_did_not_add_are_never_touched(self):
-        self.skill(self.root / "skills" / "taken", "local one")
+        self.skill(self.root / "skills" / "taken", "local one for code")
         other = self.root / "plugins" / "marketplaces" / "mk" / "skills" / "taken"
         self.skill(other, "marketplace one")
         outside = self.project / "evil"

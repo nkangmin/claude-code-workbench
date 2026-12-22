@@ -37,7 +37,7 @@ class DefaultFresh(unittest.TestCase):
             {"id": "workbench@claude-code-workbench", "scope": "user", "enabled": True}])
         (self.root / "skills" / "pdf-maker").rename(self.root / "skills" / "plain-one")  # no mode turns this one off
         for name in MODE_SKILLS + ("plain-one", "handoff", "odd-thing", "synced", ".hidden"):
-            self.skill(self.root / "skills" / name, "x")
+            self.skill(self.root / "skills" / name, "code helper")  # coding calls for it, so a switch keeps it on
         for name in ("agents/architect.md", "agents/reviewer.md", "commands/ship.md", "CLAUDE.md"):
             self.put(name, "mine: " + name)
         self.write_json(self.root / "workbench-manifest.json", {"files": {"skills/handoff/SKILL.md": "x"}})

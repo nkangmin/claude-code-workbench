@@ -696,6 +696,7 @@ class Batch(unittest.TestCase):
 
     def test_apply_plan_does_everything_in_one_call(self):
         self.seed()
+        (self.project / "CLAUDE.md").write_text("we use mystery daily", encoding="utf-8")
         self.run_set = self.mb("set-mode", "document")
         plan = self.plan()
         code, out = self.mb("apply-plan", data=plan)
@@ -806,6 +807,7 @@ class Batch(unittest.TestCase):
 
     def test_render_cards_korean_has_no_english_reason_codes(self):
         self.seed()
+        self.item("oracle", "does a thing", agent=True)  # local skills of unclear purpose are parked, agents are kept
         plan = self.plan("coding", "en")
         code, ko = self.mb("render-cards", "--lang", "ko", data=plan)
         self.assertEqual(code, 0, ko)

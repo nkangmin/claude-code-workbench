@@ -11,7 +11,8 @@ user's language. The only flag passed on is `--dry-run`; ignore other argument t
 Default is a fresh install: every plugin is turned off (claude.ai `@synced` ones too) except `@builtin`, the
 `@inline` mode bar and `workbench`. Skills (except the mode skills), agents and commands move to `skills-off/`,
 `agents-off/` and `commands-off/`, `CLAUDE.md` becomes `CLAUDE.md.off`, and `statusLine` and `autoCompactWindow` leave
-`settings.json`. None of these is deleted: `workbench-state/default-parked.json` lists them and the next work mode puts them back.
+`settings.json`. None of these is deleted: `workbench-state/default-parked.json` lists them and the next work mode puts them back
+(it then parks local skills it does not call for in `skills-off/` again).
 MCP servers and untouched skill copies the modes added are removed; the user's own servers stay and are listed in `manual_only`. Plugins a mode itself installed are uninstalled (their data is kept;
 `MB undo-plan` installs them again); plugins the user installed are only turned off, and the next work mode turns them on again.
 

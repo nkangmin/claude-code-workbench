@@ -14,7 +14,7 @@
   scan-remaining [--lang ko|en]  what is still on and needs the user -> workbench-state/default-remaining.json
                                  connectors only from --connectors-file PATH or --connectors-json LIST
   remove-item KIND ID            turn one listed item off (plugin: disable, mcp: remove after a backup, skill: to skills-off)
-  cache-get KEY | cache-put KEY   research results, kept for 7 days (items as JSON on stdin or --file)
+  cache-get KEY | cache-put KEY   research results, kept for 7 days (JSON on stdin or --file; https URLs only)
 One-call batch commands (a plan is JSON; plugin calls always use --scope user; only reset-to-default uninstalls,
 and only plugins a mode itself installed):
   plan-mode MODE [--lang ko|en] [--project-dir D] [--file EXTRA] [--out FILE | --save-plan]   scan local skills, agents and plugins -> one plan
@@ -22,7 +22,8 @@ and only plugins a mode itself installed):
   apply-plan [--plan FILE|stdin] [--dry-run]    push the backup, move everything, toggle plugins, verify, set the mode
   undo-plan [--dry-run]                         the full reverse of the current backup, then pop it
   reset-exec [--include-orphans] [--clear-cache] [--dry-run]   back to the baseline (the backup is kept for undo-plan)
-  render-cards [--plan FILE|stdin | --from-plan MODE] [--lang L] [--html [OUT]] [--open]   cards via catalog_render.py
+  render-cards [--plan FILE|stdin | --from-plan MODE | --items FILE] [--lang L] [--html [OUT]] [--open]
+                         cards via catalog_render.py (--items: a tool_matcher.py report or a list of its items)
   live-cards [--lang ko|en] [--html [OUT]] [--open]   cards of the real on/off state (read-only; works from any folder)
   verify                 Before -> After for the 4 layers (plugins, MCP servers, external skills, local skills/agents),
                          read from disk and the CLI, plus every recorded change that is not in effect (exit 1)
@@ -505,9 +506,36 @@ def cache_get(store, args):
     return {"hit": False}, 0
 
 
+def check_cached(value, key="", depth=0):
+    """Web results are untrusted: bounded size, no control characters, https URLs only. Values are never echoed."""
+    if depth > 6:
+        raise Bad("cache value is nested too deeply")
+    if isinstance(value, (dict, list)):
+        if len(value) > 100:
+            raise Bad("cache value has too many entries")
+        for name, item in value.items() if isinstance(value, dict) else ((key, v) for v in value):
+            check_cached(name, "", depth + 1)
+            check_cached(item, name, depth + 1)
+    elif isinstance(value, str):
+        if len(value) > 1000:
+            raise Bad("cache value has a string over 1000 characters")
+        if any(unicodedata.category(c) in ("Cc", "Cf", "Cs", "Zl", "Zp") for c in value):
+            raise Bad("cache value has control characters")
+        if any(s.casefold() != "https" for s in re.findall(r"([A-Za-z][A-Za-z0-9+.-]*)://", value)):
+            raise Bad("only https URLs are cached")
+        if key in ("url", "homepage") and value and not re.fullmatch(r"https://[^\s/]+(/\S*)?", value):
+            raise Bad("a url field must be an https URL")
+
+
 def cache_put(store, args):
+    items = payload(args)
+    if not isinstance(items, (list, dict)):
+        raise Bad("cache value must be a JSON list or object")
+    check_cached(items)
+    if len(json.dumps(items)) > 100000 or not (0 < len(args.value) <= 200 and args.value.isprintable()):
+        raise Bad("cache key or value is too large")
     entries = cache_entries(store)
-    entries[args.value] = {"savedAt": time.time(), "items": payload(args)}
+    entries[args.value] = {"savedAt": time.time(), "items": items}
     store.write(store.cache, json.dumps({"version": 1, "entries": entries}, indent=2, ensure_ascii=False) + "\n")
     return {"saved": not store.dry}, 0
 
@@ -554,6 +582,7 @@ REASONS_KO = {
     "unclear, kept": "용도가 불분명해서 그대로 둡니다",
     "agent policy": "이 모드의 에이전트 설정에 따릅니다",
     "stays off": "지금은 필요 없어서 꺼 둡니다",
+    "not for this mode": "이 모드에 맞지 않아 skills-off 폴더로 옮깁니다",
     "official listing": "공식 목록에 있는 플러그인입니다",
     "restored after Default": "기본 모드가 치워 둔 항목이라 되돌립니다",
     "picked": "직접 고른 항목이라 켭니다",
@@ -1698,12 +1727,13 @@ def scan_local(store):
                 protected = (store.is_protected(ident) if kind == "skill" else ident.casefold() in PROTECTED_AGENTS)
                 back = folder == off and "%s/%s" % (on, path.name) in parked and not os.path.lexists(store.root / on / path.name)
                 items.append({"kind": kind, "id": ident, "on": folder == on or back, "description": desc,
+                              "parkable": kind != "skill" or (file.is_file() and plain(ident) != "synced"),
                               "protected": protected, "parked": back})
     return items
 
 
-def judge(mode, ident, desc, on, protected, ref, enabled_kind="local", kind="skill"):
-    """-> (decision enable|disable|keep, reason)."""
+def judge(mode, ident, desc, on, protected, ref, enabled_kind="local", kind="skill", park=False):
+    """-> (decision enable|disable|keep, reason). park: a local skill, parked unless this mode or project wants it."""
     if protected:
         return ("keep", "protected") if on else ("enable", "protected restored")
     if kind == "agent":
@@ -1716,6 +1746,8 @@ def judge(mode, ident, desc, on, protected, ref, enabled_kind="local", kind="ski
     own = hits(text, PRESETS[mode])
     other = max(hits(text, PRESETS[m]) for m in WORK_MODES if m != mode)
     if hits(text, GENERAL) and not own:
+        if park and on and not ref:
+            return "disable", "not for this mode"
         return "keep", "general helper"
     if on:
         if ref:
@@ -1724,6 +1756,8 @@ def judge(mode, ident, desc, on, protected, ref, enabled_kind="local", kind="ski
             return "keep", "serves %s" % mode
         if other:
             return "disable", "serves other modes only"
+        if park:
+            return "disable", "not for this mode"
         return "keep", "unclear, kept"
     if own or ref:
         return "enable", "serves %s" % mode if own else "this project mentions it"
@@ -1809,7 +1843,10 @@ def plan_core(store, mode, lang, project_dir, extra, pending=None):
         if item["kind"] == "skill" and item["id"].casefold() in external:
             continue  # external skills are their own layer
         decision, reason = judge(mode, item["id"], item["description"], item["on"], item["protected"],
-                                 referenced(item["id"], ptext), kind=item["kind"])
+                                 referenced(item["id"], ptext), kind=item["kind"],
+                                 park=item["kind"] == "skill" and item["parkable"])
+        if decision == "disable" and not item["parkable"]:  # no SKILL.md, or claude.ai's synced folder
+            decision, reason = "keep", "unclear, kept"
         entry = {"kind": item["kind"], "id": item["id"], "name": item["id"], "description": item["description"][:120],
                  "reason": reason}
         if decision != "keep":
@@ -2488,8 +2525,36 @@ def korean_info():
         return {}
 
 
-CONNECTOR_LOOK = {"google drive": ("📁", "#1fa463"), "github": ("🐙", "#8b5cf6"), "notion": ("📝", "#9ca3af"),
-                  "gmail": ("✉️", "#d93025"), "slack": ("💬", "#c2185b")}
+def _tile(color, shapes):
+    return '<svg viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="%s"/>%s</svg>' % (color, shapes)
+
+
+_LINE = 'fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"'
+# name -> (badge, color, white shapes, Korean description, English description)
+CONNECTOR_LOOK = {
+    "google drive": ("📁", "#1fa463", '<path d="M19 11h10l11 19-5 8H13l-5-8z" %s/>' % _LINE,
+                     "드라이브의 파일을 찾고 읽는 연결입니다.", "Finds and reads files in your Drive."),
+    "google calendar": ("📅", "#2f6fde", '<path d="M11 13h26v24H11zM11 21h26M18 9v7M30 9v7" %s/>' % _LINE,
+                        "일정을 보고 만드는 연결입니다.", "Reads and creates calendar events."),
+    "gmail": ("✉️", "#d93025", '<path d="M10 14h28v20H10zM10 15l14 11 14-11" %s/>' % _LINE,
+              "메일을 검색하고 초안을 쓰는 연결입니다.", "Searches mail and writes drafts."),
+    "github": ("🐙", "#8b5cf6", '<path d="M16 16v16M32 16c0 9-8 9-16 11" %s/><circle cx="16" cy="13" r="4" fill="#ffffff"/>'
+               '<circle cx="16" cy="35" r="4" fill="#ffffff"/><circle cx="32" cy="13" r="4" fill="#ffffff"/>' % _LINE,
+               "저장소, 이슈, PR을 다루는 연결입니다.", "Works with repositories, issues and pull requests."),
+    "notion": ("📝", "#4b5563", '<path d="M14 36V12l20 24V12" %s/>' % _LINE,
+               "노션 페이지와 데이터베이스를 읽고 쓰는 연결입니다.", "Reads and writes Notion pages and databases."),
+    "slack": ("💬", "#c2185b", '<path d="M10 13h28v18H22l-8 7v-7h-4z" %s/>' % _LINE,
+              "슬랙 메시지를 읽고 보내는 연결입니다.", "Reads and sends Slack messages."),
+    "figma": ("🎨", "#e8590c", '<circle cx="30" cy="24" r="6" fill="#ffffff"/><path d="M24 9h-6a6 6 0 000 12h6zM24 21h-6'
+              'a6 6 0 000 12h6zM24 33h-6a6 6 0 106 6zM24 9h6a6 6 0 010 12h-6z" %s/>' % _LINE,
+              "피그마 디자인 파일을 읽는 연결입니다.", "Reads Figma design files."),
+    "linear": ("📌", "#5e6ad2", '<path d="M12 26l10 10M12 17l19 19M17 12l19 19M27 11l10 10" %s/>' % _LINE,
+               "Linear 이슈를 보고 관리하는 연결입니다.", "Reads and manages Linear issues."),
+    "atlassian": ("🗂️", "#0c66e4", '<path d="M19 12L9 36h12l3-9zM25 12l14 24H27c4-9-6-13-2-24z" %s/>' % _LINE,
+                  "Jira 이슈와 Confluence 문서를 다루는 연결입니다.", "Works with Jira issues and Confluence pages."),
+    "canva": ("🖌️", "#0f9ba8", '<path d="M33 16c-3-6-13-6-18 2s-3 18 6 18c5 0 9-3 11-7" %s/>' % _LINE,
+              "Canva 디자인을 만들고 찾는 연결입니다.", "Creates and finds Canva designs."),
+}
 
 
 def left_item(render, catalog, info, lang, kind, ident, why, raw="", **action):
@@ -2508,9 +2573,14 @@ def left_item(render, catalog, info, lang, kind, ident, why, raw="", **action):
         elif not what:
             what = "A %s." % en
         what = what if what.endswith((".", "!", "?", "…")) else what + "."
-    if kind == "connector" and ident.casefold() in CONNECTOR_LOOK:
-        badge, color = CONNECTOR_LOOK[ident.casefold()]
-        card["from_catalog"] = False
+    look = CONNECTOR_LOOK.get(ident.casefold()) if kind == "connector" else None
+    if look:
+        badge, color, shapes = look[:3]
+        what = look[3] if lang == "ko" else look[4]
+        card.update(from_catalog=True, svg=_tile(color, shapes))
+    elif kind == "connector" and not card["from_catalog"]:  # unknown connector: its name, the generic cloud text
+        what = ("%s 연결입니다. 정확한 기능은 계정 설정에서 확인하세요." if lang == "ko" else
+                "The %s connection. See the account settings for what it can do.") % ident
     svg = card["svg"] if card["from_catalog"] else render.fallback_svg(base, color, kind)
     if not render.svg_is_safe(svg):
         svg = render.fallback_svg(base, color, kind)
@@ -2727,9 +2797,47 @@ def emit_cards(store, args, catalog_render, items, lang, mode=None):
     return out, 0
 
 
+def one_line(value, limit):
+    """Marketplace and web text is untrusted: one capped line without control or direction characters."""
+    text = "".join(" " if unicodedata.category(c)[0] == "C" else c for c in str(value or "")[:limit * 4])
+    return " ".join(text.split())[:limit]
+
+
+def report_items(data):
+    """A tool_matcher.py report, or a list of its items -> card items. Only known fields are taken."""
+    if isinstance(data, dict):
+        data = [e for key in ("plugins", "mcp", "skills", "local_skills", "discovered")
+                if isinstance(data.get(key), list) for e in data[key]]
+    if not isinstance(data, list):
+        raise Bad("--items takes a matcher report or a list of items")
+    kinds = {"플러그인": "plugin", "MCP": "skill", "외부스킬": "skill", "로컬스킬": "skill"}
+    items = []
+    for e in data[:100]:
+        if not isinstance(e, dict):
+            continue
+        lane = e.get("lane")
+        if e.get("type") == "로컬스킬":
+            status = "on" if e.get("state") != "꺼짐" else "off"
+        elif lane == "manual" or e.get("installable") is False:
+            status = "command"
+        else:
+            status = "enable" if e.get("selected") is True else "optin"
+        note = [one_line(e.get("why"), 200)]
+        if e.get("command"):
+            note.append(one_line(e["command"], 200))
+        name = one_line(e.get("name") or e.get("id"), 100)
+        items.append({"id": one_line(e.get("id") or name, 150), "kind": kinds.get(str(e.get("type")), "skill"),
+                      "name": one_line(e.get("id"), 150) if lane else name, "description": one_line(e.get("what"), 300),
+                      "status": status, "note": " / ".join(n for n in note if n),
+                      "trust": one_line(e.get("trust"), 20), "login_badge": one_line(e.get("login_badge"), 20)})
+    return items
+
+
 def render_cards(store, args):
     catalog_render = load_render()
     lang = lang_of(args)
+    if args.items:
+        return emit_cards(store, args, catalog_render, report_items(payload(argparse.Namespace(file=args.items))), lang)
     if args.from_plan:
         if args.from_plan not in WORK_MODES:
             raise Bad("MODE must be one of %s" % ", ".join(WORK_MODES))
@@ -2794,6 +2902,7 @@ def main(argv=None):
     ap.add_argument("--include-orphans", action="store_true", help="reset-plan: also move back unrecorded skills and agents")
     ap.add_argument("--plan", help="apply-plan, render-cards: plan JSON file (default stdin)")
     ap.add_argument("--from-plan", help="render-cards: build the plan for this MODE first")
+    ap.add_argument("--items", help="render-cards: a tool_matcher.py report or item list (JSON file)")
     ap.add_argument("--out", help="plan-mode: write the plan JSON to this file")
     ap.add_argument("--save-plan", action="store_true", help="plan-mode: write to <claude dir>/workbench-state/mode-plan.json")
     ap.add_argument("--lang", default=None)

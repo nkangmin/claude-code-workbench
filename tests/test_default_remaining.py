@@ -116,6 +116,17 @@ class DefaultRemaining(unittest.TestCase):
                     self.assertEqual(item["url"], "https://claude.ai/settings/connectors")
                     self.assertTrue(catalog_render.svg_is_safe(item["icon_svg"]), item)
 
+    def test_known_connectors_have_their_own_icon_and_unknown_ones_a_fallback(self):
+        import mode_backup
+        names = sorted(mode_backup.CONNECTOR_LOOK) + ["Acme CRM"]
+        self.assertEqual(self.mb("scan-remaining", "--lang", "ko", "--connectors-json", json.dumps(names))[0], 0)
+        items = self.connectors()
+        self.assertEqual(len({i["icon_svg"] for i in items.values()}), len(names))
+        for name, item in items.items():
+            self.assertTrue(catalog_render.svg_is_safe(item["icon_svg"]), name)
+            self.assertRegex(item["description"], "[가-힣]")
+        self.assertIn("Acme CRM", items["Acme CRM"]["description"])
+
     def test_a_bad_connectors_list_keeps_the_old_file(self):
         self.mb("scan-remaining", "--connectors-json", '["GitHub"]')
         for bad in ("{}", "not json", "[1]"):

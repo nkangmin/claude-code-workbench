@@ -16,14 +16,22 @@ from html.parser import HTMLParser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HEX = re.compile(r"#[0-9a-fA-F]{6}")
-STATUSES = ("on", "off", "enable", "disable", "keep", "manual")
+STATUSES = ("on", "off", "enable", "disable", "keep", "manual", "optin", "command")
 HEADINGS = {
-    "ko": {"on": "장착됨", "off": "꺼짐", "enable": "자동 장착", "disable": "자동 해제", "keep": "유지", "manual": "직접 1클릭 필요"},
-    "en": {"on": "Turned on", "off": "Turned off", "enable": "Will turn on", "disable": "Will turn off", "keep": "Kept", "manual": "One click needed from you"},
+    "ko": {"on": "장착됨", "off": "꺼짐", "enable": "자동 장착", "disable": "자동 해제", "keep": "유지", "manual": "직접 1클릭 필요",
+           "optin": "선택하면 장착", "command": "직접 설치"},
+    "en": {"on": "Turned on", "off": "Turned off", "enable": "Will turn on", "disable": "Will turn off", "keep": "Kept", "manual": "One click needed from you",
+           "optin": "Added if you pick it", "command": "Install it yourself"},
 }
 LABELS = {
-    "ko": {"on": "장착됨", "off": "꺼짐", "enable": "장착 예정", "disable": "자동 해제", "keep": "유지", "manual": "로그인 필요"},
-    "en": {"on": "On", "off": "Off", "enable": "Will turn on", "disable": "Will turn off", "keep": "Kept", "manual": "Login needed"},
+    "ko": {"on": "장착됨", "off": "꺼짐", "enable": "장착 예정", "disable": "자동 해제", "keep": "유지", "manual": "로그인 필요",
+           "optin": "선택 대기", "command": "수동 설치"},
+    "en": {"on": "On", "off": "Off", "enable": "Will turn on", "disable": "Will turn off", "keep": "Kept", "manual": "Login needed",
+           "optin": "Optional", "command": "Manual"},
+}
+BADGES = {  # tool_matcher.py's trust and login values; anything else is not shown
+    "trust": {"공식 인증": "Official", "비공식·인기": "Community", "미검증": "Unverified", "로컬": "Local"},
+    "login_badge": {"로그인 필요": "Login needed", "바로 사용 가능": "Ready to use", "확인 필요": "Check login"},
 }
 LINES = {
     "ko": ("무슨 기능인지", "언제 쓰나요", "안내"),
@@ -290,6 +298,15 @@ def rich_detail(d):
     return dt if dt and dt != sm and len(dt) > len(sm) else ""
 
 
+def badges(item, lang):
+    out = []
+    for key, known in BADGES.items():
+        value = item.get(key)
+        if isinstance(value, str) and value in known:
+            out.append(value if lang == "ko" else known[value])
+    return out
+
+
 def render_cards(items, lang="ko", catalog=None):
     lang = "en" if lang == "en" else "ko"
     catalog = load_catalog() if catalog is None else catalog
@@ -302,7 +319,8 @@ def render_cards(items, lang="ko", catalog=None):
         out.append("")
         for it in group:
             d = describe(it, catalog, lang)
-            out.append("%s **%s**  ·  [%s]" % (d["badge"], _flat(d["title"]), LABELS[lang][status]))
+            tags = "".join(" [%s]" % b for b in badges(it, lang))
+            out.append("%s **%s**  ·  [%s]%s" % (d["badge"], _flat(d["title"]), LABELS[lang][status], tags))
             out.append("    %s: %s" % (what, _flat(d["summary"])))
             if rich_detail(d):
                 out.append("    %s: %s" % (MORE[lang], rich_detail(d)))
@@ -409,7 +427,8 @@ def render_html(items, lang="ko", catalog=None, mode=None):
             more = rich_detail(d)
             kind = d.get("kind") if d.get("kind") in KIND_TAG[lang] else ""
             modes = [m for m in d.get("modes") or [] if m in MODE_NAMES[lang]]
-            pills = "".join('<span class="mp">%s</span>' % e(MODE_NAMES[lang][m]) for m in modes)
+            trust = "".join('<span class="tag">%s</span>' % e(b) for b in badges(it, lang))
+            pills = trust + "".join('<span class="mp">%s</span>' % e(MODE_NAMES[lang][m]) for m in modes)
             parts.append(
                 '<section class="card" data-status="%s" data-modes="%s" data-kind="%s" style="--c:%s"><div class="tile">%s</div>'
                 '<div class="main"><div class="head"><span class="name" dir="auto">%s</span>%s<span class="pill">%s</span>%s</div>'
