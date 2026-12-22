@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Status line: the five work-mode pills, the active one lit, plus the selected sub-task. Terminal CLI only.
+"""Status line: the six work-mode pills, the active one lit, plus the selected sub-task. Terminal CLI only.
 Reads <config>/mode (absent = default) and <config>/workbench-state/active-task.json ({"mode", "path": [...]}).
 Each run touches workbench-state/statusline-seen, so it can be checked whether the app calls the status line.
 Calls nothing, imports only the standard library."""

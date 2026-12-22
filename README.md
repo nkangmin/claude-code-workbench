@@ -59,7 +59,7 @@ Read [what it changes](docs/en/13-install.md) first.
 
 **Mode bar** (optional, desktop app and terminal; not part of the plugin): [mods/workbench-modebar](mods/workbench-modebar) draws six buttons above the prompt, with the current task, a `해제 대기 N` badge that reopens the removal panel, a sign-in expiry warning and a reload button. Load it with `claude --plugin-dir mods/workbench-modebar`.
 
-The active mode is kept in `~/.claude/mode` (`default`, no mode block, when unset). `CLAUDE.md` holds only the common rules; a session hook adds that mode's block at startup, `/clear` and compaction, for both `install.py` (Korean if the installed rules are Korean) and the plugin, which adds the common rules too. Running `--apply` again updates an unedited rules block in place (an edited one is kept and `--check` says so); no `--uninstall` is needed. `--modes` also installs a helper script per mode: `code_map.py`, `doc_lint.py`, `research_ledger.py`, `data_profile.py` (in [templates/basic/.claude/skills](templates/basic/.claude/skills)).
+The active mode is kept in `~/.claude/mode` (`default`, no mode block, when unset). `CLAUDE.md` holds only the common rules; a session hook adds that mode's block at startup, `/clear` and compaction, for both `install.py` (Korean if the installed rules are Korean) and the plugin, which adds the common rules too. Running `--apply` again updates an unedited rules block in place (an edited one is kept and `--check` says so); no `--uninstall` is needed.
 
 **As a plugin** (macOS, Linux, and Windows with Git Bash; do not combine with `install.py`). Hooks, core rules, agents and skills:
 ```text

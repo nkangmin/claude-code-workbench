@@ -45,7 +45,10 @@ STOP_MARK = workbench_stop.REASON.split(",")[0]  # "Workbench: you edited code t
 STOP_MARKS = {mode: reason.split(". ")[0] for mode, reason in
               dict({"coding": workbench_stop.REASON}, **{m: g[1] for m, g in workbench_modes.GATES.items()}).items()}
 SUBSUMED_MARK = workbench_read_guard.SUBSUMED.split(";")[0]
-ORCHESTRATE_HEADS = ("Workbench orchestrate guard:", "Workbench guard: ", "Workbench ownership guard:")
+# after Default the orchestrate guard drops "orchestrate" from its head, so match its own two sentences there
+OWNERSHIP_HEAD = "Workbench ownership guard:"
+ORCHESTRATE_HEADS = ("Workbench orchestrate guard:", "Workbench guard: this file touches",
+                     "Workbench guard: this is the 3rd", OWNERSHIP_HEAD)
 NUDGE_MARKS = ("Bash calls in a row have failed", "the same command failed twice")
 REJECTED = "doesn't want to proceed"
 CLEAR_MARK = "<command-name>/clear</command-name>"
@@ -282,7 +285,7 @@ class Report:
         if reason.startswith(SUBSUMED_MARK):
             self.recorded["subsumed"].add(key)
         if reason.startswith(ORCHESTRATE_HEADS):
-            if reason.startswith(ORCHESTRATE_HEADS[2]):
+            if reason.startswith(OWNERSHIP_HEAD):
                 self.recorded["trigger_c"].add(key)
             elif "high-risk area" in reason:
                 self.recorded["trigger_a"].add(key)
@@ -472,7 +475,8 @@ class Report:
             "nudge": {"recorded": recorded("nudge"), "triggers_estimated": self.replay["nudges"]},
             "stop_gate": {"blocks_recorded": max(self.stop_lines.values(), default=0),
                           "blocks_estimated_if_enabled": self.replay["blocked"], "turns": self.replay["turns"],
-                          "blocks_by_mode": {m: max(self.gates[m, "meta"], self.gates[m, "attachment"]) for m in STOP_MARKS}},
+                          "blocks_by_mode": {m: max(self.gates[m, "meta"], self.gates[m, "attachment"])
+                                             if self.hook_records or self.gates else None for m in STOP_MARKS}},
             "index": {"hits_recorded": recorded("index")},
             "subsumed_ranges": {"blocks_recorded": recorded("subsumed")},
             "orchestrate_guard": {t: recorded("trigger_" + t) for t in ("a", "b", "c")},
@@ -646,14 +650,18 @@ def show(value):
 
 
 def prefix_size():
-    """Characters this kit adds to every session: the hook's rules per mode and the listed descriptions."""
+    """Characters this kit adds to every session: the hook's rules per mode and the listed descriptions.
+    A skill with disable-model-invocation is not listed to the model, so it is left out."""
     setup = os.path.join(os.path.dirname(HERE), "setup")
     rules = {mode: len(workbench_session.CORE) + 1 + len(workbench_session.mode_rules(mode, plugin=True))
              for mode in workbench_modes.TOOLS}
     described = 0
     for path in glob.glob(os.path.join(setup, "agents", "*.md")) + glob.glob(os.path.join(setup, "skills", "*", "SKILL.md")):
         with open(path, encoding="utf-8") as f:
-            found = re.search(r'^description:\s*(.*)$', f.read(4000), re.M)
+            head = f.read(4000)
+        if re.search(r"^disable-model-invocation:\s*true", head, re.M):
+            continue
+        found = re.search(r'^description:\s*(.*)$', head, re.M)
         described += len(found.group(1).strip('"')) if found else 0
     return {"rules_chars_by_mode": rules, "description_chars": described,
             "estimated_tokens": (max(rules.values()) + described) // 4}
@@ -691,7 +699,7 @@ def text_report(data):
                   show(h["nudge"]["recorded"]), show(h["nudge"]["triggers_estimated"])),
               "  stop gate (opt-in): blocks seen %s; estimated %s of %s turns if enabled" % (
                   show(s["blocks_recorded"]), show(s["blocks_estimated_if_enabled"]), show(s["turns"])),
-              "  stop gate by mode: %s" % ", ".join("%s %d" % (m, n) for m, n in s["blocks_by_mode"].items()),
+              "  stop gate by mode: %s" % ", ".join("%s %s" % (m, show(n)) for m, n in s["blocks_by_mode"].items()),
               "  inline index hits: %s; subsumed-range blocks: %s" % (
                   show(h["index"]["hits_recorded"]), show(h["subsumed_ranges"]["blocks_recorded"])),
               "  orchestrate guard: trigger A %s, B %s, C %s" % tuple(show(h["orchestrate_guard"][t]) for t in "abc"),

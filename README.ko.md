@@ -59,7 +59,7 @@ python3 install.py --uninstall
 
 **모드 바** (선택, 데스크톱 앱과 터미널, 플러그인에는 없음): [mods/workbench-modebar](mods/workbench-modebar)는 입력창 위에 버튼 6개와 현재 작업, 해제 패널을 다시 여는 `해제 대기 N` 배지, 로그인 만료 경고, 새로고침 버튼을 보여 준다. `claude --plugin-dir mods/workbench-modebar`로 불러온다.
 
-현재 모드는 `~/.claude/mode`에 남는다(없으면 모드 블록이 없는 `default`). `CLAUDE.md`에는 공통 규칙만 있고, 세션 훅이 시작·`/clear`·압축 때 그 모드의 규칙을 넣는다. `install.py`(설치한 규칙이 한국어면 한국어)와 플러그인 모두 해당하며, 플러그인에서는 공통 규칙도 함께 넣는다. `--apply`를 다시 실행하면 수정하지 않은 규칙 블록은 제자리에서 갱신된다(수정한 블록은 그대로 두고 `--check`가 알려 준다). `--uninstall`은 필요 없다. `--modes`는 모드별 도우미 스크립트 `code_map.py`, `doc_lint.py`, `research_ledger.py`, `data_profile.py`도 설치한다([templates/basic/.claude/skills](templates/basic/.claude/skills)).
+현재 모드는 `~/.claude/mode`에 남는다(없으면 모드 블록이 없는 `default`). `CLAUDE.md`에는 공통 규칙만 있고, 세션 훅이 시작·`/clear`·압축 때 그 모드의 규칙을 넣는다. `install.py`(설치한 규칙이 한국어면 한국어)와 플러그인 모두 해당하며, 플러그인에서는 공통 규칙도 함께 넣는다. `--apply`를 다시 실행하면 수정하지 않은 규칙 블록은 제자리에서 갱신된다(수정한 블록은 그대로 두고 `--check`가 알려 준다). `--uninstall`은 필요 없다.
 
 **플러그인으로 설치** (macOS, Linux, Git Bash가 있는 Windows. `install.py`와 같이 쓰지 않는다). 훅, 핵심 규칙, 에이전트, 스킬이 들어온다:
 ```text
@@ -114,7 +114,7 @@ git commit -m "never rm -rf or cat .env"  -> 허용 (따옴표 안 글자는 자
 | 폴더 | 내용 |
 |---|---|
 | [setup/](setup) | `install.py`가 `~/.claude`에 넣는 것: 규칙(`CLAUDE.en.md`, `CLAUDE.ko.md`)과 [훅](setup/hooks). 플러그인 루트이기도 하다(에이전트·스킬은 templates/basic의 복사본, 테스트가 같은지 확인) |
-| [templates/basic](templates/basic) | 아무 프로젝트: 짧은 `CLAUDE.md`, 안전한 `settings.json`, 최고조율·탐색·설계·구현·디버깅·리뷰·웹 읽기·안내 에이전트([22](docs/ko/22-orchestrator.md)), `/start`, `/safe-ask`, `/orchestrate`, `/handoff`, `/kit-init`(실제로 돌려 본 명령으로 짧은 CLAUDE.md를 씀), `/hf-models`(Hugging Face 모델 찾기, 비교, 불러오기), `/idea`(아이디어를 작은 계획으로), `/fix`(오류를 고치고 확인), `/check`(저장 전 변경 검토) 스킬과 작업 모드 명령 6개 `/coding`, `/document`, `/research`, `/data`, `/mode-default`, `/mode-reset` |
+| [templates/basic](templates/basic) | 아무 프로젝트: 짧은 `CLAUDE.md`, 안전한 `settings.json`, 최고조율·탐색·설계·구현·디버깅·리뷰·웹 읽기·안내 에이전트([22](docs/ko/22-orchestrator.md)), `/start`, `/safe-ask`, `/orchestrate`, `/handoff`, `/kit-init`(실제로 돌려 본 명령으로 짧은 CLAUDE.md를 씀), `/hf-models`(Hugging Face 모델 찾기, 비교, 불러오기), `/idea`(아이디어를 작은 계획으로), `/fix`(오류를 고치고 확인), `/check`(저장 전 변경 검토) 스킬과 작업 모드 명령 `/coding`, `/document`, `/research`, `/data`, `/design`, `/mode-pick`, `/mode-default`, `/mode-reset` |
 | [templates/agent-pipeline](templates/agent-pipeline) | 멀티에이전트 파이프라인: 역할 에이전트, 코드 거부권, JSON 인계, 무인 실행 |
 | [templates/high-risk](templates/high-risk) | 돈·주문·마이그레이션·배포: 기본은 모의 실행, 확인 문구 입력, 코드로 강제하는 한도 |
 | [tools/](tools) | 측정과 확인: 설정 상태 점검, 진단, 토큰 보고, 가드 재생, 세션 재생, 평가 실행기, 복사본 동기화, 문서 검사 |

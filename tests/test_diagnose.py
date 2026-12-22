@@ -215,7 +215,8 @@ class Observability(unittest.TestCase):
                 hook("s1", "workbench_read_guard.py", deny(diagnose.workbench_read_guard.SUBSUMED)),
                 result("a1", "Workbench orchestrate guard: this file touches a high-risk area (%s)." % secret_path, True),
                 result("b1", "Workbench guard: this is the 3rd code file edited in one turn, so it is bigger.", True),
-                result("c1", "Workbench ownership guard: %s is not in the Owned files list." % secret_path, True)]
+                result("c1", "Workbench ownership guard: %s is not in the Owned files list." % secret_path, True),
+                result("g1", "Workbench guard: force push. Confirm to run it.", True)]  # the Bash guard: no trigger
         rows += [stop(diagnose.workbench_stop.REASON)]
         rows += [stop(gate[1]) for gate in diagnose.workbench_modes.GATES.values()]
         with tempfile.TemporaryDirectory() as tmp:
@@ -231,6 +232,10 @@ class Observability(unittest.TestCase):
                          dict.fromkeys(("coding", "document", "research", "data", "design"), 1))
         self.assertGreater(data["prefix"]["estimated_tokens"], 0)
         shown = json.dumps(data) + diagnose.text_report(data)
+        with tempfile.TemporaryDirectory() as tmp:
+            empty = diagnose.analyze(tmp)
+        self.assertEqual(set(empty["hooks"]["stop_gate"]["blocks_by_mode"].values()), {None})
+        diagnose.text_report(empty)
         for private in (SECRET, "someone", "private/"):
             self.assertNotIn(private, shown)
 
