@@ -3,6 +3,11 @@
 Versions follow the plugin version in `setup/.claude-plugin/plugin.json`. Dates are when the change was pushed.
 
 ## Unreleased
+Plugin 3.0.0 (not pushed yet; the date is added when it is).
+- **Mode bar layout:** six buttons spread across one row, with the current task, a `해제 대기 N` badge that reopens the removal panel, a sign-in warning and a reload button. The status line adds the same warnings and fits the terminal width.
+- **Default:** connectors are read before the reset, so the removal list is written once. Backups of removed MCP configs are limited to your Windows user (a note is shown when that fails).
+- **Smaller prompts:** orchestrator, `/orchestrate` and `CLAUDE.*.md` shortened, with size limits in the tests.
+- **`tools/diagnose.py`:** inline-index hits, subsumed-range blocks, stop-gate blocks per mode, orchestrate triggers and the prefix size.
 - **Default parks everything you added:** skills (except the mode skills), agents, commands, `CLAUDE.md`, `statusLine` and `autoCompactWindow` are moved aside and recorded, never deleted, and the next work mode puts them back. Plugins you installed are turned off and come back on too. Existing files and newer settings are never overwritten; a conflict keeps its record and exits 1. Your own MCP servers stay and are listed as manual. While Default is on, the hooks add no rules or advice (safety checks stay), and `install.py` and the doctor accept parked items.
 - **Default removes what a mode installed:** a plugin a mode newly installed is now uninstalled (`--scope user`, data kept), not only disabled; `verify` fails while one is left. Plugins you installed yourself are never removed.
 - **Recommendations:** more trusted entries for Coding, Document, Data and Research; a sub-task with fewer than 4 relevant items is marked for web supplement.

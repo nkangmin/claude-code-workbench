@@ -50,7 +50,14 @@ python3 install.py --uninstall
 ```
 설치 전에 [무엇이 바뀌는지](docs/ko/13-install.md) 읽는다.
 
-**작업 모드** (선택, `python3 install.py --apply --modes`). Claude 안에서 `/코딩` `/문서` `/데이터` `/리서치`(또는 영어 이름)는 계획 전에 체크박스를 두 번 묻고, `/기본`이나 `/mode-default`는 Claude Code를 처음 설치한 상태로 되돌린다(스킬·에이전트·명령·전역 `CLAUDE.md`는 삭제하지 않고 보관하며 다음 모드에서 돌아온다). `/coding`, `/document`, `/research`, `/data`는 그 작업에 필요 없는 플러그인과 스킬을 끈다. 계획을 보여 주고 한 번 확인받으며, 아무것도 제거(uninstall)하지 않는다. 기본은 내장 프리셋이고 `--refresh`를 붙일 때만 웹을 검색한다. `/mode-reset`은 전환이 켠 것을 끄고, 옮긴 스킬을 되돌리고, 모드를 지운다(전환이 끈 플러그인을 다시 켜지는 않는다). 주인 없는 스킬(orphan)과 충돌을 보고하고, 덮어쓰지 않으며, `--include-orphans`와 `--clear-cache`를 받는다(지운 캐시는 복구되지 않는다). `--dry-run`은 아무것도 쓰지 않는다. 모드마다 에이전트 설정이 있다. 코딩은 `implementer`, `debugger`, `architect` 모두 켜 두고, 데이터는 `architect`, 문서는 `debugger`와 `architect`, 리서치는 세 개 모두 `agents-off/`로 옮긴다(별도 질문 없이 확인받는 같은 계획에 들어 있다). `scout`, `web-reader`, `reviewer`, `chief-orchestrator`, `guide`는 보호되어 항상 켜져 있다.
+**작업 모드** (선택, `python3 install.py --apply --modes`). 여섯 가지: `default`, `coding`, `document`, `research`, `data`, `design`.
+
+- `/coding`, `/document`, `/research`, `/data`, `/design`(또는 `/코딩`, `/문서`, `/리서치`, `/데이터`, `/디자인`)은 체크박스 두 번으로 작업을 묻고(`/mode-pick`) 도구를 추천한 뒤, 계획을 보여 주고 한 번 확인받아 로컬 스킬·에이전트·플러그인을 켜고 끈다. 전환은 아무것도 제거하지 않는다. 웹 검색은 `--refresh`를 붙이거나 믿을 만한 항목이 4개 미만인 작업에서만 한다.
+- `/mode-default`(또는 `/기본`)는 Claude Code를 처음 설치한 상태로 되돌린다. 추가한 스킬·에이전트·명령·전역 `CLAUDE.md`는 삭제하지 않고 보관해 다음 모드에서 돌려놓고, 플러그인은 끄며 모드가 직접 설치한 것은 제거한다. 끄지 못한 것(claude.ai 커넥터, 직접 추가한 MCP 서버)은 입력창 위 패널에 나열한다.
+- `/mode-reset`은 전환이 켠 것만 되돌리고 모드를 지운다. 덮어쓰지 않으며 `--dry-run`은 아무것도 쓰지 않는다. `/mode-undo`는 없어졌다.
+- 모드마다 읽기 전용 점검 도구가 있다: `code_map.py`, `doc_lint.py`, `research_ledger.py`, `data_profile.py`, `design_lint.py`(SVG·CSS·토큰 JSON, [templates/basic/.claude/skills](templates/basic/.claude/skills)).
+
+**모드 바** (선택, 데스크톱 앱과 터미널, 플러그인에는 없음): [mods/workbench-modebar](mods/workbench-modebar)는 입력창 위에 버튼 6개와 현재 작업, 해제 패널을 다시 여는 `해제 대기 N` 배지, 로그인 만료 경고, 새로고침 버튼을 보여 준다. `claude --plugin-dir mods/workbench-modebar`로 불러온다.
 
 현재 모드는 `~/.claude/mode`에 남는다(없으면 모드 블록이 없는 `default`). `CLAUDE.md`에는 공통 규칙만 있고, 세션 훅이 시작·`/clear`·압축 때 그 모드의 규칙을 넣는다. `install.py`(설치한 규칙이 한국어면 한국어)와 플러그인 모두 해당하며, 플러그인에서는 공통 규칙도 함께 넣는다. `--apply`를 다시 실행하면 수정하지 않은 규칙 블록은 제자리에서 갱신된다(수정한 블록은 그대로 두고 `--check`가 알려 준다). `--uninstall`은 필요 없다. `--modes`는 모드별 도우미 스크립트 `code_map.py`, `doc_lint.py`, `research_ledger.py`, `data_profile.py`도 설치한다([templates/basic/.claude/skills](templates/basic/.claude/skills)).
 

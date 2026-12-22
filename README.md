@@ -50,7 +50,14 @@ python3 install.py --uninstall
 ```
 Read [what it changes](docs/en/13-install.md) first.
 
-**Work modes** (opt-in, `python3 install.py --apply --modes`). Inside Claude, `/코딩` `/문서` `/데이터` `/리서치` (or the English names) ask two rounds of checkboxes before the plan; `/기본` or `/mode-default` returns Claude Code to a fresh install (skills, agents, commands and the global `CLAUDE.md` are set aside, not deleted, and come back with the next mode). `/coding`, `/document`, `/research` and `/data` turn off the plugins and skills a task does not need, after showing the plan and asking once; nothing is uninstalled. They use a built-in preset and search the web only with `--refresh`. `/mode-reset` turns off what the switches turned on, moves their skills back and clears the mode (it does not re-enable plugins they turned off); it reports orphan and conflicting skills, never overwrites, and takes `--include-orphans` and `--clear-cache` (a cleared cache is not restored). `--dry-run` writes nothing. The same plan also moves the coding agents the mode does not need (`implementer`, `debugger`, `architect`) to `agents-off/`; `/coding` moves them back.
+**Work modes** (opt-in, `python3 install.py --apply --modes`). Six modes: `default`, `coding`, `document`, `research`, `data`, `design`.
+
+- `/coding`, `/document`, `/research`, `/data`, `/design` (or `/코딩`, `/문서`, `/리서치`, `/데이터`, `/디자인`) ask which task in two rounds of checkboxes (`/mode-pick`), recommend tools, show the plan and ask once before switching local skills, agents and plugins on or off. A switch uninstalls nothing. The picker searches the web only with `--refresh` or when a task has fewer than 4 trusted entries.
+- `/mode-default` (or `/기본`) returns Claude Code to a fresh install: added skills, agents, commands and the global `CLAUDE.md` are set aside, not deleted, and the next mode puts them back; plugins are turned off, and the ones a mode itself installed are uninstalled. What it cannot turn off (claude.ai connectors, your own MCP servers) is listed in a panel above the prompt.
+- `/mode-reset` undoes only what the switches turned on and clears the mode. It never overwrites; `--dry-run` writes nothing. `/mode-undo` was removed.
+- Each mode has a read-only checker: `code_map.py`, `doc_lint.py`, `research_ledger.py`, `data_profile.py`, `design_lint.py` (SVG, CSS, token JSON; in [templates/basic/.claude/skills](templates/basic/.claude/skills)).
+
+**Mode bar** (optional, desktop app and terminal; not part of the plugin): [mods/workbench-modebar](mods/workbench-modebar) draws six buttons above the prompt, with the current task, a `해제 대기 N` badge that reopens the removal panel, a sign-in expiry warning and a reload button. Load it with `claude --plugin-dir mods/workbench-modebar`.
 
 The active mode is kept in `~/.claude/mode` (`default`, no mode block, when unset). `CLAUDE.md` holds only the common rules; a session hook adds that mode's block at startup, `/clear` and compaction, for both `install.py` (Korean if the installed rules are Korean) and the plugin, which adds the common rules too. Running `--apply` again updates an unedited rules block in place (an edited one is kept and `--check` says so); no `--uninstall` is needed. `--modes` also installs a helper script per mode: `code_map.py`, `doc_lint.py`, `research_ledger.py`, `data_profile.py` (in [templates/basic/.claude/skills](templates/basic/.claude/skills)).
 
@@ -90,10 +97,10 @@ Hooks are Python 3 standard library scripts in [setup/hooks](setup/hooks), run l
 ## Mode status line
 
 ```bash
-python3 install.py --statusline --apply    # five work modes, the active one lit
+python3 install.py --statusline --apply    # six mode pills, the active one lit
 ```
 
-It is a terminal CLI feature; the Desktop app did not run a custom status line when we tried it.
+It also shows the current task and short warnings (items left to remove, sign-in ending). It is a terminal CLI feature; the Desktop app did not run a custom status line when we tried it.
 
 ## What it looks like
 Preview (`python3 install.py --agents`, paths shortened):
@@ -115,7 +122,7 @@ git commit -m "never rm -rf or cat .env"  -> allowed (quoted text is data)
 | Folder | What it is |
 |---|---|
 | [setup/](setup) | What `install.py` puts in `~/.claude`: rules (`CLAUDE.en.md`, `CLAUDE.ko.md`) and [hooks](setup/hooks); also the plugin root (its agents and skills are copies of templates/basic, kept equal by a test) |
-| [templates/basic](templates/basic) | Any project: short `CLAUDE.md`, safe `settings.json`, chief-orchestrator, scout, architect, implementer, debugger, reviewer, web-reader and guide agents ([22](docs/en/22-orchestrator.md)), `/start`, `/safe-ask`, `/orchestrate`, `/handoff` and `/kit-init` (writes a short CLAUDE.md with commands it actually ran), and `/hf-models` (find, compare and load Hugging Face models), `/idea` (plan a rough idea), `/fix` (fix an error and prove it) and `/check` (review changes before saving) skills, plus the six work-mode commands `/coding`, `/document`, `/research`, `/data`, `/mode-default` and `/mode-reset` |
+| [templates/basic](templates/basic) | Any project: short `CLAUDE.md`, safe `settings.json`, chief-orchestrator, scout, architect, implementer, debugger, reviewer, web-reader and guide agents ([22](docs/en/22-orchestrator.md)), `/start`, `/safe-ask`, `/orchestrate`, `/handoff` and `/kit-init` (writes a short CLAUDE.md with commands it actually ran), and `/hf-models` (find, compare and load Hugging Face models), `/idea` (plan a rough idea), `/fix` (fix an error and prove it) and `/check` (review changes before saving) skills, plus the work-mode commands `/coding`, `/document`, `/research`, `/data`, `/design`, `/mode-pick`, `/mode-default` and `/mode-reset` |
 | [templates/agent-pipeline](templates/agent-pipeline) | Multi-agent pipelines: role agents, code veto, JSON handoff, unattended runs |
 | [templates/high-risk](templates/high-risk) | Money, orders, migrations and deploys: dry run by default, typed confirmation, limits enforced in code |
 | [tools/](tools) | Measure and check: setup health audit, diagnostics, token report, guard replay, session replay, eval runner, copy sync, docs checker |

@@ -8,7 +8,7 @@
     {
       "name": "workbench",
       "source": "./setup",
-      "description": "Beginner-safe, token-saving Claude Code setup: command guard, vague-request guard, read/grep caps, short test output, context notes; chief-orchestrator plus scout/architect/implementer/debugger/reviewer/web-reader/guide agents; /start, /orchestrate, /safe-ask, /handoff, /kit-init, /hf-models, /fix, /check and /idea skills."
+      "description": "Beginner-safe, token-saving Claude Code setup: command guard, vague-request guard, read/grep caps, short test output, context notes; six work modes (default, coding, document, research, data, design) with /mode-pick, /mode-default, /design and design_lint.py; chief-orchestrator plus scout/architect/implementer/debugger/reviewer/web-reader/guide agents; /start, /orchestrate, /safe-ask, /handoff, /kit-init, /hf-models, /fix, /check and /idea skills."
     }
   ]
 }
