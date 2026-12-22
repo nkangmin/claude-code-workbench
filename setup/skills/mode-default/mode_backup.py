@@ -11,6 +11,8 @@
   clear-cache            remove the research cache (only when the user asks)
   set-mode TEXT | clear-mode
   reset-to-default [--dry-run]   reset-exec, then mode `default`; on failure the mode is left as it was unless items are parked
+  scan-remaining [--lang ko|en]  what is still on and needs the user -> workbench-state/default-remaining.json
+  remove-item KIND ID            turn one listed item off (plugin: disable, mcp: remove after a backup, skill: to skills-off)
   cache-get KEY | cache-put KEY   research results, kept for 7 days (items as JSON on stdin or --file)
 One-call batch commands (a plan is JSON; plugin calls always use --scope user; only reset-to-default uninstalls,
 and only plugins a mode itself installed):
@@ -44,6 +46,7 @@ Agent moves (agents/x.md <-> agents-off/x.md) are recorded as skillMoves entries
 --dry-run writes nothing. Output is one JSON value; exit 1 = something failed, 2 = bad input.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -70,9 +73,9 @@ PROTECTED_AGENTS = {"scout", "web-reader", "reviewer", "chief-orchestrator", "gu
 FOLDERS = (("skills", "skills-off"), ("agents", "agents-off"))
 KEYS = {"plugins": ("id", "enabledBefore"), "connectors": ("name", "enabledBefore"), "skillMoves": ("name", "from", "to")}
 # optional backup lists (older backups lack them): allowed actions
-LAYER_ACTIONS = {"mcp": ("add", "remove"), "externalSkills": ("add", "park", "unpark"),
+LAYER_ACTIONS = {"mcp": ("add", "remove"), "externalSkills": ("add", "park", "unpark", "remove"),
                  "parked": ("park", "adopt", "unpark")}
-EXT_REVERSE = {"add": "park", "park": "unpark", "unpark": "park"}
+EXT_REVERSE = {"add": "park", "park": "unpark", "unpark": "park", "remove": "add"}
 LAYERS = ("plugins", "mcp", "externalSkills", "local")
 SECRET_KEYS = ("env", "headers")
 SERVER_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
@@ -567,14 +570,18 @@ def switchable(pid, have):
     return have.get("scope") == "user" or pid.endswith("@synced")
 
 
+def plugin_market(pid):
+    return pid.rpartition("@")[2].casefold() if "@" in pid else ""
+
+
 def official_id(pid):
     return isinstance(pid, str) and "@" in pid and pid.rsplit("@", 1)[1] in OFFICIAL_MARKETPLACES
 
 
 def removable(pid, info):
     """Only a plugin a mode itself installed may be uninstalled (enabledBefore: false proves nothing)."""
-    return (info.get("installedByMode") is True and official_id(pid) and not plugin_protected(pid)
-            and not pid.endswith(("@builtin", "@inline", "@synced")))
+    return (info.get("installedByMode") is True and not plugin_protected(pid)
+            and plugin_market(pid) not in ("", "builtin", "inline", "synced"))
 
 
 def user_installed(state, pid):
@@ -596,14 +603,18 @@ TEXT = {
            "connector": "커넥터 '%s'는 claude.ai 설정 또는 /mcp 메뉴에서 직접 되돌리세요.",
            "install": "공식 마켓플레이스 플러그인이 아니라 자동 설치하지 않습니다. 직접 확인한 뒤 /plugin 메뉴에서 설치하세요.",
            "mcp": "직접 추가한 MCP 서버라 그대로 둡니다. 필요 없으면 `claude mcp remove --scope user %s` 로 직접 지우세요(설정은 되돌아오지 않습니다).",
-           "synced": "로컬 비활성 완료 · 앱 화면은 claude.ai 계정 항목이라 앱/웹에서 해제 필요"},
+           "synced": "로컬 비활성 완료 · 앱 화면은 claude.ai 계정 항목이라 앱/웹에서 해제 필요",
+           "replaced": "모드가 추가한 뒤 설정이 바뀐 MCP 서버라 그대로 둡니다. 필요 없으면 직접 지우세요.",
+           "edited": "모드가 추가한 원본과 같은지 확인되지 않는 스킬이라 지우지 않고 skills-off에 보관합니다. 필요 없으면 직접 지우세요."},
     "en": {"scope": "This plugin is not user scope, so it is left alone. Turn it on or off yourself in the /plugin menu.",
            "auth": "A login is needed. Open settings (/mcp or claude.ai settings) and click '%s' to sign in.",
            "web": "Only claude.ai web settings can change this. Switch '%s' on or off there yourself.",
            "connector": "Connector '%s' must be switched back in claude.ai settings or the /mcp menu.",
            "install": "Not from an official marketplace, so it is not installed automatically. Review it and install it yourself in the /plugin menu.",
            "mcp": "You added this MCP server, so it stays. To drop it, run `claude mcp remove --scope user %s` yourself (its config does not come back).",
-           "synced": "Disabled locally · the app lists it as a claude.ai account item, so turn it off in the app or on the web"},
+           "synced": "Disabled locally · the app lists it as a claude.ai account item, so turn it off in the app or on the web",
+           "replaced": "Its config changed since a mode added it, so this MCP server stays. Remove it yourself if unwanted.",
+           "edited": "Not verifiably the copy a mode added, so it is kept in skills-off, not deleted. Delete it yourself if unwanted."},
 }
 
 
@@ -665,9 +676,9 @@ def claude_argv():
     return [found] if found else None
 
 
-def run_claude(prefix, args, timeout=60, env=None):
+def run_claude(prefix, args, timeout=60, env=None, cwd=None):
     try:
-        done = subprocess.run(prefix + args, capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL, env=env)
+        done = subprocess.run(prefix + args, capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL, env=env, cwd=cwd)
     except (OSError, subprocess.SubprocessError) as error:
         return None, str(error)
     return done.returncode, done.stdout.decode("utf-8", "replace")
@@ -1060,8 +1071,37 @@ def skill_source(store, text):
     return real
 
 
+def digest(folder):
+    """One hash over the file names and bytes of a skill folder (caches ignored)."""
+    total = hashlib.sha256()
+    root = Path(folder)
+    for path in sorted(root.rglob("*"), key=lambda p: p.relative_to(root).as_posix()):
+        if "__pycache__" not in path.parts and path.is_file():
+            total.update(path.relative_to(root).as_posix().encode("utf-8") + b"\0")
+            total.update(hashlib.sha256(path.read_bytes()).digest())
+    return total.hexdigest()
+
+
+def config_digest(config):
+    return hashlib.sha256(json.dumps(config, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def replaced(info, config):
+    """True when the server under this name is no longer the one a mode added (no record = unchanged)."""
+    return bool(info.get("digest")) and info["digest"] != config_digest(config)
+
+
+def pristine(store, folder, info):
+    """True when the copy is still what a mode added and its source can give it back, so deleting it loses nothing."""
+    try:
+        source = digest(skill_source(store, info.get("source")))
+        return digest(folder) == source == (info.get("digest") or source)
+    except (Bad, OSError):
+        return False
+
+
 def ext_do(store, name, action, source=None):
-    """add (copy, never overwrite), park (skills -> skills-off) or unpark; True = changed, False = already so."""
+    """add (copy, never overwrite), remove (delete the mode's copy), park (skills -> skills-off) or unpark; True = changed, False = already so."""
     check_skill_name(store, name)
     on_dir, off_dir = store.root / "skills", store.root / "skills-off"
     on, off = find_ci(on_dir, name), find_ci(off_dir, name)
@@ -1082,6 +1122,22 @@ def ext_do(store, name, action, source=None):
             shutil.rmtree(str(temp), ignore_errors=True)  # only the copy made just now
             raise
         return True
+    if action == "remove":
+        if on is not None and off is not None:
+            raise Bad("on and parked copies both exist")
+        found = on or off
+        if found is None:
+            return False
+        junction = getattr(os.path, "isjunction", lambda p: False)
+        if os.path.islink(found) or junction(str(found)) or not found.is_dir():
+            raise Bad("not a regular skill folder")
+        if not store.dry:  # rename first: a locked file must not leave a half-deleted skill
+            aside = found.with_name(".%s.removing-%d" % (found.name, os.getpid()))
+            if os.path.lexists(aside):
+                raise Bad("temporary folder occupied: %s" % aside)
+            store.move(found, aside)
+            shutil.rmtree(str(aside), ignore_errors=True)
+        return True
     source_path, target = (on, off_dir / name) if action == "park" else (off, on_dir / name)
     if source_path is None:
         if (off if action == "park" else on) is not None:
@@ -1101,18 +1157,30 @@ def run_layers(store, layers, mode, done_mcp, done_ext, reverse=False):
     for op in (reversed(layers["externalSkills"]) if reverse else layers["externalSkills"]):
         action = EXT_REVERSE[op["action"]] if reverse else op["action"]
         try:
-            ext_do(store, op["name"], action, op.get("source"))
+            back = reverse and op["action"] == "remove"
+            found = back and (find_ci(store.root / "skills", op["name"]) or find_ci(store.root / "skills-off", op["name"]))
+            if not (found and pristine(store, found, op)):  # a retried undo already copied it back
+                ext_do(store, op["name"], action, op.get("source"))
+            if back and op.get("parked"):
+                ext_do(store, op["name"], "park")  # it was parked when Default removed it
         except (Bad, OSError) as error:
             failed.append({"name": op["name"], "kind": "external-skill", "reason": str(error)})
             continue
         done_ext.append(op)
-        if not reverse and not store.dry:
+        if not store.dry and action == "remove":
+            managed = load_managed(store)
+            managed["skills"].pop(op["name"], None)
+            save_managed(store, managed)
+        elif not store.dry and (not reverse or action == "add"):
             managed = load_managed(store)
             info = managed["skills"].setdefault(op["name"], {"modes": []})
             if op.get("source"):
                 info["source"] = op["source"]
             if action in ("add", "unpark") and mode and mode not in info["modes"]:
                 info["modes"].append(mode)
+            if action == "add":
+                info["modes"] = info["modes"] or list(op.get("modes") or [])
+                info["digest"] = digest(find_ci(store.root / "skills", op["name"]) or find_ci(store.root / "skills-off", op["name"]))
             save_managed(store, managed)
     for op in (reversed(layers["mcp"]) if reverse else layers["mcp"]):
         action = op["action"] if not reverse else ("remove" if op["action"] == "add" else "add")
@@ -1129,7 +1197,7 @@ def run_layers(store, layers, mode, done_mcp, done_ext, reverse=False):
             modes = list(op.get("modes") or [])
             if mode and not reverse and mode not in modes:
                 modes.append(mode)
-            managed["mcp"][op["name"]] = {"modes": modes}
+            managed["mcp"][op["name"]] = {"modes": modes, "digest": config_digest(op.get("config"))}
             pending = load_pending(store)
             if pending.pop(op["name"], None) is not None:
                 store.write(pending_file(store), json.dumps(pending, indent=2, ensure_ascii=False) + "\n")
@@ -1494,6 +1562,10 @@ def expected_problems(store, backup, snap, reverse=False):
                 problems.append("MCP server %s is %s" % (e["name"], "missing" if want else "still there"))
     for e in backup.get("externalSkills", []):
         want = (EXT_REVERSE[e["action"]] if reverse else e["action"]) in ("add", "unpark")
+        if reverse and e.get("parked"):
+            want = False
+        if e["action"] == "remove" and not reverse and find_ci(store.root / "skills-off", e["name"]) is not None:
+            problems.append("external skill %s is still in skills-off" % e["name"])
         if (find_ci(store.root / "skills", e["name"]) is not None) != want:
             problems.append("external skill %s is %s" % (e["name"], "off" if want else "still on"))
     problems += parked_problems(store, backup, reverse)
@@ -1905,7 +1977,7 @@ def resolve_layers(store, wants, dry):
                 out["failed"].append({"name": name, "kind": "mcp", "reason": "no config for this server; run plan-mode with it again"})
             else:
                 out["mcp"].append({"name": name, "action": "add", "config": pending[name], "modes": []})
-        elif name not in managed["mcp"]:
+        elif name not in managed["mcp"] or (name in servers and replaced(managed["mcp"][name], servers[name])):
             out["failed"].append({"name": name, "kind": "mcp", "reason": "not added by modes; left alone"})
         elif name not in servers:
             out["unchanged"].append({"id": name, "kind": "mcp", "reason": "already so"})
@@ -2262,14 +2334,30 @@ def reset_exec(store, args):
     servers, why = mcp_servers(store)
     if servers is None and managed["mcp"]:
         layers["failed"].append({"name": "mcp", "kind": "mcp", "reason": why})
+    edited = []
     for name, info in sorted(managed["mcp"].items()):
-        if servers and name in servers and valid_server_name(name):
+        if servers and name in servers and replaced(info, servers[name]):  # theirs now: keep it, forget ownership
+            edited.append({"kind": "mcp", "id": name, "name": name, "instruction": TEXT[lang_of(args)]["replaced"]})
+            if not store.dry:
+                record = load_managed(store)
+                record["mcp"].pop(name, None)
+                save_managed(store, record)
+        elif servers and name in servers and valid_server_name(name):
             layers["mcp"].append({"name": name, "action": "remove", "config": servers[name], "modes": list(info.get("modes", []))})
     for name, info in sorted(managed["skills"].items()):
         on, off = find_ci(store.root / "skills", name), find_ci(store.root / "skills-off", name)
         if on is not None and off is not None:
             layers["conflicts"].append({"name": name, "reason": "on and parked copies both exist"})
-        elif on is not None:
+            continue
+        if getattr(args, "fresh", False) and (on or off) is not None:  # Default deletes the mode's untouched copy
+            if pristine(store, on or off, info):
+                layers["externalSkills"].append(dict({"name": name, "action": "remove", "source": info.get("source"),
+                                                      "modes": list(info.get("modes", []))},
+                                                     **({"parked": True} if on is None else {})))
+                continue
+            edited.append({"kind": "external-skill", "id": name, "name": name,
+                           "instruction": TEXT[lang_of(args)]["edited"]})
+        if on is not None:
             layers["externalSkills"].append({"name": name, "action": "park", "source": info.get("source"),
                                              "modes": list(info.get("modes", []))})
     if layers["mcp"] and not store.dry:
@@ -2278,7 +2366,7 @@ def reset_exec(store, args):
         {"kind": "connector", "id": str(c["name"]), "name": str(c["name"]), "instruction": TEXT[lang_of(args)]["connector"] % c["name"]}
         for c in plan["connectors"]]
     if getattr(args, "fresh", False):
-        manual += user_mcp_manual(store, lang_of(args))
+        manual += user_mcp_manual(store, lang_of(args)) + edited
     if not (resolved["ops"] or layers["unparkPlugins"] or resolved["failed"] or plan["skillMoves"] or plan["failed"] or layers["mcp"]
             or layers["externalSkills"] or layers["parked"] or layers["failed"] or store.mode() not in (None, "default") or args.clear_cache):
         return {"baseline": True, "orphans": plan["orphans"], "conflicts": plan["conflicts"] + layers["conflicts"],
@@ -2315,10 +2403,18 @@ def reset_to_default(store, args):
     if done:
         store.write(store.mode_file, "default\n")
         out["mode"] = "default"
-        if not store.dry:  # the status line would keep showing the finished task
-            (store.root / "workbench-state" / "active-task.json").unlink(missing_ok=True)
     elif partly:
         out["mode"] = "default"
+    if not store.dry:
+        if done or partly:  # the status line would keep showing the finished task
+            (store.root / "workbench-state" / "active-task.json").unlink(missing_ok=True)
+        try:  # the reset itself is over: a failed scan is reported, it does not change the result
+            left = scan_remaining(store, args)[0]
+        except (Bad, OSError) as error:
+            left = {"problem": str(error), "items": []}
+        out["remaining"] = [{k: v for k, v in i.items() if k != "icon_svg"} for i in left["items"]]
+        if left.get("problem"):
+            out["remainingProblem"] = left["problem"]
     out["dryRun"] = store.dry
     return out, code
 
@@ -2330,6 +2426,248 @@ def load_render():
     except ImportError:
         raise Bad("catalog_render.py is missing next to mode_backup.py")
     return catalog_render
+
+
+# -- what Default could not turn off (the panel above the prompt reads default-remaining.json)
+PLUGINS_URL = "https://claude.ai/customize/plugins"
+CONNECTORS_URL = "https://claude.ai/settings/connectors"
+LEFT_KINDS = {"plugin": ("플러그인", "plugin", "🔌", "#d0702a"), "mcp": ("MCP 서버", "MCP server", "🔗", "#2b8fc4"),
+              "skill": ("스킬", "skill", "🧩", "#3b7dd8"), "connector": ("claude.ai 커넥터", "claude.ai connector", "☁️", "#7b4fa8")}
+LEFT_WHY = {
+    "ko": {"synced": "claude.ai 계정에 설치된 항목이라 계정 설정에서 직접 꺼야 합니다.",
+           "scope": "사용자 범위가 아니어서 /plugin 메뉴에서 직접 꺼야 합니다.",
+           "plugin": "아직 켜져 있습니다. 끄기만 하고 삭제하지 않습니다.",
+           "mcp": "자동으로 지우지 않고 남겨 둔 서버입니다. 설정을 백업한 뒤 제거합니다.",
+           "mcp-name": "이름에 특수 문자가 있어 자동으로 지울 수 없으니 /mcp 메뉴에서 직접 끄세요.",
+           "skill": "아직 켜져 있습니다. 끄면 skills-off 폴더로 옮기고 삭제하지 않습니다.",
+           "connector": "claude.ai 계정 연결이라 계정 설정에서 직접 꺼야 합니다."},
+    "en": {"synced": "It belongs to your claude.ai account, so turn it off in the account settings.",
+           "scope": "It is not user scope, so turn it off in the /plugin menu.",
+           "plugin": "It is still on. It is only turned off, not deleted.",
+           "mcp": "This server was not removed automatically. Its config is backed up before removal.",
+           "mcp-name": "Its name has special characters, so turn it off in the /mcp menu.",
+           "skill": "It is still on. Turning it off moves it to skills-off; nothing is deleted.",
+           "connector": "It is linked to your claude.ai account, so turn it off in the account settings."},
+}
+LEFT_ERRORS = {
+    "ko": {"kind": "이 종류는 여기서 끌 수 없습니다. claude.ai 설정에서 직접 끄세요.", "protected": "보호된 항목이라 끄거나 지울 수 없습니다.",
+           "unlisted": "지금 켜져 있는 항목 중 여기서 끌 수 있는 항목이 아닙니다.", "same": "끄지 못했습니다. 상태가 그대로입니다.",
+           "taken": "skills-off에 같은 이름이 이미 있어 옮기지 않았습니다.", "cli": "claude CLI를 찾지 못했습니다.",
+           "connectors": "claude.ai 커넥터 목록을 읽지 못했습니다. 목록의 커넥터는 이전에 확인한 것입니다.",
+           "unread": "현재 상태를 읽지 못해 목록을 갱신하지 않았습니다: %s"},
+    "en": {"kind": "This kind cannot be turned off here. Use the claude.ai settings.", "protected": "Protected item: it is never turned off or removed.",
+           "unlisted": "Not an active item that can be turned off here.", "same": "Not turned off: the state did not change.",
+           "taken": "skills-off already has this name, so nothing was moved.", "cli": "claude CLI not found.",
+           "connectors": "The claude.ai connectors could not be read; the listed ones are from an earlier check.",
+           "unread": "The current state could not be read, so the list was not updated: %s"},
+}
+
+
+def left_lang(args):
+    return "en" if args.lang == "en" else "ko"
+
+
+def remaining_file(store):
+    return store.root / "workbench-state" / "default-remaining.json"
+
+
+def left_protected(store, kind, ident):
+    """Never listed and never touched, whatever the caller asks for."""
+    if kind == "plugin":
+        return (plugin_protected(ident) or ident.split("@")[0].casefold() == "workbench-modebar"
+                or plugin_market(ident) in ("builtin", "inline"))
+    return kind == "skill" and (plain(ident) in MODE_SKILLS or plain(ident) == "synced" or store.is_protected(ident))
+
+
+def korean_info():
+    """Korean one-liners of ../mode-pick/trusted_registry.json: {"plugins": {name: text}, "mcp": ..., "skills": ...}."""
+    path = Path(__file__).resolve().parent.parent / "mode-pick" / "trusted_registry.json"
+    try:
+        info = json.loads(path.read_text(encoding="utf-8"))["info"]
+        return {k: v for k, v in info.items() if isinstance(v, dict)}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+
+
+def left_item(render, catalog, info, lang, kind, ident, why, raw="", **action):
+    ko, en, badge, color = LEFT_KINDS[kind]
+    base = ident.rpartition("@")[0] or ident if kind == "plugin" else ident
+    card = render.describe({"id": ident, "kind": kind, "name": base, "description": raw}, catalog, lang)
+    if card["from_catalog"]:
+        what, badge, color = card["summary"], card["badge"], card["color"]
+    else:
+        known = None
+        if lang == "ko" and (kind == "mcp" or (kind == "plugin" and plugin_market(ident) in OFFICIAL_MARKETPLACES)):
+            known = info.get("plugins" if kind == "plugin" else "mcp", {}).get(base)
+        what = known or (card["summary"] if raw else "")
+        if lang == "ko" and not re.search("[가-힣]", what):
+            what = "%s입니다%s." % (ko, " (영문 설명: %s)" % what.rstrip(".") if what else "")
+        elif not what:
+            what = "A %s." % en
+        what = what if what.endswith((".", "!", "?", "…")) else what + "."
+    svg = card["svg"] if card["from_catalog"] else render.fallback_svg(base, color, kind)
+    if not render.svg_is_safe(svg):
+        svg = render.fallback_svg(base, color, kind)
+    return dict({"id": ident, "name": card["title"], "kind": kind,
+                 "scope": "local_removable" if action["action_type"] == "cli_remove" else "account_manual",
+                 "description": "%s %s" % (what, LEFT_WHY[lang][why]),
+                 "icon_svg": svg, "icon_badge": badge, "color": color}, **action)
+
+
+def cli_connectors(store):
+    """-> ([names], None) or (None, why): the "claude.ai NAME: URL - state" lines of `claude mcp list`."""
+    prefix = claude_argv()
+    if not prefix:
+        return None, "claude CLI not found"
+    # from the config folder, so no project's own servers are started for the health check
+    code, out = run_claude(prefix, ["mcp", "list"], 60, env=cli_env(store), cwd=str(store.root) if store.root.is_dir() else None)
+    if code != 0:
+        return None, "claude mcp list failed"
+    names = []
+    for line in out.splitlines():
+        found = re.match(r"\s*claude\.ai (.{1,100}?): https?://", line)
+        if found and found.group(1).isprintable() and not re.search(r"disabled\s*$", line, re.I):
+            names.append(found.group(1).strip())
+    return sorted(set(names)), None
+
+
+def known_connectors(store):
+    """Names in the last written file; only shown again (nothing acts on a connector) when the CLI gave no answer."""
+    try:
+        items = json.loads(remaining_file(store).read_text(encoding="utf-8-sig"))["items"]
+        return sorted({i["id"] for i in items if i["kind"] == "connector" and isinstance(i["id"], str)})
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
+def remaining_items(store, lang, connectors=()):
+    """The items still on, read from the CLI and the disk now; Bad when a layer cannot be read (never "nothing left")."""
+    render = load_render()
+    catalog, info, out = render.load_catalog(), korean_info(), []
+
+    def add(*rest, **action):
+        out.append(left_item(render, catalog, info, lang, *rest, **action))
+    state, why = plugin_state(claude_argv())
+    servers, mcp_why = mcp_servers(store)
+    if state is None or servers is None:
+        raise Bad(LEFT_ERRORS[lang]["unread"] % (why or mcp_why))
+    for pid, have in sorted(state.items()):
+        if left_protected(store, "plugin", pid):
+            continue
+        if plugin_market(pid) == "synced":  # listed by the account even when it is off here
+            add("plugin", pid, "synced", have["description"], action_type="open_url", action="disable", url=PLUGINS_URL)
+        elif have["enabled"] and have["scope"] == "user" and PLUGIN_ID.fullmatch(pid):
+            add("plugin", pid, "plugin", have["description"], action_type="cli_remove", action="disable")
+        elif have["enabled"]:
+            add("plugin", pid, "scope", have["description"], action_type="slash_cmd", action="disable", command="/plugin")
+    for name in connectors:
+        add("connector", name, "connector", action_type="open_url", action="disable", url=CONNECTORS_URL)
+    for name in sorted(servers):
+        if valid_server_name(name):
+            add("mcp", name, "mcp", action_type="cli_remove", action="remove")
+        else:
+            add("mcp", name, "mcp-name", action_type="slash_cmd", action="disable", command="/mcp")
+    for name in folder_names(store, "skills"):
+        if not left_protected(store, "skill", name):
+            add("skill", name, "skill", file_description(store.root / "skills" / name / "SKILL.md", ""),
+                action_type="cli_remove", action="disable")
+    return out
+
+
+def scan_remaining(store, args):
+    """Rewrite default-remaining.json. An unreadable state leaves the old file: an empty list would close the panel."""
+    lang = left_lang(args)
+    names, why = cli_connectors(store)
+    try:
+        items = remaining_items(store, lang, known_connectors(store) if names is None else names)
+    except Bad as error:
+        return {"version": 1, "ok": False, "problem": str(error), "items": []}, 1
+    store.write(remaining_file(store), json.dumps({"version": 1, "items": items}, indent=2, ensure_ascii=False) + "\n")
+    out = {"version": 1, "ok": not why, "items": items}
+    if why:
+        out["problem"] = LEFT_ERRORS[lang]["connectors"]
+    return out, 1 if why else 0
+
+
+def backup_server(store, name, config):
+    """The config (it can hold keys) in a new file only the user can read; an earlier backup is never overwritten."""
+    folder = store.root / "workbench-state" / "removed-mcp"
+    folder.mkdir(parents=True, exist_ok=True)
+    text = json.dumps({"version": 1, "name": name, "config": config}, indent=2, ensure_ascii=False) + "\n"
+    stamp, number = time.strftime("%Y%m%d-%H%M%S"), 0
+    while True:
+        path = folder / ("%s-%d-%s.json" % (stamp, number, name))
+        try:
+            fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            break
+        except FileExistsError:
+            number += 1
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(text.encode("utf-8", "backslashreplace"))
+        handle.flush()
+        os.fsync(handle.fileno())
+    if json.loads(path.read_text(encoding="utf-8")).get("config") != config:
+        raise Bad("the backup of the config could not be verified; nothing was removed")
+    return path
+
+
+def remove_one(store, kind, ident, lang):
+    """Turn one item off -> backup path or None. What may be touched comes from a scan made now, never from the file."""
+    errors = LEFT_ERRORS[lang]
+    if kind not in ("plugin", "mcp", "skill") or not ident:
+        raise Bad(errors["kind"])
+    if left_protected(store, kind, ident) or (kind == "plugin" and plugin_market(ident) == "synced"):
+        raise Bad(errors["protected"])
+    if not any(i["kind"] == kind and i["id"] == ident and i["action_type"] == "cli_remove" for i in remaining_items(store, lang)):
+        raise Bad(errors["unlisted"])
+    if store.dry:
+        return None
+    if kind == "skill":
+        on, off = parked_pair(store, "skills/" + ident)
+        if os.path.lexists(off):
+            raise Bad(errors["taken"])
+        store.move(on, off)
+        return None
+    prefix = claude_argv()
+    if not prefix:
+        raise Bad(errors["cli"])
+    if kind == "plugin":
+        plugin_call(prefix, "disable", ident)
+        state = plugin_state(prefix)[0]  # the state decides, not the exit code
+        if state is None or state.get(ident, {}).get("enabled"):
+            raise Bad(errors["same"])
+        return None
+    servers = mcp_servers(store)[0] or {}
+    if ident not in servers:
+        raise Bad(errors["unlisted"])
+    path = backup_server(store, ident, servers[ident])
+    run_claude(prefix, ["mcp", "remove", "--scope", "user", ident], env=cli_env(store))  # its output may echo the config
+    after = mcp_servers(store)[0]
+    if after is None or ident in after:
+        if after is not None and after[ident] == servers[ident]:
+            path.unlink()  # still configured: no second copy of its keys
+        raise Bad(errors["same"])
+    managed = load_managed(store)
+    if managed["mcp"].pop(ident, None) is not None:  # a server the user adds later under this name is theirs
+        save_managed(store, managed)
+    return path
+
+
+def remove_item(store, args):
+    lang, problem, saved = left_lang(args), None, None
+    try:
+        saved = remove_one(store, args.value, args.ident, lang)
+    except (Bad, OSError) as error:
+        problem = str(error)
+    left = scan_remaining(store, args)[0]
+    out = {"ok": problem is None, "items": left["items"]}
+    if problem:
+        out["problem"] = problem
+    elif left.get("problem"):
+        out["warning"] = left["problem"]  # the item is off; only the refresh is incomplete
+    if saved:
+        out["backup"] = str(saved)
+    return out, 1 if problem else 0
 
 
 CARD_KINDS = {"mcp": ("mcp", "MCP 서버", "MCP server"),
@@ -2418,14 +2756,15 @@ def payload(args):
 COMMANDS = {"status": status, "skills": skills, "push": push, "apply-moves": apply_moves, "revert-moves": revert_moves,
             "pop": pop, "skip": skip, "reset-plan": reset_plan, "set-mode": set_mode, "clear-mode": clear_mode,
             "plan-mode": plan_mode, "apply-plan": apply_plan, "undo-plan": undo_plan, "reset-exec": reset_exec,
-            "reset-to-default": reset_to_default, "verify": verify, "clear-pending": clear_pending,
+            "reset-to-default": reset_to_default, "scan-remaining": scan_remaining, "remove-item": remove_item, "verify": verify, "clear-pending": clear_pending,
             "render-cards": render_cards, "live-cards": live_cards, "cache-get": cache_get, "cache-put": cache_put, "clear-cache": clear_cache}
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=sorted(COMMANDS))
-    ap.add_argument("value", nargs="?", help="mode text or cache key")
+    ap.add_argument("value", nargs="?", help="mode text, cache key or (remove-item) kind")
+    ap.add_argument("ident", nargs="?", help="remove-item: id of the item")
     ap.add_argument("--mode", help="push: the mode being switched to (omit for a reset)")
     ap.add_argument("--file", help="read JSON from this file instead of stdin")
     ap.add_argument("--dry-run", action="store_true")

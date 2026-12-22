@@ -1,26 +1,35 @@
 {
 "marketplace": "claude-plugins-official",
 "checked": "2026-12-22",
-"needs_auth": ["github", "linear", "asana", "slack", "atlassian", "notion", "supabase", "sentry", "vercel", "figma", "exa", "tavily", "firecrawl", "sonarqube", "gitlab", "firebase", "terraform", "miro", "canva", "adobe-for-creativity", "superdesign"],
+"needs_auth": ["github", "linear", "asana", "slack", "atlassian", "notion", "supabase", "sentry", "vercel", "figma", "exa", "tavily", "firecrawl", "sonarqube", "gitlab", "firebase", "terraform", "miro", "canva", "adobe-for-creativity", "superdesign", "postman", "semgrep", "buildkite", "jfrog", "datadog", "growthbook", "posthog"],
 "languages": {"python": "pyright-lsp", "javascript": "typescript-lsp", "typescript": "typescript-lsp", "go": "gopls-lsp", "rust": "rust-analyzer-lsp", "java": "jdtls-lsp", "kotlin": "kotlin-lsp", "ruby": "ruby-lsp", "php": "php-lsp", "swift": "swift-lsp", "c/c++": "clangd-lsp", "csharp": "csharp-lsp"},
 "picks": {
 "coding": {
 "build": ["feature-dev", "superpowers"],
 "build/New screen or page": ["frontend-design", "modern-web-guidance"],
-"refactor": ["code-simplifier"],
+"build/API endpoint": ["postman"],
+"refactor": ["code-simplifier", "superpowers", "pr-review-toolkit"],
+"refactor/Upgrade a library or framework": ["code-modernization"],
+"refactor/Change module boundaries": ["code-modernization"],
 "review": ["code-review", "pr-review-toolkit", "security-guidance", "sonarqube"],
+"review/Security check": ["semgrep"],
 "design": ["feature-dev", "superpowers"],
-"ops": ["commit-commands", "sentry", "vercel"],
+"ops": [],
+"ops/CI pipeline": ["buildkite"],
+"ops/Packaging": ["jfrog"],
+"ops/Release preparation": ["commit-commands", "sentry"],
+"ops/Configuration and environment": ["vercel"],
+"ops/Logging and monitoring": ["sentry", "datadog"],
 "explain": ["explanatory-output-style"],
+"explain/Comments and docstrings": ["pr-review-toolkit"],
+"explain/README or developer guide": ["claude-md-management", "mintlify"],
 "debug": ["superpowers"],
-"test": ["superpowers", "pr-review-toolkit"],
 "debug/Crash or exception": ["sentry"],
 "debug/Performance regression": ["chrome-devtools-mcp"],
-"refactor/Upgrade a library or framework": ["code-modernization"],
-"refactor/Change module boundaries": ["code-modernization"]
+"test": ["superpowers", "pr-review-toolkit"]
 },
 "document": {
-"tech": ["claude-md-management", "mintlify"],
+"tech": ["mintlify"],
 "proposal/Roadmap": ["miro"],
 "notion": ["notion"],
 "report": [],
@@ -30,16 +39,28 @@
 "edit": [],
 "translate": [],
 "form": [],
-"mail/Announcement": ["slack"]
+"mail/Announcement": ["slack"],
+"tech/API reference": ["postman"],
+"edit/Check claims against sources": ["exa"]
 },
 "data": {
-"collect": ["firecrawl", "duckdb-skills"],
+"collect": [],
+"collect/CSV or Excel files": ["duckdb-skills"],
+"collect/Database query": ["duckdb-skills", "supabase"],
+"collect/API data": ["duckdb-skills", "postman"],
+"collect/Web page tables": ["firecrawl"],
+"collect/Log files": ["duckdb-skills", "datadog"],
+"collect/Merge several sources": ["duckdb-skills"],
 "model": ["huggingface-skills"],
 "sql": ["supabase", "data-engineering"],
-"auto": ["data-engineering"],
+"auto": [],
+"auto/Repeatable script": ["data-engineering", "duckdb-skills"],
+"auto/Scheduled report": ["data-engineering"],
+"auto/Export files": ["duckdb-skills"],
 "clean": ["duckdb-skills"],
 "explore": ["duckdb-skills"],
 "stats": [],
+"stats/A/B test": ["growthbook", "posthog"],
 "chart": []
 },
 "research": {
@@ -50,7 +71,7 @@
 "product": ["exa", "tavily"],
 "paper": ["exa"],
 "legal": ["exa", "tavily"],
-"decide": []
+"decide": ["exa", "tavily"]
 },
 "design": {
 "web": ["frontend-design", "figma"],
@@ -65,14 +86,27 @@
 },
 "mcp": {
 "coding": {
-"build": ["context7"],
-"debug": ["playwright"],
+"build": ["context7", "serena"],
+"debug": ["context7", "serena"],
+"debug/Crash or exception": ["playwright"],
+"debug/Wrong output": ["playwright"],
+"debug/Flaky or intermittent bug": ["playwright"],
 "refactor": ["serena"],
-"test": ["playwright"],
+"test": ["context7", "serena"],
+"test/End-to-end tests": ["playwright"],
+"test/Reproduce a bug as a test": ["playwright"],
 "review": ["github", "gitlab"],
 "design": ["context7"],
-"ops": ["github", "terraform", "firebase"],
-"explain": ["serena", "context7"]
+"ops": [],
+"ops/CI pipeline": ["github", "gitlab", "context7"],
+"ops/Packaging": ["github", "gitlab", "context7"],
+"ops/Containers": ["context7"],
+"ops/Release preparation": ["github", "gitlab"],
+"ops/Configuration and environment": ["terraform", "firebase", "context7"],
+"ops/Logging and monitoring": ["context7"],
+"explain": ["serena"],
+"explain/Comments and docstrings": ["context7"],
+"explain/README or developer guide": ["context7"]
 },
 "document": {
 "report/Project status report": ["linear"],
@@ -84,17 +118,20 @@
 "edit": [],
 "translate": [],
 "form": [],
-"notion": []
+"notion": [],
+"tech/Release notes": ["github"]
 },
 "data": {
-"collect": ["playwright"],
-"auto": ["github"],
+"collect": [],
+"auto": [],
 "clean": [],
 "explore": [],
 "stats": [],
 "model": [],
 "chart": [],
-"sql": []
+"sql": [],
+"collect/API data": ["context7"],
+"collect/Web page tables": ["playwright"]
 },
 "research": {
 "tech": ["context7", "github"],
@@ -119,17 +156,18 @@
 },
 "skills": {
 "coding": {
-"build": ["build-mcp-server"],
-"design": ["playground"],
-"explain": ["claude-automation-recommender"],
+"build": [],
+"design": [],
+"explain": [],
 "debug": [],
 "refactor": [],
 "test": [],
 "review": [],
-"ops": []
+"ops": [],
+"build/External service integration": ["build-mcp-server"]
 },
 "document": {
-"report": ["project-artifact"],
+"report": [],
 "proposal": [],
 "tech": [],
 "mail": [],
@@ -137,17 +175,20 @@
 "edit": [],
 "translate": [],
 "form": [],
-"notion": []
+"notion": [],
+"report/Weekly or monthly report": ["project-artifact"],
+"report/Project status report": ["project-artifact"]
 },
 "data": {
-"explore": ["playground"],
-"chart": ["playground"],
-"auto": ["skill-creator"],
+"explore": [],
+"chart": [],
+"auto": [],
 "collect": [],
 "clean": [],
 "stats": [],
 "model": [],
-"sql": []
+"sql": [],
+"auto/Repeatable script": ["skill-creator"]
 },
 "research": {
 "market": [],
@@ -226,7 +267,8 @@
 "what": "발표 자료(PowerPoint)를 만들고 고치는 스킬",
 "login": null,
 "match": {
-"document": ["slides", "proposal"]
+"document": ["slides", "proposal", "report/Result report", "report/Executive summary"],
+"data": ["auto/Result write-up"]
 }
 },
 "docx": {
@@ -238,7 +280,9 @@
 "what": "Word 문서를 만들고 고치는 스킬 (별 수는 저장소 전체 기준)",
 "login": null,
 "match": {
-"document": ["report", "proposal", "edit", "translate", "form"]
+"document": ["report", "proposal", "edit", "translate", "form", "tech", "slides/Speaker notes"],
+"data": ["auto/Result write-up", "auto/Export files"],
+"research": ["decide/Recommendation"]
 }
 },
 "pdf": {
@@ -250,9 +294,10 @@
 "what": "PDF 를 만들고 읽고 합치는 스킬",
 "login": null,
 "match": {
-"document": ["report", "proposal", "slides", "form"],
+"document": ["report", "proposal", "slides", "form", "translate", "edit/Check claims against sources"],
 "design": ["print"],
-"research": ["decide", "paper"]
+"research": ["paper"],
+"data": ["auto/Result write-up", "auto/Export files"]
 }
 },
 "xlsx": {
@@ -264,9 +309,9 @@
 "what": "엑셀 파일을 만들고 계산·분석하는 스킬",
 "login": null,
 "match": {
-"data": ["collect", "clean", "explore", "chart", "auto"],
-"research": ["decide"],
-"document": ["proposal/Quote or estimate"]
+"data": ["collect/CSV or Excel files", "collect/Merge several sources", "clean", "explore", "chart", "auto/Repeatable script", "auto/Spreadsheet formulas", "auto/Scheduled report", "auto/Export files"],
+"research": ["decide/Compare options", "decide/Cost estimate", "decide/Risk analysis"],
+"document": ["proposal/Quote or estimate", "translate/Glossary", "translate/Localization", "edit/Consistent terminology"]
 }
 },
 "doc-coauthoring": {
@@ -278,7 +323,8 @@
 "what": "문서를 단계별로 함께 쓰는 스킬",
 "login": null,
 "match": {
-"document": ["proposal", "tech", "edit"]
+"document": ["proposal", "tech", "edit", "report/Incident report", "report/Meeting minutes", "slides/Outline", "slides/Slide text", "slides/Speaker notes", "form/Terms or policy"],
+"coding": ["explain/README or developer guide"]
 }
 },
 "internal-comms": {
@@ -290,7 +336,8 @@
 "what": "사내 보고·공지 글을 정해진 형식으로 쓰는 스킬",
 "login": null,
 "match": {
-"document": ["report", "mail"]
+"document": ["report", "mail"],
+"data": ["auto/Result write-up"]
 }
 },
 "canvas-design": {
@@ -303,7 +350,7 @@
 "login": null,
 "match": {
 "design": ["print", "brand", "social", "art"],
-"document": ["slides"]
+"document": ["slides/Slide text", "slides/Pitch deck", "slides/Training material"]
 }
 },
 "theme-factory": {
@@ -315,7 +362,8 @@
 "what": "색과 글꼴 테마를 만들어 적용하는 스킬",
 "login": null,
 "match": {
-"design": ["brand", "system"]
+"design": ["brand", "system"],
+"document": ["slides/Pitch deck", "slides/Training material"]
 }
 },
 "algorithmic-art": {
@@ -351,7 +399,7 @@
 "what": "Playwright 로 웹앱 화면을 시험하는 스킬",
 "login": null,
 "match": {
-"coding": ["test", "debug"],
+"coding": ["test/End-to-end tests", "test/Reproduce a bug as a test", "debug/Crash or exception", "debug/Wrong output", "debug/Flaky or intermittent bug"],
 "design": ["proto"]
 }
 },
@@ -437,7 +485,6 @@
 "what": "과학 분석·논문 작업 스킬 모음",
 "login": null,
 "match": {
-"data": ["stats", "model"],
 "research": ["paper"]
 }
 },
@@ -474,8 +521,8 @@
 "what": "Mermaid 다이어그램·로드맵을 그려 주는 MCP 서버",
 "login": null,
 "match": {
-"document": ["proposal", "slides", "tech/Design document"],
-"coding": ["design"],
+"document": ["proposal", "slides/Outline", "slides/Pitch deck", "slides/Training material", "tech/Design document"],
+"coding": ["design", "explain/Explain the codebase", "explain/Trace a flow"],
 "design": ["art/Infographics and diagrams"]
 }
 },
@@ -525,7 +572,7 @@
 "what": "Jupyter 노트북을 실행·편집하는 MCP 서버",
 "login": "Jupyter 서버 토큰이 필요합니다.",
 "match": {
-"data": ["clean", "explore", "stats", "model", "auto/Notebook cleanup", "chart"]
+"data": ["clean", "explore", "stats", "model", "chart", "collect/Log files", "collect/Merge several sources", "auto/Notebook cleanup", "auto/Repeatable script"]
 }
 },
 "excel-mcp-server": {
@@ -537,7 +584,9 @@
 "what": "Excel 파일을 읽고 쓰는 MCP 서버",
 "login": null,
 "match": {
-"data": ["collect/CSV or Excel files", "clean", "auto/Spreadsheet formulas"]
+"data": ["collect/CSV or Excel files", "collect/Merge several sources", "clean", "auto/Spreadsheet formulas", "chart/Table formatting"],
+"document": ["proposal/Quote or estimate"],
+"research": ["decide/Cost estimate"]
 }
 },
 "korean-law-mcp": {
@@ -549,7 +598,8 @@
 "what": "한국 법령·판례를 검색하는 MCP 서버",
 "login": "법제처 API 키가 필요할 수 있습니다.",
 "match": {
-"research": ["legal"]
+"research": ["legal"],
+"document": ["form/Contract draft", "form/Terms or policy", "form/Internal rules"]
 }
 },
 "deepl-mcp-server": {
@@ -610,7 +660,586 @@
 "what": "Brave 검색 API 로 웹을 검색하는 MCP 서버",
 "login": "Brave Search API 키가 필요합니다.",
 "match": {
-"research": ["market", "tech", "fact", "legal", "product", "topic"]
+"research": ["market", "tech", "fact", "legal", "product", "topic", "decide"],
+"document": ["edit/Check claims against sources"]
+}
+},
+"ast-grep-mcp": {
+"type": "MCP",
+"url": "https://github.com/ast-grep/ast-grep-mcp",
+"repo": "ast-grep/ast-grep-mcp",
+"stars": 511,
+"official": true,
+"what": "코드 구조(AST) 패턴으로 코드를 검색하는 ast-grep 공식 MCP 서버",
+"login": null,
+"match": {
+"coding": ["refactor", "explain/Find where something happens", "explain/Trace a flow"]
+}
+},
+"ast-grep-skill": {
+"type": "외부스킬",
+"url": "https://github.com/ast-grep/agent-skill",
+"repo": "ast-grep/agent-skill",
+"stars": 920,
+"official": true,
+"what": "구조 기반 코드 검색·일괄 변경 규칙을 작성하는 ast-grep 공식 스킬",
+"login": null,
+"match": {
+"coding": ["refactor", "explain/Find where something happens"]
+}
+},
+"repomix": {
+"type": "MCP",
+"url": "https://github.com/yamadashy/repomix",
+"repo": "yamadashy/repomix",
+"stars": 30055,
+"official": false,
+"what": "저장소 전체를 AI 가 읽기 좋은 한 파일로 묶는 도구(MCP 서버 포함)",
+"login": null,
+"match": {
+"coding": ["explain/Explain the codebase"]
+}
+},
+"kubernetes-mcp-server": {
+"type": "MCP",
+"url": "https://github.com/containers/kubernetes-mcp-server",
+"repo": "containers/kubernetes-mcp-server",
+"stars": 2349,
+"official": false,
+"what": "Kubernetes 의 파드·로그·리소스를 조회하고 다루는 MCP 서버",
+"login": "kubeconfig 접속 설정이 필요합니다.",
+"match": {
+"coding": ["ops/Containers"]
+}
+},
+"docker-hub-mcp": {
+"type": "MCP",
+"url": "https://github.com/docker/hub-mcp",
+"repo": "docker/hub-mcp",
+"stars": 173,
+"official": true,
+"what": "Docker Hub 의 이미지·태그를 검색하고 관리하는 Docker 공식 MCP 서버",
+"login": "개인 저장소를 다루려면 Docker Hub 토큰이 필요합니다.",
+"match": {
+"coding": ["ops/Containers"]
+}
+},
+"devcontainer-setup": {
+"type": "외부스킬",
+"url": "https://github.com/trailofbits/skills/tree/main/plugins/devcontainer-setup",
+"repo": "trailofbits/skills",
+"stars": 9083,
+"official": false,
+"what": "격리된 개발 컨테이너(devcontainer) 설정을 만드는 Trail of Bits 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"coding": ["ops/Containers"]
+}
+},
+"property-based-testing": {
+"type": "외부스킬",
+"url": "https://github.com/trailofbits/skills/tree/main/plugins/property-based-testing",
+"repo": "trailofbits/skills",
+"stars": 9083,
+"official": false,
+"what": "입력을 자동 생성해 성질을 검사하는 테스트를 설계하는 Trail of Bits 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"coding": ["test/Unit tests", "test/Fill coverage gaps"]
+}
+},
+"mutation-testing": {
+"type": "외부스킬",
+"url": "https://github.com/trailofbits/skills/tree/main/plugins/mutation-testing",
+"repo": "trailofbits/skills",
+"stars": 9083,
+"official": false,
+"what": "코드를 일부러 바꿔 테스트가 놓치는 곳을 찾는 Trail of Bits 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"coding": ["test/Unit tests", "test/Fill coverage gaps"]
+}
+},
+"mcp-grafana": {
+"type": "MCP",
+"url": "https://github.com/grafana/mcp-grafana",
+"repo": "grafana/mcp-grafana",
+"stars": 3809,
+"official": true,
+"what": "Grafana 의 대시보드·로그·지표를 조회하는 공식 MCP 서버",
+"login": "Grafana 접근 토큰이 필요합니다.",
+"match": {
+"coding": ["ops/Logging and monitoring", "debug/Performance regression"],
+"data": ["collect/Log files", "chart/Dashboard"]
+}
+},
+"gws-gmail": {
+"type": "외부스킬",
+"url": "https://github.com/googleworkspace/cli/tree/main/skills/gws-gmail",
+"repo": "googleworkspace/cli",
+"stars": 32861,
+"official": false,
+"what": "Google Workspace CLI 로 Gmail 메일을 읽고 쓰는 스킬 (별 수는 저장소 전체 기준)",
+"login": "Google 계정 OAuth 로그인이 필요합니다.",
+"match": {
+"document": ["mail"]
+}
+},
+"google-workspace-mcp": {
+"type": "MCP",
+"url": "https://github.com/taylorwilsdon/google_workspace_mcp",
+"repo": "taylorwilsdon/google_workspace_mcp",
+"stars": 3687,
+"official": false,
+"what": "Gmail·문서·시트 등 Google Workspace 를 다루는 MCP 서버",
+"login": "Google OAuth 클라이언트 설정이 필요합니다.",
+"match": {
+"document": ["mail"],
+"data": ["auto/Spreadsheet formulas"]
+}
+},
+"ms-365-mcp-server": {
+"type": "MCP",
+"url": "https://github.com/Softeria/ms-365-mcp-server",
+"repo": "Softeria/ms-365-mcp-server",
+"stars": 1228,
+"official": false,
+"what": "Outlook 메일 등 Microsoft 365 를 다루는 MCP 서버",
+"login": "Microsoft 계정 로그인이 필요합니다.",
+"match": {
+"document": ["mail"]
+}
+},
+"korean-spell-check": {
+"type": "외부스킬",
+"url": "https://github.com/NomaDamas/k-skill/tree/main/korean-spell-check",
+"repo": "NomaDamas/k-skill",
+"stars": 8745,
+"official": false,
+"what": "한국어 맞춤법·띄어쓰기를 검사하는 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"document": ["edit/Proofreading"]
+}
+},
+"korean-character-count": {
+"type": "외부스킬",
+"url": "https://github.com/NomaDamas/k-skill/tree/main/korean-character-count",
+"repo": "NomaDamas/k-skill",
+"stars": 8745,
+"official": false,
+"what": "한국어 글의 글자 수를 세어 분량 제한을 맞추게 돕는 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"document": ["edit/Shorten"]
+}
+},
+"im-not-ai": {
+"type": "외부스킬",
+"url": "https://github.com/epoko77-ai/im-not-ai",
+"repo": "epoko77-ai/im-not-ai",
+"stars": 7160,
+"official": false,
+"what": "AI 티가 나는 한국어 글을 사람 글처럼 다듬는 윤문 스킬",
+"login": null,
+"match": {
+"document": ["edit/Proofreading", "edit/Change tone"]
+}
+},
+"humanizer": {
+"type": "외부스킬",
+"url": "https://github.com/blader/humanizer",
+"repo": "blader/humanizer",
+"stars": 83319,
+"official": false,
+"what": "글에서 AI 가 쓴 듯한 표현을 걷어내는 스킬(영어 중심)",
+"login": null,
+"match": {
+"document": ["edit/Change tone"]
+}
+},
+"stop-slop": {
+"type": "외부스킬",
+"url": "https://github.com/hardikpandya/stop-slop",
+"repo": "hardikpandya/stop-slop",
+"stars": 19770,
+"official": false,
+"what": "군더더기와 상투적인 AI 문체를 덜어내는 스킬(영어 중심)",
+"login": null,
+"match": {
+"document": ["edit/Shorten", "edit/Change tone"]
+}
+},
+"lara-mcp": {
+"type": "MCP",
+"url": "https://github.com/translated/lara-mcp",
+"repo": "translated/lara-mcp",
+"stars": 100,
+"official": true,
+"what": "Lara 번역 공식 MCP 서버: 번역·번역 메모리·용어집",
+"login": "Lara API 키가 필요합니다.",
+"match": {
+"document": ["translate", "edit/Consistent terminology"]
+}
+},
+"baoyu-translate": {
+"type": "외부스킬",
+"url": "https://github.com/JimLiu/baoyu-skills/tree/main/skills/baoyu-translate",
+"repo": "JimLiu/baoyu-skills",
+"stars": 28616,
+"official": false,
+"what": "용어집을 반영해 긴 글을 번역하는 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"document": ["translate"]
+}
+},
+"lingo-dev": {
+"type": "MCP",
+"url": "https://github.com/lingodotdev/lingo.dev",
+"repo": "lingodotdev/lingo.dev",
+"stars": 5397,
+"official": true,
+"what": "앱·문서의 다국어 현지화를 자동화하는 Lingo.dev 도구(MCP 연동)",
+"login": "Lingo.dev 계정이 필요할 수 있습니다.",
+"match": {
+"document": ["translate/Localization"]
+}
+},
+"kordoc": {
+"type": "MCP",
+"url": "https://github.com/chrisryugj/kordoc",
+"repo": "chrisryugj/kordoc",
+"stars": 3373,
+"official": false,
+"what": "한글(HWP·HWPX) 공문서와 PDF·오피스 문서를 읽고 HWPX 를 만드는 도구(MCP 포함)",
+"login": null,
+"match": {
+"document": ["form"]
+}
+},
+"hwp": {
+"type": "외부스킬",
+"url": "https://github.com/NomaDamas/k-skill/tree/main/hwp",
+"repo": "NomaDamas/k-skill",
+"stars": 8745,
+"official": false,
+"what": "한글(HWP) 문서를 읽고 변환·편집하는 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"document": ["form/Official letter", "form/Internal rules", "form/Application or resume"]
+}
+},
+"review-contract": {
+"type": "외부스킬",
+"url": "https://github.com/anthropics/knowledge-work-plugins/tree/main/legal/skills/review-contract",
+"repo": "anthropics/knowledge-work-plugins",
+"stars": 38531,
+"official": true,
+"what": "계약서 조항을 검토하고 수정안을 제시하는 Anthropic 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"document": ["form/Contract draft"]
+}
+},
+"korean-privacy-terms": {
+"type": "외부스킬",
+"url": "https://github.com/NomaDamas/k-skill/tree/main/korean-privacy-terms",
+"repo": "NomaDamas/k-skill",
+"stars": 8745,
+"official": false,
+"what": "한국 법 기준의 개인정보처리방침·약관 작성을 돕는 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"document": ["form/Terms or policy"]
+}
+},
+"rendercv-skill": {
+"type": "외부스킬",
+"url": "https://github.com/rendercv/rendercv-skill",
+"repo": "rendercv/rendercv-skill",
+"stars": 30,
+"official": true,
+"what": "RenderCV 로 이력서를 PDF 로 만드는 공식 스킬",
+"login": null,
+"match": {
+"document": ["form/Application or resume"]
+}
+},
+"notion-skills": {
+"type": "외부스킬",
+"url": "https://github.com/makenotion/skills",
+"repo": "makenotion/skills",
+"stars": 195,
+"official": true,
+"what": "Notion 작업 절차를 담은 Notion 공식 스킬 모음",
+"login": "Notion 연결(로그인)이 필요합니다.",
+"match": {
+"document": ["notion"]
+}
+},
+"mcp-notion-server": {
+"type": "MCP",
+"url": "https://github.com/suekou/mcp-notion-server",
+"repo": "suekou/mcp-notion-server",
+"stars": 924,
+"official": false,
+"what": "Notion 페이지·데이터베이스를 읽고 쓰는 MCP 서버",
+"login": "Notion 통합 토큰이 필요합니다.",
+"match": {
+"document": ["notion"]
+}
+},
+"markitdown": {
+"type": "MCP",
+"url": "https://github.com/microsoft/markitdown",
+"repo": "microsoft/markitdown",
+"stars": 203421,
+"official": true,
+"what": "엑셀·CSV·HTML·PDF 를 Markdown 표와 글로 바꾸는 Microsoft 도구(MCP 서버 포함)",
+"login": null,
+"match": {
+"data": ["collect/CSV or Excel files", "collect/Web page tables"]
+}
+},
+"fetch": {
+"type": "MCP",
+"url": "https://github.com/modelcontextprotocol/servers/tree/main/src/fetch",
+"repo": "modelcontextprotocol/servers",
+"stars": 93069,
+"official": true,
+"what": "웹 주소의 페이지나 API 응답을 가져오는 MCP 참조 서버 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"data": ["collect/API data", "collect/Web page tables"]
+}
+},
+"explore-data": {
+"type": "외부스킬",
+"url": "https://github.com/anthropics/knowledge-work-plugins/tree/main/data/skills/explore-data",
+"repo": "anthropics/knowledge-work-plugins",
+"stars": 38531,
+"official": true,
+"what": "데이터셋의 구조·품질·분포를 파악하는 Anthropic 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"data": ["explore"]
+}
+},
+"statistical-analysis": {
+"type": "외부스킬",
+"url": "https://github.com/anthropics/knowledge-work-plugins/tree/main/data/skills/statistical-analysis",
+"repo": "anthropics/knowledge-work-plugins",
+"stars": 38531,
+"official": true,
+"what": "기술 통계·추세·검정을 해석까지 안내하는 Anthropic 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"data": ["stats"]
+}
+},
+"scientific-statistical-analysis": {
+"type": "외부스킬",
+"url": "https://github.com/K-Dense-AI/scientific-agent-skills/tree/main/skills/statistical-analysis",
+"repo": "K-Dense-AI/scientific-agent-skills",
+"stars": 61282,
+"official": false,
+"what": "검정 방법 선택·가정 확인·결과 보고를 돕는 통계 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"data": ["stats"]
+}
+},
+"statsmodels": {
+"type": "외부스킬",
+"url": "https://github.com/K-Dense-AI/scientific-agent-skills/tree/main/skills/statsmodels",
+"repo": "K-Dense-AI/scientific-agent-skills",
+"stars": 61282,
+"official": false,
+"what": "statsmodels 로 회귀·검정·시계열 모형을 적합하는 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"data": ["stats/Hypothesis test", "stats/Regression", "stats/Confidence intervals", "model/Numeric prediction", "model/Time series forecast"]
+}
+},
+"statistical-power": {
+"type": "외부스킬",
+"url": "https://github.com/K-Dense-AI/scientific-agent-skills/tree/main/skills/statistical-power",
+"repo": "K-Dense-AI/scientific-agent-skills",
+"stars": 61282,
+"official": false,
+"what": "검정력 분석으로 필요한 표본 크기를 계산하는 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"data": ["stats/Sample size", "stats/A/B test"]
+}
+},
+"scikit-learn": {
+"type": "외부스킬",
+"url": "https://github.com/K-Dense-AI/scientific-agent-skills/tree/main/skills/scikit-learn",
+"repo": "K-Dense-AI/scientific-agent-skills",
+"stars": 61282,
+"official": false,
+"what": "scikit-learn 으로 분류·회귀·군집 모델을 만들고 평가하는 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"data": ["model/Classification", "model/Numeric prediction", "model/Clustering", "model/Model evaluation", "model/Feature engineering"]
+}
+},
+"shap": {
+"type": "외부스킬",
+"url": "https://github.com/K-Dense-AI/scientific-agent-skills/tree/main/skills/shap",
+"repo": "K-Dense-AI/scientific-agent-skills",
+"stars": 61282,
+"official": false,
+"what": "SHAP 값으로 모델이 어떤 특성에 기대는지 설명하는 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"data": ["model/Classification", "model/Numeric prediction", "model/Model evaluation", "model/Feature engineering"]
+}
+},
+"umap-learn": {
+"type": "외부스킬",
+"url": "https://github.com/K-Dense-AI/scientific-agent-skills/tree/main/skills/umap-learn",
+"repo": "K-Dense-AI/scientific-agent-skills",
+"stars": 61282,
+"official": false,
+"what": "UMAP 으로 차원을 줄여 군집과 특성을 살피는 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"data": ["model/Clustering", "model/Feature engineering"]
+}
+},
+"timesfm-forecasting": {
+"type": "외부스킬",
+"url": "https://github.com/K-Dense-AI/scientific-agent-skills/tree/main/skills/timesfm-forecasting",
+"repo": "K-Dense-AI/scientific-agent-skills",
+"stars": 61282,
+"official": false,
+"what": "TimesFM 사전학습 모델로 시계열을 예측하는 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"data": ["model/Time series forecast"]
+}
+},
+"aeon": {
+"type": "외부스킬",
+"url": "https://github.com/K-Dense-AI/scientific-agent-skills/tree/main/skills/aeon",
+"repo": "K-Dense-AI/scientific-agent-skills",
+"stars": 61282,
+"official": false,
+"what": "aeon 으로 시계열 분류·예측·이상 탐지를 하는 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"data": ["model/Time series forecast"]
+}
+},
+"create-viz": {
+"type": "외부스킬",
+"url": "https://github.com/anthropics/knowledge-work-plugins/tree/main/data/skills/create-viz",
+"repo": "anthropics/knowledge-work-plugins",
+"stars": 38531,
+"official": true,
+"what": "Python 으로 목적에 맞는 차트를 그리는 Anthropic 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"data": ["chart/Line or bar chart", "chart/Scatter or distribution plot", "chart/Publication figure"]
+}
+},
+"data-visualization": {
+"type": "외부스킬",
+"url": "https://github.com/anthropics/knowledge-work-plugins/tree/main/data/skills/data-visualization",
+"repo": "anthropics/knowledge-work-plugins",
+"stars": 38531,
+"official": true,
+"what": "차트 종류 선택과 디자인 원칙을 안내하는 Anthropic 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"data": ["chart"]
+}
+},
+"build-dashboard": {
+"type": "외부스킬",
+"url": "https://github.com/anthropics/knowledge-work-plugins/tree/main/data/skills/build-dashboard",
+"repo": "anthropics/knowledge-work-plugins",
+"stars": 38531,
+"official": true,
+"what": "필터와 차트가 있는 HTML 대시보드를 만드는 Anthropic 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"data": ["chart/Dashboard"]
+}
+},
+"scientific-visualization": {
+"type": "외부스킬",
+"url": "https://github.com/K-Dense-AI/scientific-agent-skills/tree/main/skills/scientific-visualization",
+"repo": "K-Dense-AI/scientific-agent-skills",
+"stars": 61282,
+"official": false,
+"what": "논문·보고서용 그림을 규격에 맞게 만드는 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"data": ["chart/Publication figure", "chart/Scatter or distribution plot"]
+}
+},
+"marimo-notebook": {
+"type": "외부스킬",
+"url": "https://github.com/marimo-team/skills/tree/main/skills/marimo-notebook",
+"repo": "marimo-team/skills",
+"stars": 181,
+"official": true,
+"what": "재현 가능한 marimo 노트북을 작성하는 공식 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"data": ["auto/Notebook cleanup"]
+}
+},
+"jupyter-to-marimo": {
+"type": "외부스킬",
+"url": "https://github.com/marimo-team/skills/tree/main/skills/jupyter-to-marimo",
+"repo": "marimo-team/skills",
+"stars": 181,
+"official": true,
+"what": "Jupyter 노트북을 marimo 로 옮겨 정리하는 공식 스킬 (별 수는 저장소 전체 기준)",
+"login": null,
+"match": {
+"data": ["auto/Notebook cleanup"]
+}
+},
+"gws-sheets": {
+"type": "외부스킬",
+"url": "https://github.com/googleworkspace/cli/tree/main/skills/gws-sheets",
+"repo": "googleworkspace/cli",
+"stars": 32861,
+"official": false,
+"what": "Google Workspace CLI 로 스프레드시트를 읽고 쓰는 스킬 (별 수는 저장소 전체 기준)",
+"login": "Google 계정 OAuth 로그인이 필요합니다.",
+"match": {
+"data": ["auto/Spreadsheet formulas"]
+}
+},
+"n8n-mcp": {
+"type": "MCP",
+"url": "https://github.com/czlonkowski/n8n-mcp",
+"repo": "czlonkowski/n8n-mcp",
+"stars": 23439,
+"official": false,
+"what": "n8n 자동화 흐름(예약 실행 포함)을 만들고 점검하는 MCP 서버",
+"login": "흐름을 직접 배포하려면 n8n API 키가 필요합니다.",
+"match": {
+"data": ["auto/Scheduled report", "auto/Repeatable script"]
+}
+},
+"wikipedia-mcp": {
+"type": "MCP",
+"url": "https://github.com/Rudra-ravi/wikipedia-mcp",
+"repo": "Rudra-ravi/wikipedia-mcp",
+"stars": 317,
+"official": false,
+"what": "위키백과 문서를 검색해 개요와 용어를 가져오는 MCP 서버",
+"login": null,
+"match": {
+"research": ["topic"]
 }
 }
 },
@@ -622,10 +1251,55 @@
 "playwright": {"npm": "@playwright/mcp"},
 "firebase": {"npm": "firebase-tools"}
 },
-"info": {
-"plugins": {"feature-dev": "기능 탐색·설계·구현·리뷰를 단계로 진행하는 플러그인", "code-simplifier": "동작을 유지하며 코드를 단순하게 다듬는 플러그인", "code-review": "변경 사항을 자동으로 리뷰하는 플러그인", "pr-review-toolkit": "PR을 관점별로 점검하는 리뷰 도구 모음", "security-guidance": "코드 작성 중 보안 위험을 알려 주는 플러그인", "sonarqube": "SonarQube 정적 분석 결과를 연결하는 플러그인", "frontend-design": "UI 디자인 방향을 잡아 주는 플러그인", "figma": "Figma 디자인 파일을 읽어 오는 플러그인", "commit-commands": "커밋·푸시·PR 작업 명령 모음", "sentry": "Sentry 오류 기록을 조회하는 플러그인", "vercel": "Vercel 배포를 다루는 플러그인", "explanatory-output-style": "구현 이유를 함께 설명하는 출력 스타일", "claude-md-management": "CLAUDE.md 점검·개선 플러그인", "notion": "Notion 페이지를 읽고 쓰는 플러그인", "firecrawl": "웹 페이지를 수집해 정리하는 플러그인", "huggingface-skills": "Hugging Face 모델·데이터셋 작업 스킬 모음", "supabase": "Supabase 데이터베이스를 다루는 플러그인", "data-engineering": "데이터 파이프라인·SQL 작업 플러그인", "superpowers": "브레인스토밍·테스트 주도 개발·체계적 디버깅 절차를 담은 스킬 모음 플러그인", "chrome-devtools-mcp": "Chrome 을 조작·검사하고 성능을 기록하는 플러그인", "code-modernization": "오래된 코드베이스의 현대화를 단계로 안내하는 플러그인", "duckdb-skills": "DuckDB 로 데이터 파일을 읽고 조회하는 플러그인", "slack": "Slack 메시지를 검색하고 읽는 플러그인", "exa": "Exa 웹 검색 플러그인", "tavily": "Tavily 웹 검색 플러그인", "modern-web-guidance": "최신 웹 개발 권장 방식을 알려 주는 Chrome 팀 플러그인", "mintlify": "Mintlify 문서 사이트를 만드는 플러그인", "miro": "Miro 보드를 읽고 다이어그램·로드맵을 만드는 플러그인", "canva": "Canva 디자인을 만들고 크기를 바꾸는 플러그인", "adobe-for-creativity": "Adobe 도구로 이미지 편집과 디자인 작업을 하는 플러그인", "superdesign": "Superdesign 캔버스에서 UI·마케팅 그래픽 시안을 만드는 플러그인"},
-"mcp": {"context7": "라이브러리의 최신 공식 문서를 조회하는 MCP 서버", "playwright": "브라우저를 조작해 화면 동작을 확인하는 MCP 서버", "serena": "코드 심볼 단위로 탐색·수정하는 MCP 서버", "github": "GitHub 저장소·이슈·PR을 다루는 MCP 서버", "gitlab": "GitLab 저장소·이슈·MR을 다루는 MCP 서버", "terraform": "Terraform 레지스트리·작업 공간을 조회하는 MCP 서버(Docker 필요)", "firebase": "Firebase 프로젝트를 다루는 MCP 서버", "linear": "Linear 이슈·진행 상황을 조회하는 MCP 서버"},
-"skills": {"build-mcp-server": "MCP 서버를 설계하고 만드는 절차 스킬", "playground": "설정을 눈으로 조정하는 단일 HTML 화면을 만드는 스킬", "claude-automation-recommender": "저장소를 분석해 훅·스킬·MCP를 추천하는 스킬", "project-artifact": "프로젝트 현황 페이지를 만드는 스킬", "skill-creator": "반복 작업을 스킬로 만들고 평가하는 스킬"},
-"local": {"coding": "code_map.py 로 코드 구조를 훑는 키트 스킬", "document": "doc_lint.py 로 문서를 점검하는 키트 스킬", "data": "data_profile.py 로 데이터를 먼저 살피는 키트 스킬", "research": "research_ledger.py 로 출처를 기록하는 키트 스킬", "design": "design_lint.py 로 SVG·CSS·토큰 파일을 점검하는 키트 스킬", "fix": "오류를 재현하고 고치는 키트 스킬", "check": "완료 전에 테스트와 변경을 확인하는 키트 스킬", "idea": "만들 것을 질문으로 구체화하는 키트 스킬", "hf-models": "Hugging Face 모델을 찾고 비교하는 키트 스킬", "pptx": "PowerPoint 파일을 만들고 고치는 스킬", "docx": "Word 문서를 만들고 고치는 스킬", "pdf": "PDF 를 만들고 읽는 스킬", "xlsx": "엑셀 파일을 만들고 분석하는 스킬", "deep-research": "여러 출처를 모아 검증하는 조사 스킬"}
-}
+"repos": {
+"feature-dev": ["anthropics/claude-plugins-official", 50383],
+"code-simplifier": ["anthropics/claude-plugins-official", 50383],
+"code-review": ["anthropics/claude-plugins-official", 50383],
+"pr-review-toolkit": ["anthropics/claude-plugins-official", 50383],
+"security-guidance": ["anthropics/claude-plugins-official", 50383],
+"frontend-design": ["anthropics/claude-plugins-official", 50383],
+"commit-commands": ["anthropics/claude-plugins-official", 50383],
+"explanatory-output-style": ["anthropics/claude-plugins-official", 50383],
+"claude-md-management": ["anthropics/claude-plugins-official", 50383],
+"code-modernization": ["anthropics/claude-plugins-official", 50383],
+"build-mcp-server": ["anthropics/claude-plugins-official", 50383],
+"playground": ["anthropics/claude-plugins-official", 50383],
+"project-artifact": ["anthropics/claude-plugins-official", 50383],
+"skill-creator": ["anthropics/claude-plugins-official", 50383],
+"superpowers": ["obra/superpowers", 341935],
+"modern-web-guidance": ["GoogleChrome/modern-web-guidance", 31362],
+"postman": ["postmanlabs/postman-plugin", 55],
+"sonarqube": ["SonarSource/sonarqube-agent-plugins", 120],
+"semgrep": ["semgrep/mcp-marketplace", 25],
+"buildkite": ["buildkite/skills", 22],
+"jfrog": ["jfrog/claude-plugin", 7],
+"sentry": ["getsentry/plugin-claude", 4],
+"datadog": ["datadog-labs/claude-code-plugin", 24],
+"vercel": ["vercel/vercel-plugin", 375],
+"mintlify": ["mintlify/mintlify-claude-plugin", 7],
+"chrome-devtools-mcp": ["ChromeDevTools/chrome-devtools-mcp", 64047],
+"miro": ["miroapp/miro-ai", 179],
+"notion": ["makenotion/claude-code-notion-plugin", 529],
+"slack": ["slackapi/slack-mcp-plugin", 186],
+"firecrawl": ["firecrawl/firecrawl-claude-plugin", 285],
+"duckdb-skills": ["duckdb/duckdb-skills", 634],
+"huggingface-skills": ["huggingface/skills", 11547],
+"supabase": ["supabase-community/supabase-plugin", 75],
+"data-engineering": ["astronomer/agents", 470],
+"growthbook": ["growthbook/skills", 33],
+"posthog": ["PostHog/ai-plugin", 109],
+"exa": ["exa-labs/exa-mcp-server", 5359],
+"tavily": ["tavily-ai/skills", 504],
+"figma": ["figma/mcp-server-guide", 2651],
+"canva": ["canva-sdks/canva-skills", 213],
+"adobe-for-creativity": ["adobe/skills", 352],
+"superdesign": ["superdesigndev/superdesign-skill", 1185],
+"context7": ["upstash/context7", 66790],
+"playwright": ["microsoft/playwright-mcp", 41321],
+"serena": ["oraios/serena", 32435],
+"github": ["github/github-mcp-server", 35461],
+"terraform": ["hashicorp/terraform-mcp-server", 1574],
+"firebase": ["firebase/firebase-tools", 4506]
+},
+"info": {"plugins": {"feature-dev": "기능 탐색·설계·구현·리뷰를 단계로 진행하는 플러그인", "code-simplifier": "동작을 유지하며 코드를 단순하게 다듬는 플러그인", "code-review": "변경 사항을 자동으로 리뷰하는 플러그인", "pr-review-toolkit": "PR을 관점별로 점검하는 리뷰 도구 모음", "security-guidance": "코드 작성 중 보안 위험을 알려 주는 플러그인", "sonarqube": "SonarQube 정적 분석 결과를 연결하는 플러그인", "frontend-design": "UI 디자인 방향을 잡아 주는 플러그인", "figma": "Figma 디자인 파일을 읽어 오는 플러그인", "commit-commands": "커밋·푸시·PR 작업 명령 모음", "sentry": "Sentry 오류 기록을 조회하는 플러그인", "vercel": "Vercel 배포를 다루는 플러그인", "explanatory-output-style": "구현 이유를 함께 설명하는 출력 스타일", "claude-md-management": "CLAUDE.md 점검·개선 플러그인", "notion": "Notion 페이지를 읽고 쓰는 플러그인", "firecrawl": "웹 페이지를 수집해 정리하는 플러그인", "huggingface-skills": "Hugging Face 모델·데이터셋 작업 스킬 모음", "supabase": "Supabase 데이터베이스를 다루는 플러그인", "data-engineering": "데이터 파이프라인·SQL 작업 플러그인", "superpowers": "브레인스토밍·테스트 주도 개발·체계적 디버깅 절차를 담은 스킬 모음 플러그인", "chrome-devtools-mcp": "Chrome 을 조작·검사하고 성능을 기록하는 플러그인", "code-modernization": "오래된 코드베이스의 현대화를 단계로 안내하는 플러그인", "duckdb-skills": "DuckDB 로 데이터 파일을 읽고 조회하는 플러그인", "slack": "Slack 메시지를 검색하고 읽는 플러그인", "exa": "Exa 웹 검색 플러그인", "tavily": "Tavily 웹 검색 플러그인", "modern-web-guidance": "최신 웹 개발 권장 방식을 알려 주는 Chrome 팀 플러그인", "mintlify": "Mintlify 문서 사이트를 만드는 플러그인", "miro": "Miro 보드를 읽고 다이어그램·로드맵을 만드는 플러그인", "canva": "Canva 디자인을 만들고 크기를 바꾸는 플러그인", "adobe-for-creativity": "Adobe 도구로 이미지 편집과 디자인 작업을 하는 플러그인", "superdesign": "Superdesign 캔버스에서 UI·마케팅 그래픽 시안을 만드는 플러그인", "postman": "Postman 으로 API 요청·명세·목 서버를 다루는 플러그인", "semgrep": "Semgrep 으로 코드의 보안 취약점을 찾는 플러그인", "buildkite": "Buildkite CI 파이프라인을 작성하고 점검하는 공식 스킬 플러그인", "jfrog": "JFrog Artifactory 의 패키지·빌드 산출물을 다루는 플러그인", "datadog": "Datadog 의 로그·지표·추적을 조회하는 플러그인", "growthbook": "GrowthBook 의 A/B 실험과 기능 플래그를 다루는 플러그인", "posthog": "PostHog 의 분석·A/B 실험 결과를 조회하는 플러그인"}, "mcp": {"context7": "라이브러리의 최신 공식 문서를 조회하는 MCP 서버", "playwright": "브라우저를 조작해 화면 동작을 확인하는 MCP 서버", "serena": "코드 심볼 단위로 탐색·수정하는 MCP 서버", "github": "GitHub 저장소·이슈·PR을 다루는 MCP 서버", "gitlab": "GitLab 저장소·이슈·MR을 다루는 MCP 서버", "terraform": "Terraform 레지스트리·작업 공간을 조회하는 MCP 서버(Docker 필요)", "firebase": "Firebase 프로젝트를 다루는 MCP 서버", "linear": "Linear 이슈·진행 상황을 조회하는 MCP 서버"}, "skills": {"build-mcp-server": "MCP 서버를 설계하고 만드는 절차 스킬", "playground": "설정을 눈으로 조정하는 단일 HTML 화면을 만드는 스킬", "claude-automation-recommender": "저장소를 분석해 훅·스킬·MCP를 추천하는 스킬", "project-artifact": "프로젝트 현황 페이지를 만드는 스킬", "skill-creator": "반복 작업을 스킬로 만들고 평가하는 스킬"}, "local": {"coding": "code_map.py 로 코드 구조를 훑는 키트 스킬", "document": "doc_lint.py 로 문서를 점검하는 키트 스킬", "data": "data_profile.py 로 데이터를 먼저 살피는 키트 스킬", "research": "research_ledger.py 로 출처를 기록하는 키트 스킬", "design": "design_lint.py 로 SVG·CSS·토큰 파일을 점검하는 키트 스킬", "fix": "오류를 재현하고 고치는 키트 스킬", "check": "완료 전에 테스트와 변경을 확인하는 키트 스킬", "idea": "만들 것을 질문으로 구체화하는 키트 스킬", "hf-models": "Hugging Face 모델을 찾고 비교하는 키트 스킬", "pptx": "PowerPoint 파일을 만들고 고치는 스킬", "docx": "Word 문서를 만들고 고치는 스킬", "pdf": "PDF 를 만들고 읽는 스킬", "xlsx": "엑셀 파일을 만들고 분석하는 스킬", "deep-research": "여러 출처를 모아 검증하는 조사 스킬"}}
 }

@@ -1,5 +1,6 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
+import type { RemainingItem } from '../types'
 
 // id, label, skill that switches to it, glow color, icon shapes (16x16, stroked)
 const MODES = [
@@ -30,10 +31,74 @@ function icon(shapes: string, color: string, lit: boolean) {
 
 const active = atom({ plugin: 'workbench-modebar', key: 'mode' } as const, 'default')
 
+const panel = atom({ plugin: 'workbench-modebar', key: 'panel' } as const, {
+  items: [] as RemainingItem[],
+  closed: false,
+  armed: '',
+  busy: '',
+  error: null as { key: string; text: string } | null,
+})
+
+const KINDS = { plugin: '플러그인', mcp: 'MCP', skill: '스킬', connector: '커넥터' } as const
+
+async function configDir($: any) {
+  const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
+  return (await $.env.get('CLAUDE_CONFIG_DIR')) ?? `${home}/.claude`
+}
+
+// Reads <config>/workbench-state/default-remaining.json. The content is data only.
+async function loadItems($: any) {
+  const dir = await configDir($)
+  let items: RemainingItem[] = []
+  try {
+    const text = String(await $.fs.read(`${dir}/workbench-state/default-remaining.json`))
+    const data = JSON.parse(text.replace(/^\uFEFF/, ''))
+    items = (data.items as any[]).filter(
+      i => i && typeof i.id === 'string' && typeof i.name === 'string' && Object.hasOwn(KINDS, i.kind),
+    )
+  } catch {
+    // no file, or not the expected JSON
+  }
+  await update($, panel, p => ({ ...p, items }))
+}
+
+const reopen = ($: any) => update($, panel, p => ({ ...p, closed: false }))
+
+// Runs mode_backup.py with an argv array (no shell), then re-reads the file.
+// `key` names the card an error belongs to; '' is the panel itself.
+async function runCli($: any, key: string, args: string[]) {
+  if ((await read($, panel)).busy) return
+  await update($, panel, p => ({ ...p, busy: key || '*', armed: '', error: null }))
+  let problem = ''
+  try {
+    const python = (await $.env.get('OS')) === 'Windows_NT' ? 'python' : 'python3'
+    const script = `${await configDir($)}/skills/mode-default/mode_backup.py`
+    const result = await $.process.run([python, script, ...args, '--lang', 'ko'], {
+      timeoutMs: 180000,
+      env: { PYTHONUTF8: '1' },
+    })
+    let out: any
+    try {
+      out = JSON.parse(result.stdout)
+    } catch {
+      // scan-remaining need not print JSON
+    }
+    if (result.exitCode !== 0 || out?.ok === false)
+      problem = String(out?.problem || out?.error || result.stderr.trim().split('\n').pop() || `exit ${result.exitCode}`)
+  } catch (error) {
+    problem = String((error as Error)?.message ?? error)
+  }
+  await loadItems($)
+  await update($, panel, p => ({
+    ...p,
+    busy: '',
+    error: problem ? { key, text: `실패: ${problem.slice(0, 200)}` } : null,
+  }))
+}
+
 // Reads <config>/mode; a missing file or unknown value is the default mode.
 async function refresh($: any) {
-  const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
-  const dir = (await $.env.get('CLAUDE_CONFIG_DIR')) ?? `${home}/.claude`
+  const dir = await configDir($)
   let mode = 'default'
   try {
     const text = String(await $.fs.read(`${dir}/mode`))
@@ -43,6 +108,7 @@ async function refresh($: any) {
     // no mode file
   }
   await update($, active, () => mode)
+  await loadItems($)
 }
 
 export const register: Register = on => {
@@ -56,15 +122,23 @@ export const register: Register = on => {
     return next(e)
   })
 
+  // A typed /mode-default or /기본 brings a closed panel back.
+  on('command.run', async ($, e, next) => {
+    if (e.command === 'mode-default' || e.command === '기본') await reopen($)
+    return next(e)
+  })
+
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e)
     const mode = await read($, active)
-    const { Box, Button, Text, Svg } = $.ui.resolve(e) as any
+    const view = await read($, panel)
+    const { Box, Button, Text, Svg, Link } = $.ui.resolve(e) as any
 
     // Light the pressed button at once; turn.complete re-reads the mode file.
     const press = async (id: string, skill: string) => {
       const before = await read($, active)
       await update($, active, () => id)
+      if (id === 'default') await reopen($)
       try {
         await $.command.run({ command: skill })
       } catch {
@@ -73,7 +147,76 @@ export const register: Register = on => {
       }
     }
 
-    return (
+    const action = (item: RemainingItem, key: string) => {
+      if (item.action_type === 'cli_remove') {
+        const verb = item.action === 'disable' ? '끄기' : '제거'
+        const armed = view.armed === key
+        return (
+          <Button
+            key={`act:${key}`}
+            label={view.busy === key ? '처리 중…' : armed ? `확인: ${verb}` : verb}
+            onPress={async () => {
+              // an id that looks like an option is never passed to the CLI
+              if (item.id.startsWith('-')) return
+              if ((await read($, panel)).armed !== key)
+                return void (await update($, panel, p => ({ ...p, armed: key })))
+              await runCli($, key, ['remove-item', item.kind, item.id])
+            }}
+          />
+        )
+      }
+      const command = item.command === '/mcp' || item.command === '/plugin' ? item.command.slice(1) : ''
+      const url = typeof item.url === 'string' && /^https:\/\/claude\.ai\/\S*$/.test(item.url) ? item.url : ''
+      return (
+        <Box flexDirection="row" gap="sm">
+          {item.action_type === 'open_url' && url ? <Link href={url} label="직접 끄기 ↗" /> : null}
+          {item.action_type === 'slash_cmd' && command ? (
+            <Button
+              key={`open:${key}`}
+              label="직접 끄기 ↗"
+              onPress={async () => {
+                try {
+                  await $.command.run({ command })
+                } catch {
+                  $.ui.toast(`/${command} 를 입력창에 직접 입력해 주세요.`)
+                }
+              }}
+            />
+          ) : null}
+          <Button
+            key={`done:${key}`}
+            label={view.busy === key ? '확인 중…' : '완료 확인 ✓'}
+            onPress={() => runCli($, key, ['scan-remaining'])}
+          />
+        </Box>
+      )
+    }
+
+    const card = (item: RemainingItem) => {
+      const key = `${item.kind}:${item.id}`
+      const svg = item.icon_svg
+      const drawable = e.surface !== 'terminal' && typeof svg === 'string' && svg.startsWith('<svg') && svg.length <= 131072
+      const color = /^#[0-9a-fA-F]{6}$/.test(item.color ?? '') ? item.color : undefined
+      return (
+        <Box key={key} flexDirection="column">
+          <Box flexDirection="row" alignItems="center" gap="sm">
+            {drawable ? (
+              <Svg source={svg} alt={String(item.icon_badge ?? item.kind)} width={18} height={18} />
+            ) : (
+              <Text>{String(item.icon_badge ?? '•')}</Text>
+            )}
+            <Text color={color}>{`[${KINDS[item.kind]}]`}</Text>
+            <Text bold>{item.name}</Text>
+            <Box flexGrow={1} />
+            {action(item, key)}
+          </Box>
+          <Text dimColor wrap="truncate-end">{String(item.description ?? '').replace(/\s+/g, ' ')}</Text>
+          {view.error?.key === key ? <Text color="error">{view.error.text}</Text> : null}
+        </Box>
+      )
+    }
+
+    const bar = (
       <Box gap="sm">
         {MODES.map(([id, label, skill, color, shapes]) => {
           const lit = id === mode
@@ -98,6 +241,23 @@ export const register: Register = on => {
             </Button>
           )
         })}
+      </Box>
+    )
+    if (view.closed || view.items.length === 0) return bar
+
+    return (
+      <Box flexDirection="column" gap="sm">
+        {bar}
+        <Box flexDirection="column" borderStyle="round" borderDimColor paddingX={1} gap="sm">
+          <Box flexDirection="row" gap="sm">
+            <Text bold>{`직접 해제/삭제가 필요한 항목 (${view.items.length}개)`}</Text>
+            <Box flexGrow={1} />
+            <Button key="refresh" label="모두 새로고침 ↻" onPress={() => runCli($, '', ['scan-remaining'])} />
+            <Button key="close" label="닫기 ✕" onPress={() => update($, panel, p => ({ ...p, closed: true, armed: '' }))} />
+          </Box>
+          {view.error?.key === '' ? <Text color="error">{view.error.text}</Text> : null}
+          {view.items.map(card)}
+        </Box>
       </Box>
     )
   })

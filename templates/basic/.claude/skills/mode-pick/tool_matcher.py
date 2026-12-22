@@ -165,6 +165,9 @@ def match(mode, names, project=None, allow=(), claude_dir="~/.claude", exclude=(
         return found
 
     def item(kind, name, tasks, what, first_party, extra, vouched=False):
+        repo = registry["repos"].get(name)
+        if repo:
+            extra = dict(extra, repo="https://github.com/%s" % repo[0], stars=repo[1], checked=registry["checked"])
         names_of = {name, extra.get("id", name)}
         return dict({"name": name, "type": kind, "third_party": not first_party,
                      "trust": OFFICIAL if first_party or vouched else POPULAR,

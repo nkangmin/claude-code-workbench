@@ -1,0 +1,178 @@
+"""What Default leaves on: default-remaining.json, scan-remaining and remove-item. Stub claude CLI, temp folders only."""
+import json
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_default_uninstall as base  # noqa: E402
+import test_mode_layers as layers  # noqa: E402
+
+sys.path.insert(0, str(layers.SCRIPT.parent))
+import catalog_render  # noqa: E402
+
+THIRD = "tool@some-market"
+FAKE = base.FAKE.replace('if args[0] == "mcp":', '''if args[:2] == ["mcp", "list"]:
+    if os.path.exists(os.path.join(home, "fail_mcp_list")):
+        sys.exit(1)
+    print("claude.ai Google Drive: https://drive.example/mcp - Connected")
+    print("plugin:x:y: https://x.example/mcp - Connected\\\\nmine: my-server - Connected")
+    sys.exit(0)
+if args[:2] == ["mcp", "remove"] and os.path.exists(os.path.join(home, "fail_mcp")):
+    sys.exit(1)
+if args[0] == "mcp":''', 1).replace("\\\\n", "\\n")
+FIELDS = {"id", "name", "kind", "scope", "action_type", "action", "description", "icon_svg", "icon_badge", "color"}
+
+
+class DefaultRemaining(unittest.TestCase):
+    write_json, skill = staticmethod(layers.Layers.write_json), staticmethod(layers.Layers.skill)
+    mb, servers, plugins, calls = (layers.Layers.mb, layers.Layers.servers, layers.Layers.plugins, layers.Layers.calls)
+
+    def setUp(self):
+        layers.Layers.setUp(self)
+        (self.fake / "claude.py").write_text(FAKE, encoding="utf-8")
+        self.write_json(self.fake / "plugins.json", [
+            {"id": "docs@mk", "scope": "user", "enabled": True, "description": "Write documents"},
+            {"id": "proj@mk", "scope": "project", "enabled": True},
+            {"id": "off@mk", "scope": "user", "enabled": False},
+            {"id": "slides@synced", "scope": "synced", "enabled": False},
+            {"id": "agents-md@builtin", "scope": "user", "enabled": True},
+            {"id": "workbench-modebar@inline", "scope": "session", "enabled": True},
+            {"id": "workbench@claude-code-workbench", "scope": "user", "enabled": True}])
+        self.skill(self.root / "skills" / "coding", "mode skill")
+        self.skill(self.root / "skills" / "synced", "claude.ai skills")
+
+    def file(self):
+        return json.loads((self.root / "workbench-state" / "default-remaining.json").read_text(encoding="utf-8"))
+
+    def ids(self, items=None):
+        return {(i["kind"], i["id"]) for i in (self.file()["items"] if items is None else items)}
+
+    def remove(self, *args, code=0):
+        got, out = self.mb("remove-item", *args)
+        self.assertEqual((got, out["ok"]), (code, code == 0), out)
+        self.assertEqual(self.ids(out["items"]), self.ids())
+        return out
+
+    def test_scan_lists_active_items_with_every_field(self):
+        code, out = self.mb("scan-remaining", "--lang", "ko")
+        self.assertEqual((code, out["items"]), (0, self.file()["items"]), out)
+        self.assertEqual(set(self.file()), {"version", "items"})
+        items = {i["id"]: i for i in out["items"]}
+        self.assertEqual({k: (i["kind"], i["action_type"], i["action"], i["scope"]) for k, i in items.items()}, {
+            "docs@mk": ("plugin", "cli_remove", "disable", "local_removable"),
+            "proj@mk": ("plugin", "slash_cmd", "disable", "account_manual"),
+            "slides@synced": ("plugin", "open_url", "disable", "account_manual"),
+            "Google Drive": ("connector", "open_url", "disable", "account_manual"),
+            "mine": ("mcp", "cli_remove", "remove", "local_removable"),
+            "pdf-maker": ("skill", "cli_remove", "disable", "local_removable")})
+        self.assertEqual(items["slides@synced"]["url"], "https://claude.ai/customize/plugins")
+        self.assertEqual(items["Google Drive"]["url"], "https://claude.ai/settings/connectors")
+        self.assertEqual(items["proj@mk"]["command"], "/plugin")
+        for item in items.values():
+            self.assertLessEqual(FIELDS, set(item))
+            self.assertTrue(catalog_render.svg_is_safe(item["icon_svg"]), item)
+            self.assertRegex(item["description"], "[가-힣]")
+            self.assertRegex(item["color"], "^#[0-9a-f]{6}$")
+            self.assertTrue(item["icon_badge"])
+        self.assertNotIn("mine-key", json.dumps(out))
+
+    def test_default_writes_the_file_clears_the_task_and_sets_the_mode(self):
+        task = self.root / "workbench-state" / "active-task.json"
+        for _ in range(2):  # also when everything is already at the baseline
+            self.write_json(task, {"mode": "coding"})
+            self.assertEqual(self.mb("reset-to-default", "--dry-run")[0], 0)
+            self.assertTrue(task.exists())
+            code, out = self.mb("reset-to-default")
+            self.assertEqual(code, 0, out)
+            self.assertFalse(task.exists())
+            self.assertEqual((self.root / "mode").read_text(encoding="utf-8").strip(), "default")
+            self.assertEqual(self.ids(), {("plugin", "proj@mk"), ("plugin", "slides@synced"),
+                                          ("connector", "Google Drive"), ("mcp", "mine")})
+            self.assertEqual(self.ids(out["remaining"]), self.ids())
+            (self.root / "workbench-state" / "default-remaining.json").unlink()
+            (self.root / "mode").unlink()
+        self.assertTrue(out["baseline"])
+
+    def test_dry_run_writes_no_file(self):
+        self.mb("reset-to-default", "--dry-run")
+        self.assertFalse((self.root / "workbench-state").exists())
+
+    def test_default_uninstalls_a_third_party_plugin_only_when_a_mode_installed_it(self):
+        self.write_json(self.fake / "plugins.json", [
+            {"id": THIRD, "scope": "user", "enabled": True}, {"id": "docs@mk", "scope": "user", "enabled": True}])
+        self.write_json(self.root / "plugins" / "installed_plugins.json", {"version": 2, "plugins": {
+            p: [{"scope": "user", "installedAt": "t1"}] for p in (THIRD, "docs@mk")}})
+        self.write_json(self.root / "workbench-state" / "managed.json", {"plugins": {
+            THIRD: {"enabledBefore": False, "installedByMode": True, "installedAt": "t1"},
+            "docs@mk": {"enabledBefore": False}}})
+        code, out = self.mb("reset-to-default")
+        self.assertEqual((code, out["verify"]["ok"]), (0, True), out)
+        self.assertEqual(self.plugins(), {"docs@mk": False})
+
+    def test_remove_plugin_only_disables_it(self):
+        self.remove("plugin", "docs@mk")
+        self.assertIs(self.plugins()["docs@mk"], False)
+        self.assertNotIn(("plugin", "docs@mk"), self.ids())
+
+    def test_remove_mcp_saves_the_config_first(self):
+        out = self.remove("mcp", "mine")
+        self.assertEqual(self.servers(), {})
+        saved = json.loads(Path(out["backup"]).read_text(encoding="utf-8"))
+        self.assertEqual((saved["name"], saved["config"]), ("mine", self.mine))
+        self.assertTrue(Path(out["backup"]).is_relative_to(self.root / "workbench-state"))
+        self.assertNotIn(("mcp", "mine"), self.ids())
+
+    def test_a_failed_mcp_removal_is_reported(self):
+        (self.fake / "fail_mcp").write_text("x", encoding="utf-8")
+        self.assertTrue(self.remove("mcp", "mine", code=1)["problem"])
+        self.assertEqual(self.servers(), {"mine": self.mine})
+        self.assertIn(("mcp", "mine"), self.ids())
+
+    def test_remove_skill_moves_it_and_never_overwrites(self):
+        self.remove("skill", "pdf-maker")
+        self.assertTrue((self.root / "skills-off" / "pdf-maker" / "SKILL.md").is_file())
+        self.assertNotIn(("skill", "pdf-maker"), self.ids())
+        self.skill(self.root / "skills" / "pdf-maker", "a newer copy")
+        self.remove("skill", "pdf-maker", code=1)
+        self.assertIn("newer", (self.root / "skills" / "pdf-maker" / "SKILL.md").read_text(encoding="utf-8"))
+        self.assertIn("Make PDF", (self.root / "skills-off" / "pdf-maker" / "SKILL.md").read_text(encoding="utf-8"))
+
+    def test_protected_and_unlisted_items_are_refused_whatever_the_file_says(self):
+        refused = [("plugin", "agents-md@builtin"), ("plugin", "workbench-modebar@inline"), ("plugin", "slides@synced"),
+                   ("plugin", "workbench@claude-code-workbench"), ("plugin", "proj@mk"), ("plugin", "off@mk"),
+                   ("plugin", "gone@mk"), ("skill", "coding"), ("skill", "synced"), ("skill", "../skills/pdf-maker"),
+                   ("mcp", "nope"), ("connector", "Google Drive"), ("agent", "x"), ("plugin",), ()]
+        forged = [{"kind": a[0], "id": a[1], "action_type": "cli_remove"} for a in refused if len(a) == 2]
+        before = self.plugins()
+        for args in refused:
+            with self.subTest(args=args):
+                self.write_json(self.root / "workbench-state" / "default-remaining.json", {"version": 1, "items": forged})
+                self.assertTrue(self.remove(*args, code=1)["problem"])
+        self.assertEqual((self.plugins(), self.servers()), (before, {"mine": self.mine}))
+        self.assertTrue((self.root / "skills" / "coding").is_dir() and (self.root / "skills" / "pdf-maker").is_dir())
+        self.assertEqual({tuple(c["args"][:2]) for c in self.calls()}, {("plugin", "list"), ("mcp", "list")})
+
+    def test_nothing_left_gives_an_empty_list(self):
+        (self.fake / "claude.py").write_text(FAKE.replace("claude.ai Google", "Google"), encoding="utf-8")
+        self.write_json(self.fake / "plugins.json", [])
+        self.write_json(self.root / ".claude.json", {})
+        self.assertEqual(self.mb("reset-to-default")[0], 0)
+        self.assertEqual(self.file(), {"version": 1, "items": []})
+
+    def test_an_unreadable_state_never_looks_like_nothing_left(self):
+        self.mb("scan-remaining")
+        before = self.file()
+        (self.fake / "fail_mcp_list").write_text("x", encoding="utf-8")
+        code, out = self.mb("scan-remaining")
+        self.assertEqual((code, out["ok"], self.file()), (1, False, before))
+        self.assertIn("warning", self.remove("plugin", "docs@mk"))
+        self.assertIn(("connector", "Google Drive"), self.ids())
+        before = self.file()
+        (self.fake / "fail_list").write_text("x", encoding="utf-8")
+        code, out = self.mb("scan-remaining")
+        self.assertEqual((code, out["ok"], self.file()), (1, False, before))
+
+
+if __name__ == "__main__":
+    unittest.main()

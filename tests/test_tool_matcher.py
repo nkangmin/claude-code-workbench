@@ -14,9 +14,20 @@ def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
-THIN = {("coding", "refactor"), ("document", "mail"), ("document", "edit"), ("document", "translate"),
-        ("document", "form"), ("document", "notion"), ("data", "stats"), ("data", "model"),
-        ("research", "decide"), ("research", "topic")}
+# Coding, Document, Data, Research: the only sub-tasks without four relevant real items. Adding one is a regression.
+THIN = {("document", "edit", "Restructure"), ("data", "auto", "Notebook cleanup"),
+        ("data", "auto", "Scheduled report")}
+# (mode, category, sub-task, items that do not belong there)
+IRRELEVANT = (("coding", "build", "CLI command", {"build-mcp-server", "shadcn", "frontend-design"}),
+              ("coding", "debug", "Build or environment error", {"playwright", "webapp-testing"}),
+              ("coding", "test", "Unit tests", {"playwright", "webapp-testing"}),
+              ("coding", "ops", "Packaging", {"vercel", "sentry", "firebase"}),
+              ("coding", "explain", "Find where something happens", {"claude-automation-recommender"}),
+              ("document", "report", "Meeting minutes", {"project-artifact"}),
+              ("document", "tech", "User guide", {"claude-md-management"}),
+              ("data", "collect", "CSV or Excel files", {"firecrawl", "playwright"}),
+              ("data", "auto", "Spreadsheet formulas", {"github", "skill-creator"}),
+              ("research", "decide", "Pros and cons", {"pdf"}))
 
 
 class Matcher(unittest.TestCase):
@@ -85,7 +96,7 @@ class Matcher(unittest.TestCase):
 
     def test_all_classes_reported_and_only_related_local(self):
         result, _ = self.run_match("test")
-        self.assertEqual([result[k] for k in ("plugins", "mcp", "local_skills")], ["없음"] * 3)
+        self.assertEqual([result[k] for k in ("plugins", "local_skills")], ["없음"] * 2)
         project = self.tmp / "project"
         for folder, about in ((self.tmp / "skills" / "a", "Unit tests helper"), (self.tmp / "skills-off" / "b", "d"),
                               (self.tmp / "skills" / "synced" / "x" / "check", "d"),
@@ -113,7 +124,7 @@ class Matcher(unittest.TestCase):
         self.assertIn("notion-mcp-server", self.names(notion))
 
     def test_thin_choice_asks_for_a_web_reader(self):
-        result, _ = self.run_match("mail", mode="document")
+        result, _ = self.run_match("edit", "Restructure", mode="document")
         need = result["supplement"]
         self.assertEqual((need["need"], need["agent"], need["model"], need["max_lines"], need["ttl_days"]),
                          (4 - result["candidates"], "web-reader", "haiku", 10, 7))
@@ -160,8 +171,9 @@ class Matcher(unittest.TestCase):
             self.assertGreater(found["stars"], 0, name)
         for mode, categories in taxonomy.items():
             for c in categories:
-                listed = [n for layer in ("picks", "mcp", "skills") for n in REGISTRY[layer][mode][c["id"]]]
-                listed += [n for n, w in REGISTRY["web"].items() if c["id"] in w["match"].get(mode, [])]
+                own = {c["id"]} | {"%s/%s" % (c["id"], s["en"]) for s in c["subs"]}
+                listed = [n for layer in ("picks", "mcp", "skills") for k in own for n in REGISTRY[layer][mode].get(k, [])]
+                listed += [n for n, w in REGISTRY["web"].items() if own & set(w["match"].get(mode, []))]
                 self.assertTrue(listed, (mode, c["id"]))
 
 
@@ -189,14 +201,18 @@ class Coverage(unittest.TestCase):
         cls.match = staticmethod(tool_matcher.match)
         cls.taxonomy = json.loads((PICK / "taxonomy.json").read_text(encoding="utf-8"))
 
-    def test_four_or_supplement_and_notion_only_for_notion(self):
+    def found(self, mode, chosen):
+        result, _ = self.match(mode, chosen, claude_dir=self.claude)
+        return result, [e for k in ("plugins", "mcp", "skills", "local_skills") if result[k] != "없음"
+                        for e in result[k]]
+
+    def test_four_per_sub_task_and_notion_only_for_notion(self):
         thin = set()
         for mode, categories in self.taxonomy.items():
             for c in categories:
                 for chosen in [[c["en"]]] + [[c["en"], s["en"]] for s in c["subs"]]:
-                    result, _ = self.match(mode, chosen, claude_dir=self.claude)
-                    found = [e["name"] for k in ("plugins", "mcp", "skills", "local_skills")
-                             if result[k] != "없음" for e in result[k]]
+                    result, entries = self.found(mode, chosen)
+                    found = [e["name"] for e in entries]
                     where = (mode, chosen)
                     self.assertEqual(len(found), len(set(found)), where)
                     self.assertEqual(result["missing"], [], where)
@@ -204,12 +220,26 @@ class Coverage(unittest.TestCase):
                         self.assertFalse([n for n in found if "notion" in n], where)
                     if len(found) < 4:
                         self.assertEqual(result["supplement"]["need"], 4 - len(found), where)
-                        if len(chosen) == 1:
-                            thin.add((mode, c["id"]))
+                        if len(chosen) == 2 and mode != "design":
+                            thin.add((mode, c["id"], chosen[1]))
                     else:
                         self.assertIsNone(result["supplement"], where)
-        # categories where no four honest candidates are recorded; adding to this list is a regression
-        self.assertEqual({t for t in thin if t[0] != "design"}, THIN)
+        self.assertEqual(thin, THIN)
+
+    def test_irrelevant_items_stay_out(self):
+        for mode, category, sub, banned in IRRELEVANT:
+            _, entries = self.found(mode, [category, sub])
+            self.assertFalse(banned & {e["name"] for e in entries}, (mode, category, sub))
+
+    def test_every_item_is_explained_in_korean_with_stars_for_its_repo(self):
+        for mode, categories in self.taxonomy.items():
+            for c in categories:
+                for e in self.found(mode, [c["id"]])[1]:
+                    self.assertRegex(e["what"], "[가-힣]", e["name"])
+                    if e["name"] != "gitlab" and e["name"] != "linear":  # no GitHub repository
+                        self.assertGreater(e["stars"], 0, e["name"])
+                        repo = e.get("repo") or e["source"]
+                        self.assertTrue(repo.startswith("https://github.com/"), e["name"])
 
 
 class PickSteps(unittest.TestCase):

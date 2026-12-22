@@ -125,6 +125,52 @@ class DefaultUninstall(unittest.TestCase):
         self.assertNotIn(PID, self.plugins())
         self.assertEqual(self.mb("verify")[0], 0)
 
+    def skill_dirs(self):
+        return [f for f in ("skills", "skills-off") if (self.root / f / "sql-helper").is_dir()]
+
+    def test_default_deletes_the_added_skill_and_undo_copies_it_back(self):
+        self.switch()
+        code, out = self.mb("reset-to-default")
+        self.assertEqual((code, self.skill_dirs(), out["verify"]["ok"]), (0, [], True), out)
+        self.assertNotIn("sql-helper", self.managed()["skills"])
+        code, out = self.mb("undo-plan")
+        self.assertEqual((code, self.skill_dirs()), (0, ["skills"]), out)
+        self.assertIn("sql-helper", self.managed()["skills"])
+
+    def test_default_deletes_a_copy_already_parked_by_another_mode(self):
+        self.switch()
+        self.write_json(self.extra, {"mcp": [], "skills": []})
+        self.apply("document", extra=False)
+        self.assertEqual(self.skill_dirs(), ["skills-off"])
+        code, out = self.mb("reset-to-default")
+        self.assertEqual((code, self.skill_dirs()), (0, []), out)
+        code, out = self.mb("undo-plan")
+        self.assertEqual((code, self.skill_dirs()), (0, ["skills-off"]), out)
+
+    def test_default_parks_the_skill_when_its_source_is_gone(self):
+        self.switch()
+        (self.source / "SKILL.md").unlink()
+        code, out = self.mb("reset-to-default")
+        self.assertEqual((code, self.skill_dirs()), (0, ["skills-off"]), out)
+
+    def test_default_keeps_an_mcp_server_the_user_replaced(self):
+        self.switch()
+        path = self.root / ".claude.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["mcpServers"]["gh"] = self.mine
+        self.write_json(path, data)
+        code, out = self.mb("reset-to-default")
+        self.assertEqual((code, out["verify"]["ok"]), (0, True), out)
+        self.assertEqual(self.servers()["gh"], self.mine)
+        self.assertIn("gh", [m["id"] for m in out["manual_only"]])
+
+    def test_default_keeps_a_skill_the_user_edited(self):
+        self.switch()
+        (self.root / "skills" / "sql-helper" / "notes.md").write_text("mine", encoding="utf-8")
+        code, out = self.mb("reset-to-default")
+        self.assertEqual((code, self.skill_dirs()), (0, ["skills-off"]), out)
+        self.assertIn("sql-helper", [m["id"] for m in out["manual_only"]])
+
     def test_verify_reports_leftover_mcp_server_and_skill(self):
         self.switch()
         self.mb("reset-to-default")
@@ -132,7 +178,9 @@ class DefaultUninstall(unittest.TestCase):
         managed["mcp"]["gh"] = {"modes": ["coding"]}
         self.write_json(self.root / "workbench-state" / "managed.json", managed)
         self.write_json(self.root / ".claude.json", {"mcpServers": {"mine": self.mine, "gh": self.gh}})
-        (self.root / "skills-off" / "sql-helper").rename(self.root / "skills" / "sql-helper")
+        managed["skills"]["sql-helper"] = {"modes": ["coding"]}
+        self.write_json(self.root / "workbench-state" / "managed.json", managed)
+        self.skill(self.root / "skills" / "sql-helper", "back again")
         code, ver = self.mb("verify")
         self.assertEqual((code, ver["ok"]), (1, False))
         self.assertEqual(sorted(ver["problems"]), ["MCP server gh is still there", "external skill sql-helper is still on"])
