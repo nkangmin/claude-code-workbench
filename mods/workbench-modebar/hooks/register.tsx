@@ -39,6 +39,15 @@ const panel = atom({ plugin: 'workbench-modebar', key: 'panel' } as const, {
   error: null as { key: string; text: string } | null,
 })
 
+// live indicators beside the buttons, read from state files other parts of the kit write
+const util = atom({ plugin: 'workbench-modebar', key: 'util' } as const, { task: '', auth: '' })
+
+// bodyColumns below these hide the breadcrumb first, then the other indicators
+const GROUP_COLUMNS = 132
+const TASK_COLUMNS = 130
+const SLOT_COLUMNS = 96
+const DAY = 86400000
+
 const KINDS = { plugin: '플러그인', mcp: 'MCP', skill: '스킬', connector: '커넥터' } as const
 
 async function configDir($: any) {
@@ -109,6 +118,31 @@ async function runCli($: any, key: string, args: string[]) {
   }))
 }
 
+async function readState($: any, name: string): Promise<any> {
+  try {
+    const text = String(await $.fs.read(`${await configDir($)}/workbench-state/${name}`))
+    return JSON.parse(text.replace(/^\uFEFF/, ''))
+  } catch {
+    return undefined
+  }
+}
+
+// Empty while the sign-in is healthy or unknown. A result older than a day is not trusted.
+async function authBadge($: any) {
+  const auth = await readState($, 'auth.json')
+  if (!auth || !(Date.now() - auth.checkedAt * 1000 < DAY)) return ''
+  if (auth.loggedIn === false) return '로그인 필요'
+  return typeof auth.daysLeft === 'number' && auth.daysLeft <= 7 ? `인증 D-${Math.max(0, auth.daysLeft)}` : ''
+}
+
+async function loadUtil($: any, mode: string) {
+  const active = mode === 'default' ? undefined : await readState($, 'active-task.json')
+  const path = active?.mode === mode && Array.isArray(active.path) ? active.path : []
+  const task = path.filter((s: unknown) => typeof s === 'string').slice(0, 2).join(' > ').replace(/\s+/g, ' ').slice(0, 60)
+  const auth = await authBadge($)
+  await update($, util, () => ({ task, auth }))
+}
+
 // Reads <config>/mode; a missing file or unknown value is the default mode.
 async function refresh($: any) {
   const dir = await configDir($)
@@ -121,6 +155,7 @@ async function refresh($: any) {
     // no mode file
   }
   await update($, active, () => mode)
+  await loadUtil($, mode)
   await loadItems($)
 }
 
@@ -145,6 +180,8 @@ export const register: Register = on => {
     if (e.props.hasSurvey) return next(e)
     const mode = await read($, active)
     const view = await read($, panel)
+    const state = await read($, util)
+    const columns: number = e.props.bodyColumns ?? 0
     const { Box, Button, Text, Svg, Link } = $.ui.resolve(e) as any
 
     // Light the pressed button at once; turn.complete re-reads the mode file.
@@ -229,31 +266,55 @@ export const register: Register = on => {
       )
     }
 
+    const wide = columns >= SLOT_COLUMNS
+    const task = columns >= TASK_COLUMNS ? state.task : ''
+    // no maxWidth here: on very wide bands the group gets a fixed width instead of stretching
+    const groupSize = columns > GROUP_COLUMNS + 50 ? { width: GROUP_COLUMNS } : { flexGrow: 1 }
     const bar = (
-      <Box gap="sm">
-        {MODES.map(([id, label, skill, color, shapes]) => {
-          const lit = id === mode
-          // the terminal has no Svg: a text button with a mark
-          if (e.surface === 'terminal')
-            return <Button key={id} label={lit ? `● ${label}` : label} onPress={() => press(id, skill)} />
-          return (
-            <Button key={id} plain label={label} onPress={() => press(id, skill)}>
-              <Box
-                flexDirection="row"
-                alignItems="center"
-                gap="xs"
-                paddingX={1}
-                borderStyle="round"
-                borderColor={lit ? color : DIM}
-                borderDimColor={!lit}
-                backgroundColor={lit ? `${color}26` : undefined}
-              >
-                <Svg source={icon(shapes, color, lit)} alt={lit ? `${label} (current)` : label} width={22} height={22} />
-                <Text bold={lit} dimColor={!lit}>{label}</Text>
+      <Box flexDirection="row" alignItems="center" gap="sm" width="100%">
+        <Box flexDirection="row" alignItems="center" gap="sm" flexShrink={0} {...groupSize}>
+          {MODES.map(([id, label, skill, color, shapes]) => {
+            const lit = id === mode
+            // the terminal has no Svg: a text button with a mark
+            if (e.surface === 'terminal')
+              return <Button key={id} label={lit ? `● ${label}` : label} onPress={() => press(id, skill)} />
+            return (
+              <Box key={`cell:${id}`} flexDirection="column" alignItems="stretch" flexGrow={1} flexShrink={1} minWidth={11}>
+                <Button key={id} plain label={label} onPress={() => press(id, skill)}>
+                  <Box
+                    flexDirection="row"
+                    alignItems="center"
+                    justifyContent="center"
+                    gap="xs"
+                    width="100%"
+                    paddingX={1}
+                    paddingY={0.25}
+                    borderStyle="round"
+                    borderColor={lit ? color : DIM}
+                    borderDimColor={!lit}
+                    backgroundColor={lit ? `${color}33` : undefined}
+                  >
+                    <Svg source={icon(shapes, color, lit)} alt={lit ? `${label} (current)` : label} width={24} height={24} />
+                    <Text size="heading" bold={lit} dimColor={!lit} wrap="truncate-end">{label}</Text>
+                  </Box>
+                </Button>
               </Box>
-            </Button>
-          )
-        })}
+            )
+          })}
+        </Box>
+        <Box flexDirection="row" alignItems="center" justifyContent="flex-end" gap="sm" flexGrow={1} flexShrink={1} minWidth={0} overflow="hidden">
+          {wide ? <Text dimColor>│</Text> : null}
+          {task ? (
+            <Box flexShrink={1} minWidth={0}>
+              <Text dimColor wrap="truncate-end">{task}</Text>
+            </Box>
+          ) : null}
+          {view.items.length > 0 ? (
+            <Button key="remaining" label={`해제 대기 ${view.items.length}`} onPress={() => reopen($)} />
+          ) : null}
+          {state.auth ? <Text color="warning">{state.auth}</Text> : null}
+          {wide ? <Button key="reload" plain label="↻" onPress={() => refresh($)} /> : null}
+        </Box>
       </Box>
     )
     if (view.closed || view.items.length === 0) return bar

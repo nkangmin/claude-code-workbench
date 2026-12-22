@@ -5,7 +5,10 @@ Each run touches workbench-state/statusline-seen, so it can be checked whether t
 Calls nothing, imports only the standard library."""
 import json
 import os
+import re
+import shutil
 import sys
+import time
 
 PILLS = (("default", "Default", "100;116;139", "\u2302"), ("coding", "Coding", "0;190;210", "</>"),
          ("document", "Document", "230;160;20", "\u25a4"), ("data", "Data", "16;170;110", "\u25ae"),
@@ -38,7 +41,37 @@ def breadcrumb(folder, mode):
         return []
 
 
-def render(mode, path=()):
+def extras(folder):
+    """Short warnings: items Default left for the user, and a sign-in that ends soon (auth.json under a day old)."""
+    found = []
+    state = os.path.join(folder, "workbench-state")
+    try:
+        with open(os.path.join(state, "default-remaining.json"), encoding="utf-8-sig") as f:
+            count = len(json.load(f)["items"])
+        if count:
+            found.append("해제 대기 %d" % count)
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    try:
+        with open(os.path.join(state, "auth.json"), encoding="utf-8-sig") as f:
+            auth = json.load(f)
+        if time.time() - auth["checkedAt"] < 86400:
+            days = auth.get("daysLeft")
+            if auth.get("loggedIn") is False:
+                found.append("로그인 필요")
+            elif isinstance(days, int) and days <= 7:
+                found.append("인증 D-%d" % max(0, days))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+    return found
+
+
+def cells(text):
+    """Columns a text takes: colour codes take none, Hangul takes two."""
+    return sum(2 if "\uac00" <= c <= "\ud7a3" else 1 for c in re.sub("\x1b\\[[0-9;]*m", "", text))
+
+
+def render(mode, path=(), notes=(), width=0):
     pills, label = [], ""
     for name, text, rgb, mark in PILLS:
         if name == mode:
@@ -47,7 +80,15 @@ def render(mode, path=()):
         else:
             pills.append("\x1b[2m %s %s \x1b[0m" % (mark, text))
     crumb = " · " + " > ".join([label] + list(path)) if path else ""
-    return " ".join(pills) + crumb
+    line = " ".join(pills)
+    tail = "".join(" · " + n for n in notes)
+    if width:  # the warnings come first; the breadcrumb is cut, then dropped
+        room = width - cells(line) - cells(tail)
+        if cells(crumb) > room:
+            while crumb and cells(crumb) > room - 1:
+                crumb = crumb[:-1]
+            crumb = crumb + "…" if len(crumb) > 8 else ""
+    return line + crumb + tail
 
 
 def main():
@@ -55,7 +96,7 @@ def main():
         sys.stdin.buffer.read()
         folder = config_dir()
         mode = read_mode(folder)
-        line = render(mode, breadcrumb(folder, mode))
+        line = render(mode, breadcrumb(folder, mode), extras(folder), shutil.get_terminal_size((120, 24)).columns)
         sys.stdout.buffer.write((line + "\n").encode("utf-8"))
         sys.stdout.flush()
         os.makedirs(os.path.join(folder, "workbench-state"), exist_ok=True)

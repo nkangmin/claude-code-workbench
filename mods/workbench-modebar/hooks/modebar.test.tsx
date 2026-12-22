@@ -171,3 +171,53 @@ test('the file is drawn as it is, whatever the app reports', async ($, on) => {
   expect(drawn).toContain('GitHub')
   await ui.unmount()
 })
+
+const bar = (bodyColumns: number) => ({ ...DESKTOP, props: { hasSurvey: false, bodyColumns } }) as const
+
+async function state($: any, on: any, files: Record<string, unknown>) {
+  on('env.get', () => ({ value: '/cfg' }))
+  on('fs.read', (_: any, e: any) => {
+    const name = String(e.path).split(/[\\/]/).pop() as string
+    if (!(name in files)) throw new Error('none')
+    const value = files[name]
+    return { value: typeof value === 'string' ? value : JSON.stringify(value) }
+  })
+  on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/cfg' } as never)
+}
+
+test('a wide bar shows the task; a narrower one hides it first', async ($, on) => {
+  await state($, on, { mode: 'data', 'active-task.json': { mode: 'data', path: ['Analysis', 'Trends'] } })
+  const wide = await $.ui.mount(bar(160))
+  expect(await text(wide)).toContain('Analysis > Trends')
+  expect((await text(wide)).includes('인증')).toBe(false)
+  expect(svgs(await wide.drawn())).toBe(6)
+  await wide.unmount()
+  const narrow = await $.ui.mount(bar(100))
+  expect((await text(narrow)).includes('Analysis > Trends')).toBe(false)
+  expect((await text(narrow)).includes('↻')).toBe(true)
+  await narrow.unmount()
+})
+
+test('a sign-in that ends soon is shown; an old result is not', async ($, on) => {
+  const files: Record<string, unknown> = { 'auth.json': { loggedIn: true, daysLeft: 5, checkedAt: Date.now() / 1000 } }
+  await state($, on, files)
+  const ui = await $.ui.mount(bar(160))
+  expect(await text(ui)).toContain('인증 D-5')
+  files['auth.json'] = { loggedIn: false, daysLeft: null, checkedAt: 0 }
+  await ui.press({ key: 'reload' })
+  const drawn = await text(ui)
+  expect(drawn.includes('인증 D-5') || drawn.includes('로그인 필요')).toBe(false)
+  await ui.unmount()
+})
+
+test('the badge reopens a closed panel', async ($, on) => {
+  await setup($, on)
+  const ui = await $.ui.mount(bar(160))
+  await ui.press({ key: 'close' })
+  expect((await text(ui)).includes('직접 해제')).toBe(false)
+  expect(await text(ui)).toContain('해제 대기 4')
+  await ui.press({ key: 'remaining' })
+  expect(await text(ui)).toContain('직접 해제')
+  await ui.unmount()
+})

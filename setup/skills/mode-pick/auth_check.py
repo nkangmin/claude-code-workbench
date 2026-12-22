@@ -3,11 +3,13 @@
 
 Runs `claude auth status`; the e-mail, organisation and tokens in its output are never printed or stored.
 needsRenewal: signed out, an unreadable expiry, or 7 days or less left. Signed in with no expiry at all (API key,
-cloud provider) needs none. WORKBENCH_CLAUDE_BIN overrides the executable."""
+cloud provider) needs none. The result and its time are kept in <config>/workbench-state/auth.json for the mode bar.
+WORKBENCH_CLAUDE_BIN overrides the executable."""
 import json
 import os
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 
 WARN_DAYS = 7
@@ -59,6 +61,19 @@ def check():
             "needsRenewal": not logged_in or (raw is not None and (days is None or days <= WARN_DAYS))}
 
 
+def remember(result):
+    """The three printed values and the time; a failed write is not the caller's problem."""
+    root = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+    try:
+        os.makedirs(os.path.join(root, "workbench-state"), exist_ok=True)
+        with open(os.path.join(root, "workbench-state", "auth.json"), "w", encoding="utf-8") as f:
+            json.dump(dict(result, checkedAt=int(time.time())), f)
+    except OSError:
+        pass
+
+
 if __name__ == "__main__":
-    print(json.dumps(check()))
+    result = check()
+    remember(result)
+    print(json.dumps(result))
     sys.exit(0)

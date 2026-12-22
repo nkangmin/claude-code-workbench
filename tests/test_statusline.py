@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -59,6 +60,17 @@ class StatusLineTest(Base):
         out = self.shown()
         self.assertIn("48;2;236;72;153m \u25cf \u2726 Design", out)
         self.assertEqual(out.count("\u25cf"), 1)
+
+    def test_warnings_fit_the_width_and_the_breadcrumb_gives_way(self):
+        self.put(self.state / "default-remaining.json", {"items": [{}, {}]})
+        self.put(self.state / "auth.json", {"loggedIn": True, "daysLeft": 3, "checkedAt": time.time()})
+        self.assertIn("· 해제 대기 2 · 인증 D-3", self.shown())
+        path = ["Data", "A very long category name", "A very long task"]
+        full = line.cells(line.render("data", width=0))
+        for width in (full, full + 20, full + 200):
+            self.assertLessEqual(line.cells(line.render("data", path, ["인증 D-3"], width + 12)), width + 12)
+        self.put(self.state / "auth.json", {"loggedIn": False, "checkedAt": 0})
+        self.assertNotIn("로그인", self.shown())
 
     def test_bad_state_still_renders(self):
         self.put(self.root / "mode", "nonsense")
