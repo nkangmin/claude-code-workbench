@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "tools"))
@@ -239,6 +240,105 @@ class Observability(unittest.TestCase):
         diagnose.text_report(empty)
         for private in (SECRET, "someone", "private/"):
             self.assertNotIn(private, shown)
+
+class TuningPlan(unittest.TestCase):
+    write, run_tool = Diagnose.write, Diagnose.run_tool
+
+    def setUp(self):
+        Diagnose.setUp(self)
+        env = mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": self.tmp.name})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def plan(self):
+        return json.loads(self.run_tool("--tuning-plan", "--json"))
+
+    def turn(self, uid, note, agent=None):
+        rows = [line("user", SECRET + " do it", "p" + uid),
+                {"type": "attachment", "uuid": "n" + uid, "timestamp": NOW, "attachment": {
+                    "type": "hook_additional_context", "hookEvent": "UserPromptSubmit", "content": [note]}}]
+        if agent:
+            rows.append(call("g" + uid, "Agent", {"subagent_type": agent, "prompt": SECRET}))
+        return rows
+
+    def planted(self):
+        key = "sk-" + "a1b2c3d4" * 3  # built at run time so the publish scan does not match this file
+        folder = "/home/" + USER + "/private/"
+        rows = []
+        for n in range(3):
+            rows += [call("r%d" % n, "Read", {"file_path": folder + "big.py"}), result("r%d" % n, SECRET * 3000),
+                     call("k%d" % n, "Read", {"file_path": folder + key}), result("k%d" % n, "x" * 30000),
+                     call("b%d" % n, "Bash", {"command": "pytest " + key}),
+                     result("b%d" % n, "AssertionError " + SECRET + " " + folder + key, True),
+                     call("h%d" % n, "Bash", {"command": SECRET}),
+                     result("h%d" % n, "Workbench guard: " + SECRET, True),
+                     call("m%d" % n, "mcp__" + SECRET + "__x", {}), result("m%d" % n, SECRET, True)]
+        for n in range(3):
+            rows += self.turn("c%d" % n, "L2 (2 parts): scout(haiku) locates, short plan; tests decide. " + SECRET,
+                              "scout" if n == 0 else SECRET)
+        return rows, key
+
+    def test_numbers_and_privacy(self):
+        rows, key = self.planted()
+        self.write("p/s.jsonl", rows)
+        self.write("p/copy.jsonl", rows)  # copied lines count once
+        with open(os.path.join(self.tmp.name, "mode"), "w", encoding="utf-8") as f:
+            f.write(SECRET + "\n")
+        plan = self.plan()
+        self.assertEqual(plan["active_mode"], "other")
+        self.assertEqual(json.loads(self.run_tool("--json"))["active_mode"], "other")
+        self.assertEqual({x["name"] for x in plan["top_files"]}, {"big.py", "(hidden name)"})
+        self.assertEqual(plan["failure_clusters"], [{"tool": "Bash", "kind": "test failure", "count": 3},
+                                                    {"tool": "mcp", "kind": "other error", "count": 3}])
+        self.assertTrue(plan["rerun_pitfalls"])
+        noisy = {x["tool"]: x for x in plan["noisy_tools"]}
+        self.assertEqual((noisy["Read"]["oversize_results"], noisy["Bash"]["failed_results"]), (6, 3))
+        self.assertEqual(plan["delegation"]["rows"], [
+            {"mode": "unknown", "level": "L2", "turns": 3, "delegated": 1, "none": 2, "ratio": 0.33}])
+        self.assertTrue(any("Only 1 of 3" in x["because"] for x in plan["recommendations"]))
+        for out in (self.run_tool("--tuning-plan"), json.dumps(plan), self.run_tool(), self.run_tool("--json")):
+            for private in (SECRET, USER, "private/", key, "pytest", "AssertionError", self.tmp.name):
+                self.assertNotIn(private, out)
+
+    def test_router_wording_gives_level_and_mode(self):
+        prompt = "please fix a.py and b.py"
+        rows = []
+        for n, mode in enumerate(("coding", "data", "document", "design", "research")):
+            rows += self.turn(str(n), diagnose.workbench_router.size_note(prompt, mode), "workbench:implementer")
+        rows += self.turn("l3", diagnose.workbench_router.L3_NOTE)
+        rows += self.turn("m", "L2 (2 parts): x\n" + diagnose.workbench_router.SWITCH.format(m="data", c="coding"))
+        rows += [line("user", "plain", "u9")]
+        self.write("p/s.jsonl", rows)
+        data = self.plan()["delegation"]
+        self.assertEqual((data["sized_turns"], data["unsized_turns"]), (7, 1))
+        self.assertEqual({(x["mode"], x["level"]): (x["delegated"], x["none"]) for x in data["rows"]}, {
+            ("unknown", "L2"): (1, 0), ("unknown", "L3"): (0, 1), ("coding", "L2"): (0, 1), ("data", "L2"): (1, 0),
+            ("document", "L2"): (1, 0), ("design", "L2"): (1, 0), ("research", "L2"): (1, 0)})
+
+    def test_settings_need_enough_resets(self):
+        self.write("p/s.jsonl", Diagnose.resets(self, diagnose.MIN_RESETS - 1, 40_000))
+        settings = self.plan()["settings"]
+        self.assertEqual((settings["WORKBENCH_CONTEXT_FIRST"], settings["WORKBENCH_HANDOFF_COST"]), (None, None))
+        self.assertIn("none suggested", self.run_tool("--tuning-plan"))
+        rows = []
+        for n in range(diagnose.MIN_RESETS + 1):
+            rows.append({"type": "system", "subtype": "compact_boundary", "uuid": "e%d" % n, "timestamp": NOW})
+            for k in range(3):
+                row = reply("g%d-%d" % (n, k), "g%d-%d" % (n, k), 1, read=20_000 + 2_000 * k)
+                row["message"]["usage"].update(input_tokens=0, cache_creation_input_tokens=40_000)
+                rows.append(row)
+        self.write("p/s.jsonl", rows)
+        with mock.patch.multiple(diagnose.workbench_context, FIRST=100_000, HANDOFF_COST=600_000):
+            settings = self.plan()["settings"]
+        self.assertEqual(settings["WORKBENCH_HANDOFF_COST"], 1_500_000)
+        # growth 2000 per reply, N* = sqrt(2 x 1.5M / 2000) = 39, 60000 + 2000 x 39 = 138000 -> 140000
+        self.assertEqual(settings["WORKBENCH_CONTEXT_FIRST"], 140_000)
+
+    def test_empty_logs_say_so(self):
+        out = self.run_tool("--tuning-plan")
+        self.assertIn("cannot be told", out)
+        self.assertIn("Recommendations: 0", out)
+
 
 if __name__ == "__main__":
     unittest.main()
