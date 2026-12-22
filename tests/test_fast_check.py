@@ -76,8 +76,11 @@ class FastCheck(Temp):
         for name, text in (("a.py", "x = 1\n" * 20000), ("b.json", json.dumps(list(range(50000)))),
                            ("c.md", "```\nx\n```\n" * 20000)):
             path, start = self.write(name, text), time.monotonic()
-            self.assertIsNone(self.message(path))
-            self.assertLess(time.monotonic() - start, 1.0, name)
+            self.assertIsNone(fast.check(path))
+            self.assertLess(time.monotonic() - start, 0.5, name)
+        start = time.monotonic()  # one real hook call; process start is slow on Windows
+        self.assertIsNone(self.message(path))
+        self.assertLess(time.monotonic() - start, 3.0 if os.name == "nt" else 1.0)
 
 
 class Repeat(Temp):

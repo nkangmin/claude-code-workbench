@@ -11,7 +11,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 SK = ROOT / "templates" / "basic" / ".claude" / "skills"
 AG = ROOT / "templates" / "basic" / ".claude" / "agents"
-MODES = ("coding", "document", "research", "data")
+MODES = ("coding", "document", "research", "data", "design")
 sys.path.insert(0, str(SK / "mode-default"))
 import catalog_render as cr  # noqa: E402
 
@@ -43,7 +43,7 @@ class CatalogEntries(unittest.TestCase):
 
     def test_modes_and_plugins(self):
         kinds = [e["kind"] for e in CAT.values()]
-        self.assertEqual(sum(k == "mode" for k in kinds), 4)
+        self.assertEqual(sum(k == "mode" for k in kinds), 5)
         self.assertGreaterEqual(sum(k == "plugin" for k in kinds), 8)
         svgs = [e["icon_svg"] for e in CAT.values()]
         self.assertEqual(len(svgs), len(set(svgs)))

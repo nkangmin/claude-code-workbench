@@ -28,6 +28,7 @@ off), user MCP servers (`claude mcp add-json|remove --scope user`, only servers 
 external skills (copied from <claude dir>/plugins/marketplaces into skills/, parked in skills-off/ when unwanted) and
 local skills/agents (moved). What the modes added or toggled is kept in workbench-state/managed.json; Default
 (reset-exec) removes managed MCP servers, parks managed external skills and puts plugins back as they were before modes.
+reset-to-default goes further for plugins: all are turned off except @builtin, @inline (the mode bar) and workbench.
 Removed MCP configs stay in the backup so undo restores them; env and header values are never printed.
 Env WORKBENCH_CLAUDE_BIN overrides the claude executable (a path or a JSON argv list).
 
@@ -51,7 +52,7 @@ TTL = 7 * 24 * 3600
 # never moved by a mode switch; skills the installer added are protected too
 PROTECTED = {"coding", "document", "research", "data", "mode-reset", "handoff", "find-skills",
              "team", "kit-init", "orchestrate", "safe-ask", "start", "fix", "check", "idea", "hf-models",
-             "기본", "mode-default", "코딩", "문서", "데이터", "리서치", "mode-pick"}
+             "기본", "mode-default", "코딩", "문서", "데이터", "리서치", "mode-pick", "design", "디자인"}
 # agents that are never turned off
 PROTECTED_AGENTS = {"scout", "web-reader", "reviewer", "chief-orchestrator", "guide"}
 FOLDERS = (("skills", "skills-off"), ("agents", "agents-off"))
@@ -477,7 +478,7 @@ def clear_cache(store, args):
 
 
 # -- one-call batch engine
-WORK_MODES = ("coding", "document", "research", "data")
+WORK_MODES = ("coding", "document", "research", "data", "design")
 MODES = ("default",) + WORK_MODES
 PRESETS = {
     "coding": "code coding test testing debug lint git build compile refactor typescript python javascript rust golang java "
@@ -488,6 +489,8 @@ PRESETS = {
                 "리서치 조사 논문 팩트체크",
     "data": "data dataset csv sql pandas analysis analytics chart plot notebook statistic statistics visualization database "
             "hugging dashboard 데이터 분석 차트 엑셀 통계",
+    "design": "frontend-design ui ux figma mockup wireframe prototype svg animation lottie poster logo branding typography "
+              "illustration icon 디자인 시안 포스터 로고 브랜드 모션 일러스트",
 }
 # per-mode agent policy: which agents are on; the other mode-bound agents are parked in agents-off/
 AGENT_POLICY = {
@@ -495,6 +498,7 @@ AGENT_POLICY = {
     "data": {"on": ("implementer", "debugger"), "off": ("architect",)},
     "document": {"on": ("implementer",), "off": ("debugger", "architect")},
     "research": {"on": (), "off": ("implementer", "debugger", "architect")},
+    "design": {"on": ("implementer",), "off": ("debugger", "architect")},
 }
 GENERAL = "git handoff memory planning plan review commit search helper"
 PLUGIN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}(@[A-Za-z0-9][A-Za-z0-9._-]{0,80})?")
@@ -509,6 +513,7 @@ REASONS_KO = {
     "agent policy": "이 모드의 에이전트 설정에 따릅니다",
     "stays off": "지금은 필요 없어서 꺼 둡니다",
     "official listing": "공식 목록에 있는 플러그인입니다",
+    "picked": "직접 고른 항목이라 켭니다",
     "not install-ready (unofficial or no claude CLI)": "공식 플러그인이 아니거나 claude CLI가 없어 설치하지 않습니다",
 }
 
@@ -540,12 +545,14 @@ TEXT = {
            "auth": "직접 로그인이 필요합니다. 설정(/mcp 또는 claude.ai 설정)에서 '%s' 항목을 눌러 로그인하세요.",
            "web": "claude.ai 웹 설정에서만 바꿀 수 있습니다. '%s' 항목을 직접 켜거나 끄세요.",
            "connector": "커넥터 '%s'는 claude.ai 설정 또는 /mcp 메뉴에서 직접 되돌리세요.",
-           "install": "공식 마켓플레이스 플러그인이 아니라 자동 설치하지 않습니다. 직접 확인한 뒤 /plugin 메뉴에서 설치하세요."},
+           "install": "공식 마켓플레이스 플러그인이 아니라 자동 설치하지 않습니다. 직접 확인한 뒤 /plugin 메뉴에서 설치하세요.",
+           "synced": "로컬 비활성 완료 · 앱 화면은 claude.ai 계정 항목이라 앱/웹에서 해제 필요"},
     "en": {"scope": "This plugin is not user scope, so it is left alone. Turn it on or off yourself in the /plugin menu.",
            "auth": "A login is needed. Open settings (/mcp or claude.ai settings) and click '%s' to sign in.",
            "web": "Only claude.ai web settings can change this. Switch '%s' on or off there yourself.",
            "connector": "Connector '%s' must be switched back in claude.ai settings or the /mcp menu.",
-           "install": "Not from an official marketplace, so it is not installed automatically. Review it and install it yourself in the /plugin menu."},
+           "install": "Not from an official marketplace, so it is not installed automatically. Review it and install it yourself in the /plugin menu.",
+           "synced": "Disabled locally · the app lists it as a claude.ai account item, so turn it off in the app or on the web"},
 }
 
 
@@ -708,8 +715,11 @@ def run_ops(resolved, done=None):
         state, _ = plugin_state(prefix)
         resolved["after"] = state
         for op in list(done):
-            have = (state or {}).get(op["id"])
-            if state is None or have is None or have["enabled"] != (op["action"] != "disable"):
+            if state is None:  # unknown is not "unchanged": keep the record so undo/Default can restore it
+                failed.append({"id": op["id"], "reason": "state unknown after %s" % op["action"]})
+                continue
+            have = state.get(op["id"])
+            if have is None or have["enabled"] != (op["action"] != "disable"):
                 done.remove(op)
                 failed.append({"id": op["id"], "reason": "state not changed after %s" % op["action"]})
     return done, failed
@@ -1042,6 +1052,7 @@ def snapshot(store, plugins=None):
             "externalSkills": sorted(n for n in on if n.casefold() in external),
             "local": sorted(["skills/" + n for n in on if n.casefold() not in external]
                             + ["agents/" + n for n in folder_names(store, "agents", agents=True)]),
+            "syncedOff": sorted(i for i, h in (plugins or {}).items() if i.endswith("@synced") and not h.get("enabled")),
             "errors": errors}
 
 
@@ -1067,6 +1078,9 @@ def expected_problems(store, backup, snap, reverse=False):
     problems = []
     if backup is None:
         return problems
+    for key, label in (("plugins", "plugin"), ("mcp", "MCP")):
+        if snap[key] is None and backup.get(key):
+            problems.append("%s state unknown: %s" % (label, snap["errors"].get(key) or "not read"))
     if snap["plugins"] is not None:
         for e in backup.get("plugins", []):
             want = bool(e.get("enabledBefore") if reverse else e.get("enabledAfter", not e.get("enabledBefore")))
@@ -1093,11 +1107,39 @@ def expected_problems(store, backup, snap, reverse=False):
     return problems
 
 
-def verify_block(store, before, backup, reverse=False, plugins=None):
+def app_listing(names):
+    """{name: manifest path} for plugins the desktop app's account manifests list. Those files are only read."""
+    base = os.environ.get("WORKBENCH_APP_DATA") or (
+        os.path.join(os.environ["LOCALAPPDATA"], "Claude-Data") if os.environ.get("LOCALAPPDATA") else None)
+    found = {}
+    for path in sorted(Path(base).glob("*/rpm/*/*/manifest.json")) if base else []:
+        try:
+            items = json.loads(path.read_text(encoding="utf-8-sig"))["plugins"]
+            keys = {str(item.get(k)).casefold() for item in items for k in ("id", "name", "displayName")}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+        found.update({n: str(path) for n in names if n.casefold() in keys})
+    return found
+
+
+def synced_manual(ids, lang):
+    """A local disable never clears the claude.ai account entry, so each one still needs a click."""
+    listed = app_listing([i.rsplit("@", 1)[0] for i in ids]) if ids else {}
+    out = []
+    for pid in ids:
+        item = {"kind": "plugin", "id": pid, "name": pid, "instruction": TEXT[lang]["synced"]}
+        proof = listed.get(pid.rsplit("@", 1)[0])
+        out.append(dict(item, appManifest=proof) if proof else item)
+    return out
+
+
+def verify_block(store, before, backup, reverse=False, plugins=None, lang="en"):
     after = snapshot(store, plugins)
     rows, text = compare(before, after)
     problems = expected_problems(store, backup, after, reverse)
-    return {"layers": rows, "text": text, "problems": problems, "ok": not problems}
+    manual = synced_manual(after["syncedOff"], lang)
+    text += ["%s: %s" % (m["id"], m["instruction"]) for m in manual]
+    return {"layers": rows, "text": text, "problems": problems, "manual_only": manual, "ok": not problems}
 
 
 def verify(store, args):
@@ -1107,7 +1149,7 @@ def verify(store, args):
         backup = store.load_current()
     except Bad:
         pass
-    block = verify_block(store, (backup or {}).get("snapshotBefore"), backup)
+    block = verify_block(store, (backup or {}).get("snapshotBefore"), backup, lang=lang_of(args))
     block["mode"] = store.mode()
     block["backup"] = (backup or {}).get("createdAt")
     return block, 0 if block["ok"] else 1
@@ -1282,7 +1324,26 @@ def plan_core(store, mode, lang, project_dir, extra, pending=None):
             bucket[decision].append(dict(entry, action=decision))
     for extra_item in (extra.get("install") or []) if isinstance(extra, dict) else []:
         pid = extra_item.get("id") if isinstance(extra_item, dict) else None
-        if not isinstance(pid, str) or not PLUGIN_ID.fullmatch(pid) or pid in state:
+        if not isinstance(pid, str) or not PLUGIN_ID.fullmatch(pid):
+            continue
+        if pid in state:  # installed: a pick turns it on
+            have = state[pid]
+            if have["enabled"]:  # a pick is never disabled
+                dropped = [e for e in plan["auto_disable"] + plan["manual_only"] if (e["kind"], e["id"]) == ("plugin", pid)]
+                for key in ("auto_disable", "manual_only"):
+                    plan[key] = [e for e in plan[key] if (e["kind"], e["id"]) != ("plugin", pid)]
+                if dropped:
+                    plan["keep"].append({"kind": "plugin", "id": pid, "name": pid,
+                                         "description": have["description"][:120], "reason": "picked"})
+                continue
+            if any(e["id"] == pid for e in plan["auto_enable"] + plan["manual_only"]):
+                continue
+            plan["keep"] = [e for e in plan["keep"] if (e["kind"], e["id"]) != ("plugin", pid)]
+            entry = {"kind": "plugin", "id": pid, "name": pid, "description": have["description"][:120], "reason": "picked"}
+            if switchable(pid, have):
+                plan["auto_enable"].append(dict(entry, action="enable"))
+            else:
+                plan["manual_only"].append(dict(entry, instruction=TEXT[lang]["scope"]))
             continue
         entry = {"kind": "plugin", "id": pid, "name": pid, "description": str(extra_item.get("description") or "")[:120]}
         if extra_item.get("official") and official_id(pid) and plan["plugins"] == "ok":
@@ -1521,7 +1582,7 @@ def apply_batch(store, backup_moves, plugin_resolved, mode, mode_text, mode_befo
     except Bad:
         backup = None
     out["verify"] = verify_block(store, before, backup, plugins=plugin_resolved.get("after") or (
-        plugin_resolved.get("state") if not done else None))
+        plugin_resolved.get("state") if not done else None), lang=lang)
     return out
 
 
@@ -1582,7 +1643,7 @@ def undo_plan(store, args):
         out["mcp"] = [{"name": o["name"], "action": "remove" if o["action"] == "add" else "add"} for o in done_mcp]
         out["externalSkills"] = [{"name": o["name"], "action": EXT_REVERSE[o["action"]]} for o in done_ext]
         out["verify"] = verify_block(store, before, backup, reverse=True, plugins=resolved.get("after") or (
-            resolved.get("state") if not done else None))
+            resolved.get("state") if not done else None), lang=lang_of(args))
         before = backup["modeBefore"]
         if before:
             set_mode(store, argparse.Namespace(value=before))
@@ -1600,8 +1661,17 @@ def reset_exec(store, args):
     wanted = {e["id"]: "disable" for e in plan["plugins"]}
     for pid, info in sorted(managed["plugins"].items()):  # back to the state before modes first touched it
         wanted[pid] = "enable" if info.get("enabledBefore") else "disable"
-    resolved = resolve_ops([(action, pid) for pid, action in wanted.items()], store.dry, lang_of(args))
     layers = no_layers()
+    if getattr(args, "fresh", False):  # Default: like a new install, not like before the modes
+        state, why = plugin_state(claude_argv())
+        if state is None:
+            layers["failed"].append({"name": "plugins", "kind": "plugin", "reason": why})
+        wanted = {pid: action for pid, action in wanted.items() if pid.endswith("@builtin")}
+        for pid, have in sorted((state or {}).items()):
+            # built-ins ship with the app, @inline is the mode bar, workbench carries the safety hooks
+            if have["enabled"] and not pid.endswith(("@builtin", "@inline")) and not plugin_protected(pid):
+                wanted[pid] = "disable"
+    resolved = resolve_ops([(action, pid) for pid, action in wanted.items()], store.dry, lang_of(args))
     servers, why = mcp_servers(store)
     if servers is None and managed["mcp"]:
         layers["failed"].append({"name": "mcp", "kind": "mcp", "reason": why})
@@ -1624,7 +1694,7 @@ def reset_exec(store, args):
             or layers["externalSkills"] or layers["failed"] or store.mode() not in (None, "default") or args.clear_cache):
         return {"baseline": True, "orphans": plan["orphans"], "conflicts": plan["conflicts"] + layers["conflicts"],
                 "manual_only": manual}, 0
-    out = apply_batch(store, plan["skillMoves"], resolved, None, None, store.mode(), layers=layers)
+    out = apply_batch(store, plan["skillMoves"], resolved, None, None, store.mode(), lang=lang_of(args), layers=layers)
     out["failed"] += [{"name": "reset-plan", "reason": f} for f in plan["failed"]]
     if args.clear_cache and not store.dry and out["written"] is not None:
         out["cacheCleared"] = clear_cache(store, args)[0]["cleared"]
@@ -1637,6 +1707,7 @@ def reset_to_default(store, args):
     """reset-exec (undoable), then mode `default`. A failure puts the mode file back as it was."""
     before = store.mode_file.read_bytes() if store.mode_file.is_file() else None
     done = False
+    args.fresh = True
     try:
         out, code = reset_exec(store, args)
         done = code == 0
@@ -1649,6 +1720,8 @@ def reset_to_default(store, args):
     if done:
         store.write(store.mode_file, "default\n")
         out["mode"] = "default"
+        if not store.dry:  # the status line would keep showing the finished task
+            (store.root / "workbench-state" / "active-task.json").unlink(missing_ok=True)
     out["dryRun"] = store.dry
     return out, code
 

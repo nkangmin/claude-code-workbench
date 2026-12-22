@@ -40,8 +40,8 @@ ROW1 = {  # label, statuses, kind
            ("Agents", "", "agent"), ("Plugins", "", "plugin"), ("Modes", "", "mode")),
 }
 MODE_NAMES = {
-    "ko": {"default": "기본", "coding": "코딩", "document": "문서", "research": "리서치", "data": "데이터"},
-    "en": {"default": "Default", "coding": "Coding", "document": "Documents", "research": "Research", "data": "Data"},
+    "ko": {"default": "기본", "coding": "코딩", "document": "문서", "research": "리서치", "data": "데이터", "design": "디자인"},
+    "en": {"default": "Default", "coding": "Coding", "document": "Documents", "research": "Research", "data": "Data", "design": "Design"},
 }
 ALL_MODES = {"ko": "모든 모드", "en": "All modes"}
 KIND_TAG = {
@@ -236,6 +236,8 @@ def _lookup(item, iid, catalog):
             return None
         iid = base
     entry = catalog.get(iid)
+    if kind == "plugin" and (not isinstance(entry, dict) or entry.get("kind") != kind):
+        entry = catalog.get(iid + "-plugin")  # "design" is also a mode id
     if isinstance(entry, dict) and (not kind or entry.get("kind") == kind):
         return entry
     return None
@@ -543,7 +545,7 @@ def main(argv=None):
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--live", action="store_true", help="real status (default when the claude dir exists)")
     g.add_argument("--demo", action="store_true", help="every catalog entry with sample statuses")
-    g.add_argument("--mode", choices=("coding", "document", "research", "data"), help="preview the plan for switching to MODE")
+    g.add_argument("--mode", choices=("coding", "document", "research", "data", "design"), help="preview the plan for switching to MODE")
     a = ap.parse_args(argv)
     cdir = Path(os.path.expanduser(a.claude_dir))
     cat = load_catalog()

@@ -40,6 +40,8 @@ if args[0] == "mcp":
 state_file = os.path.join(home, "plugins.json")
 state = json.load(open(state_file, encoding="utf-8"))
 if args[:2] == ["plugin", "list"]:
+    if os.path.exists(os.path.join(home, "fail_list")):
+        sys.exit(1)
     print(json.dumps(state)); sys.exit(0)
 sub, pid = args[1], args[2]
 if os.path.exists(os.path.join(home, "fail_plugin")):
@@ -48,6 +50,8 @@ item = next((p for p in state if p["id"] == pid), None)
 if item is not None and sub in ("enable", "disable"):
     item["enabled"] = sub == "enable"
 json.dump(state, open(state_file, "w", encoding="utf-8"))
+if os.path.exists(os.path.join(home, "break_list")):
+    open(os.path.join(home, "fail_list"), "w").close()
 print(json.dumps({"outcome": "ok"}))
 '''
 
@@ -93,6 +97,7 @@ class Layers(unittest.TestCase):
             {"id": "workbench@claude-code-workbench", "scope": "user", "enabled": True,
              "description": "Safety hooks and document report helpers"}]), encoding="utf-8")
         self.env = dict(os.environ, FAKE_HOME=str(self.fake), CLAUDE_CONFIG_DIR=str(self.root),
+                        WORKBENCH_APP_DATA=str(base / "app"),  # never the real app data
                         WORKBENCH_CLAUDE_BIN=json.dumps([sys.executable, str(self.fake / "claude.py")]))
         self.mine = {"command": "my-server", "env": {"KEY": "mine-key"}}
         self.write_json(self.root / ".claude.json", {"numStartups": 3, "mcpServers": {"mine": self.mine}})
@@ -184,7 +189,10 @@ class Layers(unittest.TestCase):
         self.apply()
         code, out = self.mb("reset-to-default")
         self.assertEqual((code, out["failed"], out["mode"]), (0, [], "default"), out)
-        self.assert_baseline()
+        self.assertEqual(self.servers(), {"mine": self.mine})
+        self.assertTrue((self.root / "skills" / "pdf-maker").is_dir())
+        self.assertFalse((self.root / "skills" / "sql-helper").exists())
+        self.assertEqual(self.plugins(), {"docs@mk": False, "slides@synced": False, "workbench@claude-code-workbench": True})
         self.assertTrue(out["verify"]["ok"], out["verify"])
         self.assertEqual(out["mcp"], [{"name": "gh", "action": "remove"}])
         self.assertEqual(self.mb("reset-to-default")[1].get("baseline"), True)  # a repeat changes nothing
@@ -193,6 +201,70 @@ class Layers(unittest.TestCase):
         self.assert_switched()  # the removed server comes back with its exact config
         code, ver = self.mb("verify")
         self.assertEqual(code, 0, ver)
+
+    def test_default_turns_off_synced_plugins_without_any_mode(self):
+        self.write_json(self.fake / "plugins.json", [
+            {"id": "slides@synced", "scope": "synced", "enabled": True},
+            {"id": "agents-md@builtin", "scope": "user", "enabled": True},
+            {"id": "workbench-modebar@inline", "scope": "session", "enabled": True},
+            {"id": "workbench@claude-code-workbench", "scope": "user", "enabled": True}])
+        start = self.plugins()
+        code, dry = self.mb("reset-to-default", "--dry-run")
+        self.assertEqual((code, dry["wouldRun"]), (0, [["disable", "slides@synced", "--scope", "user"]]), dry)
+        self.assertEqual(self.plugins(), start)
+        code, out = self.mb("reset-to-default")
+        self.assertEqual((code, out["failed"], out["manual_only"]), (0, [], []), out)
+        self.assertEqual(self.plugins(), dict(start, **{"slides@synced": False}))
+        self.assertTrue(self.mb("reset-to-default", "--dry-run")[1].get("baseline"))
+        self.assertEqual(self.mb("undo-plan")[0], 0)
+        self.assertEqual(self.plugins(), start)
+
+    def test_verify_never_calls_a_synced_plugin_fully_off(self):
+        manifest = self.fake.parent / "app" / "acct" / "rpm" / "a" / "b" / "manifest.json"
+        self.write_json(manifest, {"plugins": [{"name": "0f-uuid", "displayName": "Slides"}]})
+        before = manifest.read_bytes()
+        self.assertEqual(self.mb("verify")[1]["manual_only"], [])  # still on: nothing to claim
+        out = self.apply()[2]
+        self.assertEqual([m["id"] for m in out["verify"]["manual_only"]], ["slides@synced"], out["verify"])
+        code, ver = self.mb("verify", "--lang", "ko")
+        self.assertEqual((code, ver["manual_only"][0]["appManifest"]), (0, str(manifest)), ver)
+        self.assertIn("slides@synced: 로컬 비활성 완료 · 앱 화면은 claude.ai 계정 항목이라 앱/웹에서 해제 필요", ver["text"])
+        self.assertEqual(manifest.read_bytes(), before)
+
+    def test_a_picked_plugin_that_is_off_gets_enabled(self):
+        self.write_json(self.fake / "plugins.json", [
+            {"id": "docs@mk", "scope": "user", "enabled": False, "description": "Write docx reports"},
+            {"id": "org@mk", "scope": "managed", "enabled": False}])
+        self.write_json(self.extra, {"install": [{"id": "docs@mk"}, {"id": "org@mk"}]})
+        plan = self.plan("coding")
+        self.assertEqual([(e["id"], e["action"]) for e in plan["auto_enable"] if e["kind"] == "plugin"],
+                         [("docs@mk", "enable")], plan)
+        self.assertEqual([e["id"] for e in plan["manual_only"]], ["org@mk"])
+        self.assertFalse({"docs@mk", "org@mk"} & {e["id"] for e in plan["keep"]})
+        code, out = self.mb("apply-plan", "--plan", plan["planFile"])
+        self.assertEqual((code, self.plugins()), (0, {"docs@mk": True, "org@mk": False}), out)
+        self.assertEqual(self.mb("undo-plan")[0], 0)
+        self.assertFalse(self.plugins()["docs@mk"])
+
+    def test_default_removes_the_active_task_file(self):
+        task = self.root / "workbench-state" / "active-task.json"
+        self.write_json(task, {"mode": "design", "path": ["x"]})
+        self.mb("reset-to-default", "--dry-run")
+        self.assertTrue(task.exists())
+        self.assertEqual(self.mb("reset-to-default")[0], 0)
+        self.assertFalse(task.exists())
+
+    def test_design_is_a_work_mode(self):
+        (self.root / "agents").mkdir()
+        for name in ("implementer", "debugger"):
+            (self.root / "agents" / (name + ".md")).write_text("---\ndescription: d\n---\n", encoding="utf-8")
+        for name in ("design", "디자인"):
+            self.skill(self.root / "skills" / name, "Write docx reports")
+        plan, code, out = self.apply("design", extra=False)
+        off = {e["id"] for e in plan["auto_disable"]}
+        self.assertIn("debugger", off, plan)
+        self.assertFalse(off & {"implementer", "design", "디자인"}, plan)
+        self.assertEqual((code, self.mb("status")[1]["mode"]), (0, "design"), out)
 
     def test_switching_parks_what_the_new_mode_does_not_want(self):
         self.apply()
@@ -330,6 +402,44 @@ class Layers(unittest.TestCase):
         self.assertFalse(pending.exists())
         self.apply()
         self.assertFalse(pending.exists())
+
+    def test_unknown_plugin_state_keeps_the_records(self):
+        (self.fake / "break_list").write_text("x", encoding="utf-8")
+        plan, code, out = self.apply()
+        self.assertEqual((code, out["verify"]["ok"]), (1, False), out)
+        managed = json.loads((self.root / "workbench-state" / "managed.json").read_text(encoding="utf-8"))
+        self.assertEqual(set(managed["plugins"]), {"docs@mk", "slides@synced"})
+        code, ver = self.mb("verify")
+        self.assertEqual((code, ver["ok"]), (1, False), ver)
+        self.assertIn("plugin state unknown: claude plugin list failed", ver["problems"])
+        for name in ("break_list", "fail_list"):
+            (self.fake / name).unlink()
+        code, out = self.mb("undo-plan")
+        self.assertEqual((code, out["failed"]), (0, []), out)
+        self.assert_baseline()
+
+    def test_verify_fails_when_recorded_mcp_state_is_unreadable(self):
+        self.apply()
+        (self.root / ".claude.json").write_text("{", encoding="utf-8")
+        code, ver = self.mb("verify")
+        self.assertEqual((code, ver["ok"]), (1, False), ver)
+        self.assertIn("MCP state unknown: .claude.json is unreadable", ver["problems"])
+
+    def test_a_picked_plugin_that_is_on_is_never_disabled(self):
+        self.write_json(self.fake / "plugins.json", [
+            {"id": "docs@mk", "scope": "user", "enabled": True, "description": "Write docx reports"},
+            {"id": "org@mk", "scope": "managed", "enabled": True, "description": "Write docx reports"}])
+        self.write_json(self.extra, {"install": [{"id": "docs@mk"}, {"id": "org@mk"}]})
+        plan = self.plan("coding")
+        ids = {key: {e["id"] for e in plan[key] if e["kind"] == "plugin"} for key in
+               ("auto_disable", "manual_only", "keep")}
+        self.assertEqual(ids, {"auto_disable": set(), "manual_only": set(), "keep": {"docs@mk", "org@mk"}}, plan)
+
+    def test_default_reports_in_the_chosen_language(self):
+        self.apply()
+        out = self.mb("reset-to-default", "--lang", "ko")[1]
+        self.assertIn("slides@synced: 로컬 비활성 완료 · 앱 화면은 claude.ai 계정 항목이라 앱/웹에서 해제 필요",
+                      out["verify"]["text"], out)
 
     def test_cmd_wrapper_is_resolved_or_add_json_is_refused(self):
         import importlib.util

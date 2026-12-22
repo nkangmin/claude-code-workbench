@@ -61,6 +61,11 @@ MODES = {
     "research": re.compile(
         r"시장\s*(?:조사|규모|분석)|팩트\s*체크|사실\s*확인|경쟁사\s*(?:조사|분석)|최신\s*동향|논문\s*조사|웹\s*(?:검색|조사)"
         r"|\b(?:market\s+(?:research|size|analysis)|fact[- ]?check|competitor\s+(?:research|analysis)|literature\s+review|deep\s+research)\b", I),
+    "design": re.compile(
+        r"(?:로고|포스터|배너|썸네일|카드\s*뉴스|목업|와이어\s*프레임|랜딩\s*페이지|아이콘|일러스트)"
+        r"(?:\s*(?:시안|디자인))?.{0,12}(?:디자인해|만들|그려|제작)|(?:UI|UX|화면|로고|포스터|배너)\s*(?:시안|디자인)"
+        r"|\b(?:design|draw|mock\s?up)\s+(?:\w+\s+){0,3}(?:logo|poster|banner|thumbnail|wireframe|mockup|icons?|illustration|landing\s?page|ui)\b"
+        r"|\b(?:create|make)\s+(?:\w+\s+){0,3}(?:logo|poster|banner|thumbnail|wireframe|mockup|illustration)\b", I),
     "coding": re.compile(
         r"(?:함수|버그|리팩토링|디버그|코드\s*(?:수정|짜|작성|리뷰)|테스트\s*코드|엔드포인트)"
         r"|\b(?:function|bug|refactor|debug|unit\s+tests?|endpoint|pull\s+request)\b|\.(?:py|js|ts|tsx|jsx|go|rs|java)\b", I),
@@ -206,7 +211,7 @@ def reset_turn(folder, key, prompt):
     return yes
 
 
-_WM = r"(?:코딩|문서|리서치|조사|데이터|작업|work)"
+_WM = r"(?:코딩|문서|리서치|조사|데이터|디자인|작업|work)"
 _START = r"^\s*(?:방금\s*|아까\s*|지금\s*)?"  # bare "모드" counts only as the whole short command
 _RESET_KO = r"(?:초기화|리셋)"
 _UNDO_KO = r"(?:취소|되돌|원복)"
@@ -216,11 +221,11 @@ RESET_MODE = re.compile(
 UNDO_MODE = re.compile(
     r"(?:%(wm)s\s*모드.{0,10}%(u)s|%(u)s.{0,8}%(wm)s\s*모드|%(st)s모드.{0,10}%(u)s|%(st)s(?:취소|되돌려|원복).{0,8}모드)"
     r"|\b(?:undo|revert)\s+(?:the\s+|my\s+)?(?:last\s+)?mode(?:\s+(?:switch|change))?\b" % dict(wm=_WM, u=_UNDO_KO, st=_START), I)
-MODE_WORDS = {"코딩": "coding", "문서": "document", "리서치": "research", "조사": "research", "데이터": "data",
-              "coding": "coding", "document": "document", "research": "research", "data": "data"}
+MODE_WORDS = {"코딩": "coding", "문서": "document", "리서치": "research", "조사": "research", "데이터": "data", "디자인": "design",
+              "coding": "coding", "document": "document", "research": "research", "data": "data", "design": "design"}
 SWITCH_MODE = re.compile(
-    r"(코딩|문서|리서치|조사|데이터)\s*모드\s*(?:로|를|으로)?\s*(?:바꿔|바꾸|바꿀|전환|변경|넘어|옮겨|해\s*줘|해\s*주세요)"
-    r"|\b(?:switch|change|go|move)\s+(?:me\s+)?(?:to|into)\s+(coding|document|research|data)\s+mode\b", I)
+    r"(코딩|문서|리서치|조사|데이터|디자인)\s*모드\s*(?:로|를|으로)?\s*(?:바꿔|바꾸|바꿀|전환|변경|넘어|옮겨|해\s*줘|해\s*주세요)"
+    r"|\b(?:switch|change|go|move)\s+(?:me\s+)?(?:to|into)\s+(coding|document|research|data|design)\s+mode\b", I)
 CATALOG = re.compile(
     r"(?:스킬|플러그인|에이전트|skills?|plugins?).{0,12}(?:목록|리스트|뭐가|뭐\s*있|켜져|보여|list)"
     r"|카탈로그|\bcatalog\b|\bshow\s+(?:me\s+)?(?:my\s+|the\s+)?(?:skills|plugins)\b", I)
@@ -317,7 +322,7 @@ def pending_note(folder, key, prompt):
 
 def mode_note(folder, key, prompt):
     current = current_mode()
-    target = next((m for m in ("document", "data", "research", "coding") if m != current and MODES[m].search(prompt)), None)
+    target = next((m for m in ("document", "data", "research", "design", "coding") if m != current and MODES[m].search(prompt)), None)
     if target == "coding" and current == "default" and not ACTION.search(prompt):
         target = None  # without a mode, only a change request is offered coding: plain prompts stay free
     if not target or not key:

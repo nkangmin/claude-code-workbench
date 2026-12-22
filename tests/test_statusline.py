@@ -39,9 +39,9 @@ class StatusLineTest(Base):
         self.assertEqual((run.returncode, run.stderr), (0, b""))
         return run.stdout.decode("utf-8")
 
-    def test_five_pills_default_lit_without_a_mode_file(self):
+    def test_six_pills_default_lit_without_a_mode_file(self):
         out = self.shown()
-        for label in ("Default", "Coding", "Document", "Data", "Research"):
+        for label in ("Default", "Coding", "Document", "Data", "Research", "Design"):
             self.assertIn(label, out)
         self.assertIn("● \u2302 Default", out)
         self.assertEqual(out.count("●"), 1)
@@ -53,6 +53,12 @@ class StatusLineTest(Base):
         out = self.shown()
         self.assertIn("● \u25ae Data", out)
         self.assertIn("· Data > 분석·통계 > Python[31m", out)
+
+    def test_design_pill_is_lit_in_rose(self):
+        self.put(self.root / "mode", "design\n")
+        out = self.shown()
+        self.assertIn("48;2;236;72;153m \u25cf \u2726 Design", out)
+        self.assertEqual(out.count("\u25cf"), 1)
 
     def test_bad_state_still_renders(self):
         self.put(self.root / "mode", "nonsense")

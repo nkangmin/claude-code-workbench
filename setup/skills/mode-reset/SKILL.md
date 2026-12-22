@@ -1,6 +1,6 @@
 ---
 name: mode-reset
-description: Turn off what mode switches turned on and clear the mode, undoably
+description: Turn off what mode switches turned on and clear the mode
 argument-hint: "[--dry-run] [--include-orphans] [--clear-cache]"
 disable-model-invocation: true
 ---

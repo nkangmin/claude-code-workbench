@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SKILLS = ROOT / "templates" / "basic" / ".claude" / "skills"
 SCRIPT = SKILLS / "mode-pick" / "pick.py"
 TAXONOMY = json.loads((SKILLS / "mode-pick" / "taxonomy.json").read_text(encoding="utf-8"))
-MODES = {"coding": "코딩", "document": "문서", "data": "데이터", "research": "리서치"}
+MODES = {"coding": "코딩", "document": "문서", "data": "데이터", "research": "리서치"}  # with entry skills here
+ALL_MODES = set(MODES) | {"design"}
 
 
 class Base(unittest.TestCase):
@@ -31,9 +32,9 @@ class Base(unittest.TestCase):
 
 class TaxonomyTest(unittest.TestCase):
     def test_shape(self):
-        self.assertEqual(set(TAXONOMY), set(MODES))
+        self.assertEqual(set(TAXONOMY), ALL_MODES)
         for mode, categories in TAXONOMY.items():
-            self.assertEqual(len(categories), 8, mode)
+            self.assertEqual(len(categories), 9 if mode == "document" else 8, mode)
             for lang in ("en", "ko"):
                 names = [c[lang] for c in categories] + [s[lang] for c in categories for s in c["subs"]]
                 self.assertEqual(len(names), len({n.casefold() for n in names}), (mode, lang))
@@ -66,13 +67,23 @@ class PayloadTest(Base):
                 offered = [o["label"] for q in first["calls"][0]["questions"] for o in q["options"]]
                 self.assertEqual(offered, [c[lang] for c in categories])
                 calls = self.pick("stage2", mode, *offered, "--lang", lang)["calls"]
-                self.assertEqual([len(c["questions"]) for c in calls], [4, 4, 4, 4])
+                self.assertEqual([len(c["questions"]) for c in calls], [4, 4, 4, 4] + [2] * (mode == "document"))
                 for call in calls:
                     self.check(call)
                     self.assertTrue(all(q["multiSelect"] for q in call["questions"]))
                 subs = [o["label"] for c in calls for q in c["questions"] for o in q["options"]]
                 self.assertEqual(subs, [s[lang] for c in categories for s in c["subs"]])
         self.assertFalse(self.root.exists(), "asking writes nothing")
+
+    def test_notion_and_design_categories(self):
+        notion = [c for c in TAXONOMY["document"] if c["id"] == "notion"][0]
+        self.assertEqual(notion["ko"], "노션 (Notion)")
+        first = self.pick("stage1", "document", "--lang", "ko")["calls"][0]["questions"]
+        self.assertEqual([len(q["options"]) for q in first], [3, 3, 3])
+        self.assertEqual([c["ko"] for c in TAXONOMY["design"]],
+                         ["웹·UI/UX 디자인", "모션·인터랙션 디자인", "포스터·인쇄·편집", "브랜드·로고·아이덴티티",
+                          "SNS·마케팅 비주얼", "디자인 시스템·토큰", "3D·일러스트·아이콘", "프로토타입·피그마 협업"])
+        self.assertEqual({len(c["subs"]) for c in TAXONOMY["design"]}, {5})
 
     def test_three_categories_take_two_calls(self):
         calls = self.pick("stage2", "coding", "build", "debug", "test")["calls"]

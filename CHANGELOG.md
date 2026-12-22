@@ -3,6 +3,10 @@
 Versions follow the plugin version in `setup/.claude-plugin/plugin.json`. Dates are when the change was pushed.
 
 ## Unreleased
+- **Design mode:** `/design` / `/디자인`, a sixth mode button, `design_lint.py`, 8 design categories in the picker.
+- **Recommendations:** matched per sub-task across plugins, MCP servers, external and local skills; Notion only when `노션` is picked; official web finds are listed for manual install.
+- **Fixes:** a picked plugin that is installed but off is turned on; an already-on pick stays on; a failed state read keeps restore records and fails `verify`; `@synced` entries are reported as needing removal in the app; Default clears `active-task.json`.
+- **Default is a fresh install:** it turns off every plugin (`@synced` ones too) except `@builtin`, the `@inline` mode bar and `workbench`.
 - Removed `/mode-undo`: Default (`/mode-default`) restores the baseline. Its engine files moved to `skills/mode-default/`, upgrades remove the old files, and plain-language undo or reset now goes to Default.
 - **Mode bar icons:** each button has an inline icon; the current mode's icon glows and a press lights it at once. The status line shows matching marks. `tools/doctor.py` no longer calls recorded parked agents orphans on an install made under the earlier name. The bar appears once the session starts: the desktop app's new-session screen has no session for a mod to draw in.
 - **4-layer mode switch:** `mode_backup.py` now switches plugins (including `@synced`), MCP servers, external skills and local skills/agents, and `/mode-undo` and Default restore all of them. New `verify` command shows before and after per layer. Stored MCP configs are never printed. The workbench plugin is never turned off.

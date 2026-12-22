@@ -1,4 +1,4 @@
-# Switching modes (shared by /coding, /document, /research, /data)
+# Switching modes (shared by /coding, /document, /research, /data, /design)
 
 Script: `mode_backup.py` in the `mode-default` skill folder, run with `python3` (Windows: `py` or `python`), called `MB`.
 It prints JSON; exit 0 = done, 1 = something failed, 2 = refused. Answer in the user's language (`--lang ko|en`).
@@ -10,7 +10,7 @@ start OAuth; those go to `manual_only`. `MB` only touches user-scope plugins (`-
 Four layers change: plugins (user scope and `@synced`; `workbench` is never turned off), user MCP servers
 (`claude mcp add-json|remove --scope user`; only servers the modes added are removed), external skills (copied from
 `<claude dir>/plugins/marketplaces` into `skills/`, parked in `skills-off/` when a later mode does not want them) and
-local skills/agents (moved). `workbench-state/managed.json` records what the modes added; MCP configs passed in
+local skills/agents (moved). Default turns off every plugin except `@builtin`, `@inline` and `workbench`. `workbench-state/managed.json` records what the modes added; MCP configs passed in
 `--file` wait in `workbench-state/mcp-pending.json`, never in the plan or the output.
 
 1. `MB plan-mode MODE --lang L --save-plan` scans local skills, agents and plugins (no web, no installs) and sorts them

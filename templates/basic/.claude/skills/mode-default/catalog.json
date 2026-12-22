@@ -53,7 +53,8 @@
    "coding",
    "document",
    "research",
-   "data"
+   "data",
+   "design"
   ]
  },
  {
@@ -128,7 +129,8 @@
    "coding",
    "document",
    "research",
-   "data"
+   "data",
+   "design"
   ]
  },
  {
@@ -185,7 +187,8 @@
    "coding",
    "document",
    "research",
-   "data"
+   "data",
+   "design"
   ]
  },
  {
@@ -224,7 +227,8 @@
    "coding",
    "document",
    "research",
-   "data"
+   "data",
+   "design"
   ]
  },
  {
@@ -264,7 +268,8 @@
    "coding",
    "document",
    "research",
-   "data"
+   "data",
+   "design"
   ]
  },
  {
@@ -284,7 +289,8 @@
   "modes": [
    "coding",
    "document",
-   "data"
+   "data",
+   "design"
   ]
  },
  {
@@ -305,7 +311,8 @@
    "coding",
    "document",
    "research",
-   "data"
+   "data",
+   "design"
   ]
  },
  {
@@ -326,7 +333,8 @@
    "coding",
    "document",
    "research",
-   "data"
+   "data",
+   "design"
   ]
  },
  {
@@ -347,7 +355,8 @@
    "coding",
    "document",
    "research",
-   "data"
+   "data",
+   "design"
   ]
  },
  {
@@ -532,7 +541,7 @@
   ]
  },
  {
-  "id": "design",
+  "id": "design-plugin",
   "kind": "plugin",
   "icon_badge": "🎨",
   "icon_svg": "<svg viewBox=\"0 0 48 48\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M24 6C13 6 6 14 6 24s8 18 16 18c4 0 4-4 2-7s0-5 4-5h8c4 0 6-3 6-6C42 13 34 6 24 6z\"/><circle cx=\"16\" cy=\"22\" r=\"2\"/><circle cx=\"24\" cy=\"15\" r=\"2\"/><circle cx=\"33\" cy=\"20\" r=\"2\"/></svg>",
@@ -690,7 +699,44 @@
    "coding",
    "document",
    "research",
-   "data"
+   "data",
+   "design"
+  ]
+ },
+ {
+  "id": "design",
+  "kind": "mode",
+  "icon_badge": "✦",
+  "icon_svg": "<svg viewBox=\"0 0 48 48\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M24 6l5 13 13 5-13 5-5 13-5-13-13-5 13-5z\"/></svg>",
+  "color": "#ec4899",
+  "title_ko": "디자인 모드",
+  "title_en": "Design mode",
+  "summary_ko": "화면과 그림 작업에 맞게 도구를 켜요.",
+  "summary_en": "Sets up the tools for visual work.",
+  "detail_ko": "화면 시안, 로고, 포스터 같은 디자인 작업에 필요한 것을 켜 줘요.",
+  "detail_en": "It enables what you need for screens, logos and posters.",
+  "example_ko": "디자인 모드로 바꿔 줘.",
+  "example_en": "Switch to design mode.",
+  "modes": [
+   "design"
+  ]
+ },
+ {
+  "id": "디자인",
+  "kind": "skill",
+  "icon_badge": "🖌️",
+  "icon_svg": "<svg viewBox=\"0 0 48 48\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M30 8l10 10-20 20H10V28zM25 13l10 10\"/></svg>",
+  "color": "#ec4899",
+  "title_ko": "디자인 모드",
+  "title_en": "Design mode (Korean)",
+  "summary_ko": "디자인 작업에 맞게 켜고 꺼요.",
+  "summary_en": "Switches to design work.",
+  "detail_ko": "디자인 작업에 맞게 켜고 꺼요. 직접 입력해야 실행돼요.",
+  "detail_en": "Switches to design work. Runs only when you type it.",
+  "example_ko": "/디자인 --dry-run",
+  "example_en": "/디자인 --dry-run",
+  "modes": [
+   "design"
   ]
  }
 ]

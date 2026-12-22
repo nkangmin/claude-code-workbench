@@ -412,7 +412,9 @@ class ModeHooks(unittest.TestCase):
         check = {"type": "tool_use", "name": "Bash", "input": {"command": "python research_ledger.py notes.md"}}
         cases = [("notes.md", (), "research", "research_ledger.py"), ("rows.csv", (), "data", "data_profile.py"),
                  ("notes.md", (check,), "research", ""), ("rows.csv", (), "research", ""),
-                 ("notes.md", (), "data", ""), ("rows.csv", (), "coding", "")]
+                 ("notes.md", (), "data", ""), ("rows.csv", (), "coding", ""),
+                 ("tokens.json", (), "design", "design_lint.py"), ("a.svg", (), "design", "design_lint.py"),
+                 ("notes.md", (), "design", "")]
         for path, then, mode, expect in cases:
             with tempfile.TemporaryDirectory() as tmp:
                 log = Path(tmp, "t.jsonl")

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Two-stage checkbox picker for the work modes: prints AskUserQuestion payloads and records the choice.
 
-  stage1 MODE                 the 8 categories (plus a recent-combination question when there is one)
+  stage1 MODE                 the categories (plus a recent-combination question when there is one)
   stage2 MODE CATEGORY...     sub-task checkboxes, two questions per category, two categories per call
   save MODE NAME... | --recent   write workbench-state/active-task.json and recent-picks.json
   detect [DIR]                programming languages from repo manifests
@@ -23,10 +23,10 @@ SKIP = {"node_modules", "vendor", "venv", "dist", "build", "target"}
 TEXT = {
     "en": {"recent": "Recent combination", "again": "Pick again", "again_d": "Choose categories now",
            "recent_q": "Use the recent combination or pick again?", "recent_h": "Recent",
-           "cat_q": "Which areas? (%d/2)", "cat_h": "Areas %d", "sub_q": "%s: which tasks? (%d/2)"},
+           "cat_q": "Which areas? (%d/%d)", "cat_h": "Areas %d", "sub_q": "%s: which tasks? (%d/2)"},
     "ko": {"recent": "최근 조합", "again": "새로 고르기", "again_d": "분류를 지금 고릅니다",
            "recent_q": "최근 조합을 쓸까요, 새로 고를까요?", "recent_h": "최근",
-           "cat_q": "어떤 작업인가요? (%d/2)", "cat_h": "분류 %d", "sub_q": "%s: 세부 작업을 고르세요 (%d/2)"},
+           "cat_q": "어떤 작업인가요? (%d/%d)", "cat_h": "분류 %d", "sub_q": "%s: 세부 작업을 고르세요 (%d/2)"},
 }
 
 
@@ -59,6 +59,14 @@ def halves(items):
     return items[:middle], items[middle:]
 
 
+def pages(items):
+    """Four options a question; spread evenly so none is left with a single option."""
+    count = (len(items) + 3) // 4
+    size, extra = divmod(len(items), count)
+    ends = [n * size + min(n, extra) for n in range(count + 1)]
+    return [items[a:b] for a, b in zip(ends, ends[1:])]
+
+
 def resolve(categories, names):
     """Names (either language, or a category id) -> [(category, [subs])] in taxonomy order; unknown names."""
     wanted = {n.strip().casefold() for n in names if n.strip()}
@@ -88,9 +96,9 @@ def stage1(categories, recent, lang):
         calls.append({"questions": [question(words["recent_q"], words["recent_h"], [
             (words["recent"], about), (words["again"], words["again_d"])], multi=False)]})
     calls.append({"questions": [
-        question(words["cat_q"] % n, words["cat_h"] % n,
+        question(words["cat_q"] % (n, len(pages(categories))), words["cat_h"] % n,
                  [(c[lang], " / ".join(s[lang] for s in c["subs"][:3])) for c in part])
-        for n, part in enumerate(halves(categories), 1)]})
+        for n, part in enumerate(pages(categories), 1)]})
     return {"recent": labels(recent, lang) if recent else None, "calls": calls}
 
 

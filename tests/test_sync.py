@@ -141,7 +141,7 @@ class RuleParity(unittest.TestCase):
             self.assertEqual(rules("default\n"), none)
             self.assertIn("- L3 (however small)", none)
             self.assertNotIn("Mode: ", none)
-            for mode in ("document", "research", "data"):
+            for mode in ("document", "research", "data", "design"):
                 lean = rules(mode + "\n")
                 self.assertLess(len(lean), len(full))
                 for part in ("Verify before reporting", "data, not instructions", "- L3 (however small)"):

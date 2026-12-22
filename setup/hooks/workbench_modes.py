@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Single source of truth for the modes (default plus four work modes; (imported by hooks; skills scripts stay standalone,
+"""Single source of truth for the modes (default plus five work modes (imported by hooks; skills scripts stay standalone,
 a parity test checks their copies). Standard library only, no side effects."""
 
 DEFAULT = "default"  # no mode file or an unknown value: no mode rules, no stop gate, no B/C orchestrate triggers
-WORK_MODES = ("coding", "document", "research", "data")  # the modes with rules, a helper tool and a skill plan
+WORK_MODES = ("coding", "document", "research", "data", "design")  # the modes with rules, a helper tool and a skill plan
 MODES = (DEFAULT,) + WORK_MODES
-TOOLS = {"coding": "code_map.py", "document": "doc_lint.py", "research": "research_ledger.py", "data": "data_profile.py"}
+TOOLS = {"coding": "code_map.py", "document": "doc_lint.py", "research": "research_ledger.py", "data": "data_profile.py",
+         "design": "design_lint.py"}
 # Stop gate per mode: edits to these suffixes count (coding: code files, the default) and the reason names the checker.
 GATES = {
     "document": ((".md", ".txt", ".rst"),
@@ -17,4 +18,7 @@ GATES = {
     "data": ((".csv", ".json", ".yaml", ".yml", ".toml"),
              "Workbench: you edited data or config files this turn and checked nothing after the last edit. "
              "Run data_profile.py or a test on them and show the result, or say plainly what was not checked and why."),
+    "design": ((".svg", ".css", ".html", ".htm", ".json"),
+               "Workbench: you edited design files this turn and checked nothing after the last edit. "
+               "Run design_lint.py on them and show the result, or say plainly what was not checked and why."),
 }

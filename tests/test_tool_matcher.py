@@ -33,16 +33,17 @@ class Matcher(unittest.TestCase):
         write(root / "plugins" / "mcp-server-dev" / "skills" / "build-mcp-server" / "SKILL.md",
               "---\ndescription: Build a server\n---\n")
 
-    def run_match(self, *args):
+    def run_match(self, *args, mode="coding"):
         out = self.tmp / "extra.json"
-        done = subprocess.run([sys.executable, str(PICK / "tool_matcher.py"), "coding", *args,
+        done = subprocess.run([sys.executable, str(PICK / "tool_matcher.py"), mode, *args,
                                "--claude-dir", str(self.tmp), "--out", str(out)], capture_output=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return json.loads(done.stdout.decode("utf-8")), json.loads(out.read_text(encoding="utf-8"))
 
     def test_first_party_only_without_allow(self):
         result, extra = self.run_match("build", "review")
-        self.assertEqual(set(extra), {"install", "mcp", "skills"})
+        self.assertEqual(set(extra), {"install", "mcp", "skills", "manual"})
+        self.assertTrue(all(REGISTRY["web"][m["name"]]["official"] for m in extra["manual"]))
         self.assertEqual([i["id"] for i in extra["install"]], ["feature-dev@claude-plugins-official"])
         self.assertEqual(set(extra["install"][0]), {"id", "official", "description"})
         self.assertEqual(extra["mcp"], [])
@@ -78,23 +79,86 @@ class Matcher(unittest.TestCase):
                                  (npm, {"command": "node", "args": ["@playwright/mcp"]})):
             self.assertFalse(from_vendor(expected, config), config)
 
-    def test_all_classes_reported_and_local_listed(self):
+    def test_all_classes_reported_and_only_related_local(self):
         result, _ = self.run_match("test")
-        self.assertEqual([result[k] for k in ("plugins", "mcp", "skills", "local_skills")], ["없음"] * 4)
+        self.assertEqual([result[k] for k in ("plugins", "mcp", "local_skills")], ["없음"] * 3)
         project = self.tmp / "project"
-        for folder in (self.tmp / "skills" / "a", self.tmp / "skills-off" / "b", project / ".claude" / "skills" / "c"):
-            write(folder / "SKILL.md", "---\ndescription: d\n---\n")
-        result, _ = self.run_match("test", "--project", str(project))
+        for folder, about in ((self.tmp / "skills" / "a", "Unit tests helper"), (self.tmp / "skills-off" / "b", "d"),
+                              (self.tmp / "skills" / "synced" / "x" / "check", "d"),
+                              (project / ".claude" / "skills" / "c", "단위 테스트 도우미")):
+            write(folder / "SKILL.md", "---\ndescription: %s\n---\n" % about)
+        result, _ = self.run_match("test", "Unit tests", "--project", str(project))
         self.assertEqual([(s["name"], s["trust"]) for s in result["local_skills"]],
-                         [("a", "로컬"), ("b", "로컬"), ("c", "로컬")])
+                         [("a", "로컬"), ("check", "로컬"), ("c", "로컬")])
+
+    def names(self, result):
+        return {e["name"] for k in ("plugins", "mcp", "skills", "local_skills") if result[k] != "없음"
+                for e in result[k]}
+
+    def test_planning_and_slides_has_no_notion_and_enough_candidates(self):
+        result, extra = self.run_match("proposal", "slides", mode="document")
+        found = self.names(result)
+        self.assertTrue({"pptx", "docx", "pdf", "mcp-mermaid"} <= found, found)
+        self.assertFalse([n for n in found if "notion" in n or "trade-study" in n], found)
+        self.assertGreaterEqual(result["candidates"], 4)
+        self.assertIsNone(result["supplement"])
+        official = {n for n, w in REGISTRY["web"].items() if w["official"]}
+        self.assertEqual({m["name"] for m in extra["manual"]}, found & official)
+        self.assertNotIn("trade-study", json.dumps(REGISTRY))
+        notion, _ = self.run_match("노션 (Notion)", mode="document")
+        self.assertIn("notion-mcp-server", self.names(notion))
+
+    def test_thin_choice_asks_for_a_web_reader(self):
+        result, _ = self.run_match("mail", mode="document")
+        need = result["supplement"]
+        self.assertEqual((need["need"], need["agent"], need["model"], need["max_lines"], need["ttl_days"]),
+                         (4 - result["candidates"], "web-reader", "haiku", 10, 7))
+        self.assertTrue(need["cache_key"].startswith("pick-document-"))
+        text = (PICK / "PICK.md").read_text(encoding="utf-8")
+        for needed in ("MB cache-get", "MB cache-put", "감지된 언어: 한국어", "그대로 / 바꾸기 / 추가",
+                       "[로그인 필요|바로 사용 가능]"):
+            self.assertIn(needed, text)
+        self.assertNotIn("without asking", text)
+
+    def test_sub_task_narrows_and_web_items_stay_manual(self):
+        icons = self.names(self.run_match("art", "Custom SVG icon set", mode="design")[0])
+        self.assertIn("better-icons", icons)
+        self.assertNotIn("threejs-skills", icons)
+        result, extra = self.run_match("motion", "--allow", "gsap-skills", mode="design")
+        entry = [e for e in result["skills"] if e["name"] == "gsap-skills"][0]
+        self.assertEqual((entry["installable"], entry["trust"], entry["login_badge"]), (False, "공식 인증", "바로 사용 가능"))
+        self.assertEqual([m["name"] for m in extra["manual"]], ["gsap-skills", "remotion-skills"])
+        self.assertEqual(extra["skills"], [])
+
+    def test_official_web_items_are_manual_without_allow(self):
+        _, extra = self.run_match("proposal", "slides", mode="document")
+        self.assertIn("pptx", [m["name"] for m in extra["manual"]])
+        self.assertEqual([s["name"] for s in extra["skills"] if s["name"] == "pptx"], [])
+        _, extra = self.run_match("proposal", "slides", "--exclude", "pptx", mode="document")
+        self.assertNotIn("pptx", [m["name"] for m in extra["manual"]])
 
     def test_registry_covers_every_category(self):
         taxonomy = json.loads((PICK / "taxonomy.json").read_text(encoding="utf-8"))
-        for layer in ("mcp", "skills"):
+        keys = {m: {k for c in cats for k in [c["id"]] + ["%s/%s" % (c["id"], s["en"]) for s in c["subs"]]}
+                for m, cats in taxonomy.items()}
+        for layer, info in (("picks", "plugins"), ("mcp", "mcp"), ("skills", "skills")):
             for mode, categories in taxonomy.items():
-                self.assertEqual(set(REGISTRY[layer][mode]), {c["id"] for c in categories}, (layer, mode))
+                self.assertEqual({k.split("/")[0] for k in REGISTRY[layer][mode]}, {c["id"] for c in categories},
+                                 (layer, mode))
+                self.assertTrue(set(REGISTRY[layer][mode]) <= keys[mode], (layer, mode))
                 for names in REGISTRY[layer][mode].values():
-                    self.assertTrue(set(names) <= set(REGISTRY["info"][layer]), names)
+                    self.assertTrue(set(names) <= set(REGISTRY["info"][info]), names)
+        for table in list(REGISTRY["local"].values()) + [w["match"] for w in REGISTRY["web"].values()]:
+            for mode, wanted in table.items():
+                self.assertTrue(set(wanted) <= keys[mode], (mode, wanted))
+        for name, found in REGISTRY["web"].items():
+            self.assertTrue(found["url"].startswith("https://github.com/" + found["repo"]), name)
+            self.assertGreater(found["stars"], 0, name)
+        for mode, categories in taxonomy.items():
+            for c in categories:
+                listed = [n for layer in ("picks", "mcp", "skills") for n in REGISTRY[layer][mode][c["id"]]]
+                listed += [n for n, w in REGISTRY["web"].items() if c["id"] in w["match"].get(mode, [])]
+                self.assertTrue(listed, (mode, c["id"]))
 
 
 class PickSteps(unittest.TestCase):

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """SessionStart hook: the working rules that depend on the work mode.
 
-The first line of ~/.claude/mode (set by /coding, /document, /research, /data) picks one rule block;
+The first line of ~/.claude/mode (set by /coding, /document, /research, /data, /design) picks one rule block;
 no mode (or an unknown one) means default: no mode block. It runs only at session start, /clear and compaction, so the prompt prefix
 never changes mid-session.
 - Plugin users get the common rules (CORE) plus the mode block; a plugin cannot ship a CLAUDE.md.
@@ -54,6 +54,11 @@ EN = {
 - Check nulls, duplicates, join fan-out, time zones and dates; money is Decimal, never float. Give N and filters with every metric.
 - Database: read-only queries with LIMIT by default; any write, DDL or migration is L3.
 - Analysis runs as a saved script with sanity checks, not by hand.""",
+    "design": """Mode: design.
+- Confirm medium, size, audience and brand assets first; reuse existing tokens and components.
+- Check contrast, keyboard focus, alt text and reduced motion. Look at the rendered result, or say you did not.
+- Never invent logos or brand colors; use only fonts and images with a known license.
+- Check before reporting: python {tool} PATH (SVG, CSS, token JSON, basic accessibility).""",
 }
 KO = {
     "coding": """작업 모드: coding.
@@ -81,6 +86,11 @@ KO = {
 - 결측, 중복, 조인 팬아웃, 시간대·날짜를 확인하고, 돈은 float 가 아니라 Decimal 로 계산한다. 지표에는 N 과 필터를 함께 적는다.
 - DB 는 기본이 LIMIT 있는 읽기 전용 쿼리이고, 쓰기·DDL·마이그레이션은 L3 다.
 - 분석은 손으로 하지 말고 점검이 들어간 저장된 스크립트로 한다.""",
+    "design": """작업 모드: design.
+- 매체, 규격, 대상, 브랜드 자산을 먼저 확인하고 기존 토큰과 컴포넌트를 재사용한다.
+- 대비, 키보드 포커스, 대체 텍스트, 동작 줄이기를 확인한다. 렌더 결과를 직접 보고, 못 봤으면 밝힌다.
+- 로고와 브랜드 색을 지어내지 않고, 라이선스가 확인된 글꼴과 이미지만 쓴다.
+- 보고 전에 확인한다: python {tool} PATH (SVG, CSS, 토큰 JSON, 기본 접근성).""",
 }
 # Text of the EN blocks that CLAUDE.md already says to install.py users; only plugin users get it.
 PLUGIN_ONLY = (", always pass the model", "; pass paths and line ranges, never history")

@@ -19,7 +19,7 @@ sys.dont_write_bytecode = True  # must come before importing install
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import install  # noqa: E402
 
-MODES = ("default", "coding", "document", "research", "data")
+MODES = ("default", "coding", "document", "research", "data", "design")
 CACHE_TTL = 7 * 24 * 3600
 ENV_RULE = re.compile(r"^Read\((?:\./|/{0,2}\*\*/)?\.env\*?\)$")
 SECRET_NAME = re.compile(r"^(\.env(\.(?!(example|sample|template|dist)$).+)?|.+\.(pem|key|p12|pfx)"

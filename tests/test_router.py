@@ -197,6 +197,10 @@ class Router(unittest.TestCase):
         self.assertEqual(len(note.splitlines()), 1)
         self.assertIn("plan-mode research --lang en", self.fresh("switch to research mode"))
         self.assertIn("plan-mode research", self.fresh("조사 모드로 바꿔줘"))
+        self.assertIn("plan-mode design --lang ko", self.fresh("디자인 모드로 바꿔줘"))
+        self.assertIn("plan-mode design --lang en", self.fresh("switch to design mode"))
+        self.assertIn("reset-to-default", self.fresh("디자인 모드 초기화"))
+        self.assertNotIn("/design skill", self.fresh("design the architecture"))
         for prompt in ("방금 모드 바꾼 거 취소", "모드 되돌려줘", "undo mode", "모드 초기화", "reset mode"):
             note = self.fresh(prompt)
             self.assertIn("reset-to-default --dry-run", note, prompt)
@@ -325,7 +329,8 @@ class Router(unittest.TestCase):
         (self.config / "mode").write_text("coding\n", encoding="utf-8")
         for target, prompt in (("document", "경영진용 보고서 써줘"), ("document", "write a report on Q3 results"),
                                ("data", "sales.csv 분석해줘"), ("research", "경쟁사 조사해줘"),
-                               ("research", "do a market research on e-bikes")):
+                               ("research", "do a market research on e-bikes"),
+                               ("design", "로고 시안 만들어줘"), ("design", "design a landing page")):
             note = self.fresh(prompt)
             self.assertIn("/%s skill" % target, note, prompt)
             self.assertIn("응", note)

@@ -13,6 +13,9 @@ const MODES = [
     '<path d="M1.500 14.500h13M4 12V8M8 12V2.500M12 12V5.500"/>'],
   ['research', 'Research', 'research', '#a78bfa',
     '<circle cx="6.800" cy="6.800" r="4.800"/><path d="m10.400 10.400 4 4"/>'],
+  // pen nib
+  ['design', 'Design', 'design', '#ec4899',
+    '<path d="M8 1.500 12.500 8 10.500 12h-5l-2-4zM8 1.500v5M5.500 14.500h5"/><circle cx="8" cy="8" r="1.500"/>'],
 ] as const
 
 const DIM = '#8b8f98'
