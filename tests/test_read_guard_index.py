@@ -95,6 +95,31 @@ class Ranges(Base):
         os.utime(path, ns=(before + 10 ** 9,) * 2)  # a same-size rewrite can keep the mtime on Windows
         self.assertFalse(self.read(path, offset=10, limit=20))  # file changed
 
+    def test_same_size_edit_with_restored_mtime_is_a_change(self):
+        for name, text, edited in (("head.txt", "a" * 9000, "b" + "a" * 8999), ("tail.txt", "a" * 9000, "a" * 8999 + "b"),
+                                   ("small.txt", "abc", "abd")):
+            with self.subTest(name):
+                path = self.write(name, text)
+                before = os.stat(path).st_mtime_ns
+                self.assertFalse(self.read(path))
+                self.write(name, edited)
+                os.utime(path, ns=(before, before))
+                self.assertEqual((os.stat(path).st_mtime_ns, os.stat(path).st_size), (before, len(text)))
+                self.assertFalse(self.read(path))
+                self.assertTrue(self.read(path))  # unchanged again: refused once
+
+    def test_unreadable_file_and_old_state_are_let_through(self):
+        path = self.write("a.txt", "hello")
+        self.assertFalse(self.read(path))
+        with mock.patch.object(guard, "edge_hash", side_effect=OSError):
+            self.assertFalse(self.read(path))
+        state, = (self.dir / "state").glob("reads-*.json")
+        info = os.stat(path)
+        seen = json.loads(state.read_text(encoding="utf-8"))
+        old = "%d:%d" % (info.st_mtime_ns, info.st_size)  # the stamp written before the hash was added
+        state.write_text(json.dumps({k: old for k in seen}), encoding="utf-8")
+        self.assertFalse(self.read(path))
+
     def test_no_limit_is_never_subsumed(self):
         path = self.write("a.txt", "x\n" * 500)
         self.assertFalse(self.read(path, offset=1, limit=100))

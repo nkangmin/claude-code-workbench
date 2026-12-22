@@ -88,6 +88,22 @@ class Hook(unittest.TestCase):
         self.assertNotIn("permissionDecision", out)
         self.assertIn("--collect tail", out["updatedInput"]["command"])
 
+    def test_mode_and_allow_rule_matrix(self):
+        if trim.managed(str(self.dir)):
+            self.skipTest("an organization policy is present: the hook never answers allow")
+        for command, rule, is_log in (("git log", "Bash(git log:*)", True), ("npm test", "Bash(npm test:*)", False)):
+            for mode in ("default", "acceptEdits", "auto", "bypassPermissions", "plan", "dontAsk"):
+                for allowed in (False, True):
+                    for entry in ("cli", "sdk-cli"):
+                        with self.subTest(command=command, mode=mode, allowed=allowed, entry=entry):
+                            out = self.run_hook(command, mode=mode, entry=entry, allow=[rule] if allowed else [])
+                            no_prompt = mode in ("auto", "bypassPermissions")
+                            says_allow = allowed and mode in ("default", "acceptEdits", "dontAsk")
+                            person = entry == "cli" and mode != "dontAsk" and not is_log
+                            self.assertEqual(out is not None, no_prompt or says_allow or person)
+                            if out is not None:
+                                self.assertEqual(out.get("permissionDecision"), "allow" if says_allow else None)
+
     def test_both_halves_keep_small_output_and_status(self):
         key = "head" + os.urandom(8).hex()
         script = str(HOOKS / "workbench_trim_tests.py")

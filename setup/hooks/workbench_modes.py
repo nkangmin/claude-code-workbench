@@ -7,6 +7,14 @@ WORK_MODES = ("coding", "document", "research", "data", "design")  # the modes w
 MODES = (DEFAULT,) + WORK_MODES
 TOOLS = {"coding": "code_map.py", "document": "doc_lint.py", "research": "research_ledger.py", "data": "data_profile.py",
          "design": "design_lint.py"}
+# Which of the mode-bound agents are on or parked per mode; a copy of AGENT_POLICY in mode_backup.py (parity test).
+AGENTS = {
+    "coding": {"on": ("implementer", "debugger", "architect"), "off": ()},
+    "data": {"on": ("implementer", "debugger"), "off": ("architect",)},
+    "document": {"on": ("implementer",), "off": ("debugger", "architect")},
+    "research": {"on": (), "off": ("implementer", "debugger", "architect")},
+    "design": {"on": ("implementer",), "off": ("debugger", "architect")},
+}
 # Stop gate per mode: edits to these suffixes count (coding: code files, the default) and the reason names the checker.
 GATES = {
     "document": ((".md", ".txt", ".rst"),

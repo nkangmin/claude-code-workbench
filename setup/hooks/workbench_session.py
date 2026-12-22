@@ -95,7 +95,7 @@ KO = {
 }
 # Text of the EN blocks that CLAUDE.md already says to install.py users; only plugin users get it.
 PLUGIN_ONLY = (", always pass the model", "; pass paths and line ranges, never history")
-from workbench_modes import DEFAULT, TOOLS  # noqa: E402
+from workbench_modes import AGENTS, DEFAULT, TOOLS  # noqa: E402
 MARKER = "<!-- workbench:modes -->"
 COACH = ("Coach mode (the user is a beginner; reply in their language): after each change say in plain "
          "words what changed, how to check it and what to do next, and explain any jargon.")
@@ -136,6 +136,15 @@ def chosen_default():
     return read("mode").lstrip("\ufeff").split("\n")[0].strip().lower() == DEFAULT
 
 
+def agent_line(mode, table=EN):
+    """One line naming the usable and the parked agents; nothing when the mode parks none."""
+    on, off = AGENTS[mode]["on"], AGENTS[mode]["off"]
+    if not off:
+        return ""
+    use, parked = ("사용 에이전트", "꺼짐") if table is KO else ("Agents on", "parked")
+    return "- %s%s: %s." % ("%s: %s; " % (use, ", ".join(on)) if on else "", parked, ", ".join(off))
+
+
 def mode_rules(mode, table=EN, plugin=False):
     """The mode block with the helper's path; the line goes away when the helper is not installed.
 
@@ -143,7 +152,7 @@ def mode_rules(mode, table=EN, plugin=False):
     """
     if mode == DEFAULT:
         return ""
-    block = table[mode]
+    block = "\n".join(filter(None, (table[mode], agent_line(mode, table))))
     if not plugin:
         for repeated in PLUGIN_ONLY:
             block = block.replace(repeated, "")

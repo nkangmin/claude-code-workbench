@@ -55,6 +55,7 @@ SOURCE = {".py", ".js", ".ts", ".tsx", ".jsx", ".cs", ".go", ".rs", ".java", ".k
 TRACKED = 200  # reads remembered per session
 RANGES = 8  # read ranges remembered per file
 PAGE = 2000  # lines Read returns when no limit is given
+EDGE = 4096  # bytes hashed at each end of a file, for its stamp
 REPEAT = ("Workbench read guard: already requested unchanged in this session; reuse that result. "
           "If it failed or is no longer in context, repeat the same Read and it will pass.")
 SUBSUMED = ("Workbench read guard: these lines were already read unchanged in this session and lie inside that "
@@ -180,6 +181,14 @@ def span(tool_input):
     return start, start + (int(limit) if limit else PAGE) - 1
 
 
+def edge_hash(path, size):
+    """Hash of the first and last EDGE bytes: a same-size edit that kept the mtime still shows there."""
+    with open(path, "rb") as f:
+        head = f.read(EDGE)
+        f.seek(max(0, size - EDGE))
+        return hashlib.sha256(head + f.read(EDGE)).hexdigest()[:16]
+
+
 def repeat_read(data):
     """True if this exact read of an unchanged file was already let through; it then passes next time.
 
@@ -198,7 +207,10 @@ def repeat_read(data):
     key = hashlib.sha256(json.dumps([data.get("agent_id"), data.get("transcript_path"), path] + [
         tool_input.get(k) for k in ("offset", "limit", "pages")]).encode("utf-8")).hexdigest()
     where = "rng:" + hashlib.sha256(json.dumps([data.get("agent_id"), data.get("transcript_path"), path]).encode("utf-8")).hexdigest()
-    stamp = "%d:%d" % (info.st_mtime_ns, info.st_size)
+    try:
+        stamp = "%d:%d:%s" % (info.st_mtime_ns, info.st_size, edge_hash(path, info.st_size))
+    except OSError:
+        return False  # unreadable: let Read report it
     folder = state_dir()
     state = os.path.join(folder, "reads-%s.json" % session)
     try:
