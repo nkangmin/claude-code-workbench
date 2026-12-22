@@ -21,6 +21,24 @@ sys.path.insert(0, str(SETUP / "hooks"))
 KEYS = ("STATUS:", "OWNED_FILES:", "FACTS/DIFF_SUMMARY:", "TEST_RESULT:", "OPEN_RISKS/NEXT:")
 
 
+GATE_FILES = ("agents/chief-orchestrator.md", "skills/orchestrate/SKILL.md", "skills/hf-models/SKILL.md")
+# gate: (the whole bullet line, so an added exception fails too; edits that would negate it)
+GATES = {
+    "check first": (r"- no code before license, `gated` and size are checked\.",
+                    (("No code before", "Code may come before"),)),
+    "user's OK": (r"- no weight download and no `trust_remote_code=True` without the user's OK\.",
+                  (("No weight download", "Weight download"), ("and no `trust", "and `trust"), ("without", "with or without"))),
+    "token": (r"- never ask for or store `HF_TOKEN`\.", (("Never ask", "Ask"), ("or store", "but store"))),
+    "local files": (r"- load downloaded weights with `local_files_only=True`\.",
+                    (("Load", "Do not load"), ("=True", "=False"))),
+}
+
+
+def missing_gates(text):
+    lines = text.splitlines()
+    return [gate for gate, (pattern, _) in GATES.items() if not any(re.fullmatch(pattern, x, re.I) for x in lines)]
+
+
 def files(base):
     return {p.relative_to(base).as_posix(): p.read_bytes() for folder in ("agents", "skills")
             for p in (base / folder).rglob("*") if p.is_file() and "__pycache__" not in p.parts and p.name != ".DS_Store"}
@@ -28,7 +46,7 @@ def files(base):
 
 
 # bytes with LF endings, and the installed rules in characters
-BYTE_BUDGETS = {"agents/chief-orchestrator.md": 4900, "skills/orchestrate/SKILL.md": 4700,
+BYTE_BUDGETS = {"agents/chief-orchestrator.md": 3950, "skills/orchestrate/SKILL.md": 3900,
                 "CLAUDE.en.md": 1700, "CLAUDE.ko.md": 1820}
 EN_BUDGET, KO_BUDGET = 2480, 1360
 
@@ -64,17 +82,38 @@ class Sync(unittest.TestCase):
     def test_hugging_face_rules(self):
         def text(name):
             return (SETUP / name).read_text(encoding="utf-8")
-        chief = text("agents/chief-orchestrator.md")
-        block = chief[chief.index("**Hugging Face**"):chief.index("\nA brief is goal")]
-        self.assertIn(block, text("skills/orchestrate/SKILL.md"))
+        guide = (TEMPLATE / "skills" / "hf-models" / "SKILL.md").read_text(encoding="utf-8")
         for level in ("L0", "L1", "L2", "L3"):
-            self.assertIn("\n- %s:" % level, block)
+            self.assertIn("\n- %s," % level, guide)
+        for name in GATE_FILES[:2]:
+            with self.subTest(name):
+                body = (TEMPLATE / name).read_text(encoding="utf-8")
+                self.assertIn("**Hugging Face**", body)
+                self.assertIn("`hf-models` skill", body)
         for name in ("agents/implementer.md", "agents/reviewer.md", "skills/hf-models/SKILL.md"):
             with self.subTest(name):
                 self.assertIn("trust_remote_code", text(name))
                 self.assertIn("HF_TOKEN", text(name))
         self.assertIn("trust_remote_code", text("agents/architect.md"))
         self.assertIn("/hf-models", text("agents/guide.md"))
+
+    def test_hugging_face_gates_are_stated_in_every_file(self):
+        for name in GATE_FILES:
+            with self.subTest(name):
+                self.assertEqual(missing_gates((TEMPLATE / name).read_text(encoding="utf-8")), [])
+
+    def test_gate_check_catches_deletion_and_negation(self):
+        for name in GATE_FILES:
+            lines = (TEMPLATE / name).read_text(encoding="utf-8").splitlines()
+            for gate, (pattern, negations) in GATES.items():
+                index, = [i for i, line in enumerate(lines) if re.fullmatch(pattern, line, re.I)]
+                line = lines[index]
+                changed = [""] + [line.replace(old, new, 1) for old, new in negations]
+                changed.append(line.rstrip(".") + " unless the user is in a hurry.")
+                for bad in changed:
+                    with self.subTest(name=name, gate=gate, line=bad):
+                        self.assertNotEqual(bad, line)
+                        self.assertIn(gate, missing_gates("\n".join(lines[:index] + [bad] + lines[index + 1:])))
 
     def test_description_budget(self):
         """Descriptions sit in every session's prefix: keep each short and the total capped.

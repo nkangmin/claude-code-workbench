@@ -5,6 +5,12 @@ argument-hint: "[task and limits, e.g. 'Korean summarization, under 3B, commerci
 ---
 Request: $ARGUMENTS
 
+**Hard gates** (every level):
+- No code before license, `gated` and size are checked.
+- No weight download and no `trust_remote_code=True` without the user's OK.
+- Never ask for or store `HF_TOKEN`.
+- Load downloaded weights with `local_files_only=True`.
+
 **1. Pin down the need** task (pipeline tag such as text-generation, summarization, feature-extraction), language, the largest size the hardware takes, license needs (commercial use?), and where it runs (local Python, Ollama, a hosted endpoint). Ask only for what is missing and matters.
 
 **2. Search** If Hugging Face MCP tools (connector or plugin) are connected, use them. Otherwise use the public API, no token needed, and print only these fields, never a whole response:
@@ -18,10 +24,11 @@ If that command is refused or cannot run, fetch the same URLs with `WebFetch` (o
 
 **3. Compare** at most 5 candidates in one table: id, parameters, license, gated, downloads, last updated, why it fits. Drop those whose license or size rules them out, and say so. Prefer the official publisher's repository over re-uploads.
 
-**Depth by level**
-- L1, a recommendation: the table, one pick, its download size and the shortest code. Gate: license and size checked.
-- L2, joining a pipeline: also check input and output shape, library versions and dataset license; add the integration and a test that fakes the model. Check license, `gated` and size before writing it; if they cannot be checked, stop and say so. The code must not download on its own: load with `local_files_only=True` (or behind a setting that is off by default) until the user approves the download. Gate: the test passes.
-- L3, commercial or production: also local against hosted (disk, memory, cost), license duties (commercial use, attribution, `gated` terms), custom code (`trust_remote_code`), a pinned `revision`, and what happens when the model or API fails. Gate: the user approves this design before any download.
+**Depth by level** (orchestration levels L0-L3 still apply)
+- L0, a question: no subagents; a few lines on judging pipeline type, license and size; point to `/hf-models`.
+- L1, a recommendation: compare (license, `gated`, download size); the table, one pick, its download size and the shortest run code. Gate: license and size checked.
+- L2, joining a pipeline: shortlist, official publisher first, why each rejected one fails; `scout` reads only this repo; `implementer` writes integration and tests. Also check input and output shape, library versions and dataset license; the test fakes the model. Check license, `gated` and size before writing it; if they cannot be checked, stop and say so. The code must not download on its own: load with `local_files_only=True` (or behind a setting that is off by default) until the user approves the download. Gate: the test passes.
+- L3, commercial or production: `architect` writes spec and risks: local against hosted inference (disk, memory, cost), Python/PyTorch/Transformers compatibility, license duties (commercial use, attribution, `gated` terms), custom code (`trust_remote_code`), a pinned `revision`, and what happens when the model or API fails. Then `implementer`, `reviewer`. Gate: the user approves this design before any download.
 
 **4. Load** Before promising local code, check the runtime installs on this machine (`python3 -m pip index versions torch`; Intel Macs get no wheels for new Python versions, so a separate Python 3.12 venv with older torch, `transformers<4.50` and `numpy<2` may be needed). Give the shortest working code for the chosen model and where it runs, for example:
 ```python
