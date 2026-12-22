@@ -68,6 +68,14 @@ class Laws(unittest.TestCase):
         self.assertAlmostEqual(m.expected_model_cost(10, 0.8, 100, 2), 50)
         self.assertEqual(m.expected_model_cost(10, 1, 100), 10)
 
+    def test_escalation_is_clamped_by_role(self):
+        self.assertEqual(m.escalation_model("reviewer"), "opus")
+        self.assertEqual(m.escalation_model("architect"), "opus")
+        for role in ("implementer", "debugger", "web-reader", "scout", "general-purpose"):
+            self.assertEqual(m.escalation_model(role, "haiku"), "sonnet", role)
+            self.assertEqual(m.escalation_model(role, "sonnet"), "sonnet", role)
+            self.assertEqual(m.escalation_model(role, "opus"), "sonnet", role)
+
     def test_damping(self):
         self.assertEqual(m.damping_state([]), "damped")
         self.assertEqual(m.damping_state([5, 3]), "damped")

@@ -14,17 +14,21 @@ import os
 import re
 import sys
 
-from workbench_math import bayesian_stuck_prob, damping_state
+from workbench_math import bayesian_stuck_prob, damping_state, escalation_model
+from workbench_modes import AGENTS
 
 LIMIT = 3
 STUCK = 0.8  # P(stuck) from which to speak: crossed at the 3rd failure with the model's defaults
 # The form workbench_trim_tests.wrap() gives a command; its random key differs on every run.
 WRAPPED = re.compile(r'set -o pipefail; (.*) 2>&1 \| "[^"]*" "[^"]*workbench_trim_tests\.py" --collect \w+; .*')
 TEXT = ("Workbench: %d Bash calls in a row have failed (%s). Stop blind retries: send ONLY the error tail "
-        "and path:line to a fresh debugger subagent.")
+        "and path:line to a fresh %s. Still failing: one %s reviewer diagnosis, else ask the user.")
 
 SAME = ("Workbench: the same command failed twice. Do not run it again unchanged: find the cause first "
-        "(for a failing test, hand only the error output to the debugger agent).")
+        "(for a failing test, hand only the error output to %s).")
+# (in TEXT, in SAME): the second pair is for modes that park the debugger agent
+HELPER = ("debugger subagent", "the debugger agent")
+FALLBACK = ("general-purpose subagent (sonnet)", "a general-purpose subagent (sonnet)")
 
 
 def entries(path, size=400_000):
@@ -88,14 +92,14 @@ def verdict(signatures):
     return "stuck probability about %d%%, estimated" % round(100 * p) if p >= STUCK else None
 
 
-def directive(signatures):
+def directive(signatures, helpers=HELPER):
     """The text for the failure that first makes the run look stuck, else None.
 
     Also returns whether an earlier failure of the same run already did, so nothing is said twice.
     """
     spoken = any(verdict(signatures[:n]) for n in range(1, len(signatures)))
     why = None if spoken else verdict(signatures)
-    return (TEXT % (len(signatures), why) if why else None), spoken
+    return (TEXT % (len(signatures), why, helpers[0], escalation_model("reviewer")) if why else None), spoken
 
 
 SECRET = re.compile(r"(?i)\b(token|key|secret|passw\w*|auth\w*|bearer)\b(\s*[=:]\s*|\s+)\S+")
@@ -137,7 +141,7 @@ def main():
     if {"nudge", "all"} & set(os.environ.get("WORKBENCH_DISABLED_HOOKS", "").replace(",", " ").split()):
         return 0
     try:
-        from workbench_session import chosen_default
+        from workbench_session import active_mode, chosen_default
         if chosen_default():  # like a fresh install: no advice
             return 0
         data = json.loads(sys.stdin.buffer.read())
@@ -145,7 +149,9 @@ def main():
             return 0
         items = entries(data["transcript_path"])
         earlier = failures(items, data.get("tool_use_id"))
-        text, spoken = directive([signature(r.get("content")) for r in earlier] + [signature(data.get("error"))])
+        helpers = FALLBACK if "debugger" in AGENTS.get(active_mode(), {}).get("off", ()) else HELPER
+        text, spoken = directive([signature(r.get("content")) for r in earlier] + [signature(data.get("error"))],
+                                 helpers)
         command = (data.get("tool_input") or {}).get("command")
         again = bool(command) and repeated(items, command, data.get("tool_use_id"))
         if text or (not spoken and again):
@@ -153,7 +159,7 @@ def main():
     except Exception:
         return 0
     if not text and not spoken and again:
-        text = SAME
+        text = SAME % helpers[1]
     if text:
         text += extra
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUseFailure",

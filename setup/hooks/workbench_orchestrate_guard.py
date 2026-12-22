@@ -51,52 +51,20 @@ WHY = {"A": "this file touches a high-risk area (%s).",
        "B": "this is the 3rd code file edited in one turn, so the change is bigger than a single fix."}
 
 
-OWNED_HEAD = re.compile(r"^\s*(?:#+\s*)?(?:\*\*)?(?:owned[ _-]?files?|file[ _-]?ownership|소유\s*파일)(?:\*\*)?\s*:?\s*(.*)$", re.I)
-OWNED_PATH = re.compile(r"[\w@.*?/\\-]*[\w*/-]")
 OWN_DENY = ("Workbench ownership guard: %s is not in the Owned files list of PLAN.md. Add it there (with its owner) "
             "or ask the user; do not edit files another part owns.")
 
 
+# The parsing lives in workbench_ownership, imported only when used: without that file trigger C is off, A still holds.
 def plan_owned(root, cwd):
-    """Patterns from the Owned files list of the nearest PLAN.md, or None when there is no list.
-
-    A list is a heading or "Owned files:" line followed by bullets (or items after the colon). In a bullet,
-    "dir/: a.py, b.py" means dir/a.py and dir/b.py; text after " (" or " - " is a note."""
-    for folder in dict.fromkeys(f for f in (root, cwd) if f):
-        try:
-            with open(os.path.join(folder, "PLAN.md"), encoding="utf-8-sig") as f:
-                lines = f.read(60000).splitlines()
-        except OSError:
-            continue
-        found, inside = [], False
-        for line in lines:
-            head = OWNED_HEAD.match(line)
-            if head and not inside:
-                inside = True
-                found += owned_items(head.group(1))
-            elif inside:
-                if re.match(r"\s*(?:[-*+]|\d+[.)])\s+", line):
-                    found += owned_items(re.sub(r"^\s*(?:[-*+]|\d+[.)])\s+", "", line))
-                elif line.strip() and not line.startswith((" ", "\t")):
-                    break
-        if found:
-            return found
-    return None
+    """Patterns from the Owned files list of the nearest PLAN.md, or None when there is no list."""
+    from workbench_ownership import plan_owned as read
+    return read(root, cwd)
 
 
 def owned_items(text):
-    text = re.sub(r"\s*\([^)]*\)", "", text.replace("`", ""))  # "(new)", "(HOOKS appended)" are notes
-    text = re.split(r"\s+(?:-\s|\u2014)", text)[0]
-    base = ""
-    head, colon, rest = text.partition(":")
-    if colon and head.strip().endswith("/") and "," not in head and " " not in head.strip():
-        base, text = head.strip(), rest
-    out = []
-    for token in re.split(r"[,\s]+", text):
-        token = token.strip("*;")
-        if token and OWNED_PATH.fullmatch(token) and ("/" in token or "." in token or "*" in token or base):
-            out.append((base + token).replace("\\", "/").lstrip("./"))
-    return out
+    from workbench_ownership import owned_items as parse
+    return parse(text)
 
 
 def covered(rel, patterns):
@@ -249,7 +217,10 @@ def check(data):
     from workbench_session import active_mode, chosen_default
     strict = active_mode() != DEFAULT  # B and C are work-mode triggers; A holds in every mode
     if ext in CODE and strict:
-        owned = plan_owned(root, cwd)
+        try:
+            owned = plan_owned(root, cwd)
+        except Exception:  # trigger C fails open on its own; the triggers below still run
+            owned = None
         if owned is not None and not covered(rel, owned):
             return OWN_DENY % rel
     from workbench_state import locked, write_json_atomic

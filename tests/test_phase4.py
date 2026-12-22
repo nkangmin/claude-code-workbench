@@ -42,6 +42,34 @@ class Sizer(unittest.TestCase):
         self.assertEqual(router.route("implement payment in a.py and b.py", "", ""), router.L3_NOTE)
 
 
+class Teams(unittest.TestCase):
+    def test_every_mode_team_respects_parked_agents_and_200_bytes(self):
+        from workbench_modes import AGENTS, MODES
+        prompt = "fix " + " ".join("f%d.py" % i for i in range(40))
+        for mode in MODES:
+            note = router.size_note(prompt, mode)
+            self.assertIn("L2 (40 parts)", note, mode)
+            self.assertLessEqual(len(note.encode()), 200, mode)
+            for agent in AGENTS.get(mode, {}).get("off", ()):
+                self.assertNotIn(agent, note, mode)
+
+    def test_pure_question_gets_no_mode_note(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": tmp}):
+            Path(tmp, "mode").write_text("coding\n", encoding="utf-8")
+            self.assertEqual(router.route("what is a market analysis?", tmp, "k"), "")
+            self.assertIn("Mode note", router.route("do a market analysis", tmp, "k"))
+
+    def test_nudge_falls_back_where_the_debugger_is_parked(self):
+        signs = ["a", "b", "a"]
+        for helpers, want in ((nudge.HELPER, "fresh debugger subagent"),
+                              (nudge.FALLBACK, "fresh general-purpose subagent (sonnet)")):
+            text = nudge.directive(signs[:2] + signs[:1], helpers)[0] or nudge.directive(["x"] * 3, helpers)[0]
+            self.assertIn(want, text)
+            self.assertIn("Bash calls in a row have failed", text)
+            self.assertEqual(text.count("opus reviewer"), 1)
+        self.assertIn("the same command failed twice", nudge.SAME % nudge.FALLBACK[1])
+
+
 class Ownership(unittest.TestCase):
     def check(self, plan, path):
         with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as cfg:

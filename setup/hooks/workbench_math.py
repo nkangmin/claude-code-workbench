@@ -8,6 +8,14 @@ import zlib
 
 SAMPLE = 65536  # bytes looked at by the information measures, however big the input is
 
+# Assumptions of the routing model; the logs record none of them.
+PARALLEL_P, OVERHEAD_C = 0.7, 0.1
+CHEAP_COST, STRONG_COST, STRONG_PASS, DEBUG_COST = 1, 3, 0.9, 10
+TIERS = ("haiku", "sonnet", "opus")
+TIER_COST = {"haiku": CHEAP_COST, "sonnet": STRONG_COST, "opus": 5}
+RETRY_PASS = 0.5  # the same model trying again on what it already failed
+CEILING = {"architect": "opus", "reviewer": "opus"}  # every other role stops at sonnet
+
 
 def _num(value, default=0.0):
     """A finite, non-negative float."""
@@ -105,6 +113,18 @@ def expected_model_cost(cost_m, p_pass, debug_cost, blast_radius_r=1.0):
     """E = cost of the attempt + P(fail) * (debugging * how far a bad change spreads)."""
     fail = 1 - min(1.0, _num(p_pass))
     return _num(cost_m) + fail * _num(debug_cost) * max(1.0, _num(blast_radius_r, 1.0))
+
+
+def escalation_model(role, model="sonnet"):
+    """The model for the next try after repeated failure: one tier up if its expected cost is lower than
+    retrying, never above the role's ceiling (an implementer is never opus)."""
+    top = TIERS.index(CEILING.get(role, "sonnet"))
+    now = TIERS.index(model)
+    up = min(now + 1, top)
+    if up > now and (expected_model_cost(TIER_COST[TIERS[up]], STRONG_PASS, DEBUG_COST)
+                     < expected_model_cost(TIER_COST[model], RETRY_PASS, DEBUG_COST)):
+        now = up
+    return TIERS[min(now, top)]
 
 
 def damping_state(history):

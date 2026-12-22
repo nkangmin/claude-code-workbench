@@ -27,6 +27,7 @@ import output_replay  # noqa: E402
 import workbench_context  # noqa: E402
 import workbench_guard  # noqa: E402
 import workbench_math  # noqa: E402
+from workbench_math import CHEAP_COST, DEBUG_COST, OVERHEAD_C, PARALLEL_P, STRONG_COST, STRONG_PASS  # noqa: E402
 import workbench_modes  # noqa: E402
 import workbench_nudge  # noqa: E402
 import workbench_read_guard  # noqa: E402
@@ -56,9 +57,6 @@ REBUILD_REPLIES = 3  # replies after a reset whose fresh tokens count as rebuild
 MIN_RESETS = 5  # fewer resets than this and H stays the configured assumption
 CACHE_READ_PRICE = 0.10  # as in workbench_math.cache_effective_cost
 MODELS = ("haiku", "sonnet", "opus")
-# Assumptions of the routing model; the logs record none of them.
-PARALLEL_P, OVERHEAD_C = 0.7, 0.1
-CHEAP_COST, STRONG_COST, STRONG_PASS, DEBUG_COST = 1, 3, 0.9, 10
 
 
 def clean(item):

@@ -345,21 +345,34 @@ FILE_REF = re.compile(r"[\w./\\-]*[\w-]\.(?:py|pyw|ts|tsx|js|jsx|mjs|go|rs|java|
 ITEMS = re.compile(r"(?m)^\s*(?:\d+[.)]|[-*])\s+\S")
 
 
-def size_note(prompt):
+# mode -> (what the scout does, what decides the result); other modes use the coding pair
+TEAMS = {"data": ("profiles", "reviewer checks the method"), "document": ("gets facts", "reviewer checks sources"),
+         "design": ("locates", "design_lint.py decides")}
+
+
+def size_note(prompt, mode="default"):
     """A dispatch spec for an explicit multi-file or multi-part change request, else "" (a plain prompt costs 0 bytes).
 
     L2 signal: an action word plus 2+ named code files or 3+ list items. k comes from the Amdahl-style
-    optimal_parallel_agents (p grows with the parts, coordination cost fixed)."""
+    optimal_parallel_agents (p grows with the parts, coordination cost fixed). The team follows the mode:
+    an agent that workbench_modes.AGENTS parks there is never suggested. At most 200 bytes."""
     if not ACTION.search(prompt) or asking(prompt):
         return ""
     files = {m.group(0).replace("\\", "/").lower() for m in FILE_REF.finditer(prompt)}
     parts = max(len(files), len(ITEMS.findall(prompt)) if len(ITEMS.findall(prompt)) >= 3 else 0)
     if parts < 2:
         return ""
-    from workbench_math import optimal_parallel_agents
+    from workbench_math import escalation_model, optimal_parallel_agents
+    from workbench_modes import AGENTS
     k = optimal_parallel_agents(min(0.9, 0.25 * parts), 0.12, 4)
-    return ("L2 (%d parts): scout(haiku) locates, short plan, then %s; tests decide, no LLM review."
-            % (parts, "%d implementers (sonnet), one file set each" % k if k > 1 else "one implementer"))
+    if "implementer" in AGENTS.get(mode, {}).get("off", ()):
+        return ("L2 (%d parts): %s, cited, 10 lines each; you synthesize. Thin result: one %s retry, else ask."
+                % (parts, "%d parallel web-readers (haiku)" % k if k > 1 else "one web-reader (haiku)",
+                   escalation_model("web-reader", "haiku")))
+    does, decides = TEAMS.get(mode, ("locates", "tests decide, no LLM review"))
+    who = "%d implementers (sonnet), one file set each" % k if k > 1 else "one implementer"
+    return ("L2 (%d parts): scout(haiku) %s, short plan, then %s; %s. Fails twice: %s reviewer diagnoses."
+            % (parts, does, who, decides, escalation_model("reviewer")))
 
 
 def route(prompt, folder, key):
@@ -371,10 +384,10 @@ def route(prompt, folder, key):
             notes.append(note)
             break
     if not notes:
-        sized = size_note(prompt)
+        sized = size_note(prompt, current_mode())
         if sized:
             notes.append(sized)
-    extra = mode_note(folder, key, prompt)
+    extra = None if asking(prompt) else mode_note(folder, key, prompt)  # a question needs no other mode
     if extra:
         notes.append(extra)
     return "\n".join(notes)

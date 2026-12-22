@@ -431,5 +431,31 @@ class Audited(unittest.TestCase):
         self.assertIsNotNone(out)
 
 
+class MissingOwnershipModule(unittest.TestCase):
+    def test_trigger_a_still_denies_and_c_is_off(self):
+        import shutil
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            shutil.copytree(HOOKS, base / "hooks", ignore=shutil.ignore_patterns("__pycache__", "workbench_ownership.py"))
+            (base / "cfg").mkdir()
+            (base / "cfg" / "mode").write_text("coding\n", encoding="utf-8")
+            (base / "PLAN.md").write_text("## Owned files\n- a.py\n", encoding="utf-8")
+            env = dict(os.environ, CLAUDE_CONFIG_DIR=str(base / "cfg"), WORKBENCH_STATE_DIR=str(base / "state"),
+                       CLAUDE_PROJECT_DIR=str(base))
+            env.pop("WORKBENCH_DISABLED_HOOKS", None)
+            out = {}
+            for name in ("other.py", "auth.py"):
+                raw = json.dumps({"session_id": "m", "cwd": str(base), "tool_input": {"file_path": str(base / name)}})
+                out[name] = subprocess.run([sys.executable, str(base / "hooks" / "workbench_orchestrate_guard.py")],
+                                           input=raw.encode(), capture_output=True, timeout=60, env=env).stdout
+            self.assertEqual(out["other.py"].strip(), b"")
+            # auth.py: PLAN.md exists, so A is satisfied; without it A must deny
+            (base / "PLAN.md").unlink()
+            raw = json.dumps({"session_id": "n", "cwd": str(base), "tool_input": {"file_path": str(base / "auth.py")}})
+            run = subprocess.run([sys.executable, str(base / "hooks" / "workbench_orchestrate_guard.py")],
+                                 input=raw.encode(), capture_output=True, timeout=60, env=env)
+            self.assertIn(b"high-risk area", run.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
