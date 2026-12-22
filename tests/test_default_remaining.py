@@ -2,6 +2,7 @@
 import json
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -151,6 +152,16 @@ class DefaultRemaining(unittest.TestCase):
         self.assertTrue(Path(out["backup"]).is_relative_to(self.root / "workbench-state"))
         self.assertNotIn(("mcp", "mine"), self.ids())
 
+    def test_a_backup_that_cannot_be_narrowed_is_noted(self):
+        import mode_backup
+        warnings = []
+        with mock.patch.object(mode_backup.os, "name", "nt"), mock.patch.object(mode_backup, "windows_only_me", return_value=False):
+            store = mock.Mock(root=Path(str(self.root)))
+            path = mode_backup.backup_server(store, "x", {"env": {"K": "secret-value"}}, warnings)
+        self.assertTrue(path.is_file())
+        self.assertEqual(len(warnings), 1)
+        self.assertNotIn("secret-value", warnings[0])
+
     def test_a_failed_mcp_removal_is_reported(self):
         (self.fake / "fail_mcp").write_text("x", encoding="utf-8")
         self.assertTrue(self.remove("mcp", "mine", code=1)["problem"])
@@ -190,7 +201,6 @@ class DefaultRemaining(unittest.TestCase):
 
     def test_an_unreadable_state_never_looks_like_nothing_left(self):
         self.mb("scan-remaining")
-        before = self.file()
         before = self.file()
         (self.fake / "fail_list").write_text("x", encoding="utf-8")
         code, out = self.mb("scan-remaining")

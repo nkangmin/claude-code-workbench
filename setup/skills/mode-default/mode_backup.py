@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Backup, undo and reset engine for the work modes (/coding, /document, /research, /data, default).
+"""Backup, undo and reset engine for the work modes (/coding, /document, /research, /data, /design, default).
 
   status                 mode, current backup, how many older switches remain
   skills                 local skills (on and off) with their descriptions
@@ -2591,10 +2591,27 @@ def scan_remaining(store, args):
     return {"version": 1, "ok": True, "items": items}, 0
 
 
-def backup_server(store, name, config):
-    """The config (it can hold keys) in a new file only the user can read; an earlier backup is never overwritten."""
+def windows_only_me(path, folder=False):
+    """NTFS ignores the POSIX mode: keep only the current user in the ACL. -> False if that did not work."""
+    user, domain = os.environ.get("USERNAME"), os.environ.get("USERDOMAIN")
+    if not user:
+        return False
+    icacls = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "icacls.exe")
+    grant = "%s:%s" % ((domain + "\\" + user) if domain else user, "(OI)(CI)F" if folder else "F")
+    try:
+        done = subprocess.run([icacls, str(path), "/inheritance:r", "/grant:r", grant], capture_output=True,
+                              timeout=30, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0
+
+
+def backup_server(store, name, config, warnings=None):
+    """The config (it can hold keys) in a new file only the user can read; an earlier backup is never overwritten.
+    A Windows ACL that could not be narrowed is added to `warnings`; the backup is made all the same."""
     folder = store.root / "workbench-state" / "removed-mcp"
     folder.mkdir(parents=True, exist_ok=True)
+    narrowed = os.name != "nt" or windows_only_me(folder, folder=True)
     text = json.dumps({"version": 1, "name": name, "config": config}, indent=2, ensure_ascii=False) + "\n"
     stamp, number = time.strftime("%Y%m%d-%H%M%S"), 0
     while True:
@@ -2610,10 +2627,12 @@ def backup_server(store, name, config):
         os.fsync(handle.fileno())
     if json.loads(path.read_text(encoding="utf-8")).get("config") != config:
         raise Bad("the backup of the config could not be verified; nothing was removed")
+    if os.name == "nt" and not (windows_only_me(path) and narrowed) and warnings is not None:
+        warnings.append("could not restrict the backup to your Windows user; it may hold keys: " + path.name)
     return path
 
 
-def remove_one(store, kind, ident, lang):
+def remove_one(store, kind, ident, lang, warnings=None):
     """Turn one item off -> backup path or None. What may be touched comes from a scan made now, never from the file."""
     errors = LEFT_ERRORS[lang]
     if kind not in ("plugin", "mcp", "skill") or not ident:
@@ -2642,7 +2661,7 @@ def remove_one(store, kind, ident, lang):
     servers = mcp_servers(store)[0] or {}
     if ident not in servers:
         raise Bad(errors["unlisted"])
-    path = backup_server(store, ident, servers[ident])
+    path = backup_server(store, ident, servers[ident], warnings)
     run_claude(prefix, ["mcp", "remove", "--scope", "user", ident], env=cli_env(store))  # its output may echo the config
     after = mcp_servers(store)[0]
     if after is None or ident in after:
@@ -2656,9 +2675,9 @@ def remove_one(store, kind, ident, lang):
 
 
 def remove_item(store, args):
-    lang, problem, saved = left_lang(args), None, None
+    lang, problem, saved, warnings = left_lang(args), None, None, []
     try:
-        saved = remove_one(store, args.value, args.ident, lang)
+        saved = remove_one(store, args.value, args.ident, lang, warnings)
     except (Bad, OSError) as error:
         problem = str(error)
     left = scan_remaining(store, args)[0]
@@ -2669,6 +2688,8 @@ def remove_item(store, args):
         out["warning"] = left["problem"]  # the item is off; only the refresh is incomplete
     if saved:
         out["backup"] = str(saved)
+    if warnings:
+        out["notes"] = warnings
     return out, 1 if problem else 0
 
 
