@@ -2,8 +2,7 @@
 
 Versions follow the plugin version in `setup/.claude-plugin/plugin.json`. Dates are when the change was pushed.
 
-## Unreleased
-Plugin 3.0.0 (not pushed yet; the date is added when it is).
+## 3.0.0 (2026-12-22)
 - **Mode bar layout:** six buttons spread across one row, with the current task, a `해제 대기 N` badge that reopens the removal panel, a sign-in warning and a reload button. The status line adds the same warnings and fits the terminal width.
 - **Default:** connectors are read before the reset, so the removal list is written once. Backups of removed MCP configs are limited to your Windows user (a note is shown when that fails).
 - **Smaller prompts:** orchestrator, `/orchestrate` and `CLAUDE.*.md` shortened, with size limits in the tests.
