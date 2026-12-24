@@ -2,7 +2,8 @@ declare module 'claude-code' {
   interface PluginState {
     'workbench-modebar': {
       mode: string
-      util: { task: string; auth: string }
+      lang: string
+      written: string
       panel: {
         items: RemainingItem[]
         closed: boolean

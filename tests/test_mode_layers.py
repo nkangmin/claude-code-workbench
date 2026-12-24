@@ -228,7 +228,7 @@ class Layers(unittest.TestCase):
         self.assertEqual([m["id"] for m in out["verify"]["manual_only"]], ["slides@synced"], out["verify"])
         code, ver = self.mb("verify", "--lang", "ko")
         self.assertEqual((code, ver["manual_only"][0]["appManifest"]), (0, str(manifest)), ver)
-        self.assertIn("slides@synced: 로컬 비활성 완료 · 앱 화면은 claude.ai 계정 항목이라 앱/웹에서 해제 필요", ver["text"])
+        self.assertIn("slides@synced: 로컬 설정에 꺼짐 표시 · claude.ai 계정 항목이라 앱/웹에서 직접 해제해야 합니다", ver["text"])
         self.assertEqual(manifest.read_bytes(), before)
 
     def test_a_picked_plugin_that_is_off_gets_enabled(self):
@@ -454,7 +454,7 @@ class Layers(unittest.TestCase):
     def test_default_reports_in_the_chosen_language(self):
         self.apply()
         out = self.mb("reset-to-default", "--lang", "ko")[1]
-        self.assertIn("slides@synced: 로컬 비활성 완료 · 앱 화면은 claude.ai 계정 항목이라 앱/웹에서 해제 필요",
+        self.assertIn("slides@synced: 로컬 설정에 꺼짐 표시 · claude.ai 계정 항목이라 앱/웹에서 직접 해제해야 합니다",
                       out["verify"]["text"], out)
 
     def test_cmd_wrapper_is_resolved_or_add_json_is_refused(self):

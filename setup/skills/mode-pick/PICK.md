@@ -38,22 +38,29 @@ saved matcher output):
 then 1-2 lines of plain Korean saying what it does, and why it fits the chosen sub-tasks (`why`). Add the source
 (`runs` for MCP, stars for web items) and env var names when a login is needed (never values).
 
-### 6. Include, log in, apply
-- Checkboxes (4 options per question) for every plugin, MCP and external skill: checked = include, none preselected.
-  `installable: false` means checking it only adds a manual step (`manual_only`).
-  `discovered` by `lane`: `auto` items are listed as included (the one "Apply this plan?" covers them; drop one with
-  `--exclude ID`); `optin` items get a checkbox (`--allow ID`); `manual` items are never installed: show `command`.
-  Cancel = change nothing, save nothing.
+### 6. Install what is picked, then offer the manual ones
+An item with `already_local: true` is shown as `[이미 있음]` and asked nowhere. An MCP server that this session already
+has as a claude.ai connector is `[이미 연결됨]`: do not offer it.
+**6a. Installable first.** Checkboxes (AskUserQuestion, `multiSelect`, 4 options per question; with one item add
+`넣지 않음`) for every `installable: true` plugin and MCP server and every `optin` discovered item, none preselected.
+The question says that picking installs and applies at once, and names what the mode turns off. The pick is the
+approval: never ask "Apply this plan?". `default: true` plugins and `auto` items are not asked: list them as included
+(`--exclude ID` if the user refuses one). Cancel = change nothing, save nothing.
+- A selected item with `needs_marketplace`: run `claude plugin marketplace add <that value>` first.
 - `auth_check.py`; if `needsRenewal`, ask permission, run `claude auth login` in the user's terminal tool (the user
   signs in in the browser; never type credentials), then run `auth_check.py` again. Declined: note it as deferred.
-  MCP OAuth: tell the user to sign in through `/mcp`. They set env vars themselves.
 - Run the matcher again with `--out FILE` (temp folder), `--allow NAME` for each checked `third_party` item and
-  `--exclude NAME` for each unchecked other item. Official web items go to `manual` unless excluded.
-- `MB plan-mode MODE --lang L --file FILE --save-plan`, `MB render-cards --plan PLANFILE` (remove unwanted local
-  entries from the plan), ask "Apply this plan?", then `MB apply-plan --plan PLANFILE`. This alone sets the mode.
-- Only after it succeeded: `PICK save MODE "Category" "Sub-task" ...` (or `--recent`), which writes
-  `workbench-state/active-task.json`. Then `MB verify` and print Before -> After for the 4 layers.
-  Report `failed`, `conflicts`, `manual_only`. Back to the baseline: `/mode-default`.
+  `--exclude NAME` for each unchecked other item. Then `MB plan-mode MODE --lang L --file FILE --save-plan` (remove
+  unwanted local entries from the plan) and at once `MB apply-plan --plan PLANFILE`. This alone sets the mode.
+- Added an MCP server: run `claude mcp list`. One that is not `Connected` is NOT applied: say so, and that the user
+  signs in through `/mcp` in a new session. They set env vars themselves.
+**6b. Then the manual ones.** Only after 6a: the same checkboxes for every `installable: false` MCP server and external
+skill, Anthropic's own first. Nothing is installed from here: for each checked one give its `source` link (and the
+`command` of a checked `manual` item) so the user adds it.
+**6c.** Only after apply succeeded: `PICK save MODE "Category" "Sub-task" ...` (or `--recent`), which writes
+`workbench-state/active-task.json`. Then `MB verify` and print Before -> After for the 4 layers. Report `failed`,
+`conflicts`, `manual_only`. Back to the baseline: `/mode-default`.
+`--dry-run` stops before `apply-plan` and adds no marketplace.
 
 ### 7. Handoff
 Write `SESSION_NOTES.md` in the project folder yourself (new section on top, keep the rest): mode, language,

@@ -21,7 +21,13 @@ FAKE = base.FAKE.replace('if args[0] == "mcp":', '''if args[:2] == ["mcp", "list
     sys.exit(0)
 if args[:2] == ["mcp", "remove"] and os.path.exists(os.path.join(home, "fail_mcp")):
     sys.exit(1)
-if args[0] == "mcp":''', 1).replace("\\\\n", "\\n")
+if args[0] == "mcp":''', 1).replace("\\\\n", "\\n").replace("item = next(", '''
+if sub == "disable" and pid.endswith("@synced") and not any(p["id"] == pid for p in state):
+    path = os.path.join(os.environ["CLAUDE_CONFIG_DIR"], "settings.json")
+    data = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
+    data.setdefault("enabledPlugins", {})[pid] = False
+    json.dump(data, open(path, "w", encoding="utf-8"))
+item = next(''', 1)
 FIELDS = {"id", "name", "kind", "scope", "action_type", "action", "description", "icon_svg", "icon_badge", "color"}
 
 
@@ -76,6 +82,33 @@ class DefaultRemaining(unittest.TestCase):
             self.assertRegex(item["color"], "^#[0-9a-f]{6}$")
             self.assertTrue(item["icon_badge"])
         self.assertNotIn("mine-key", json.dumps(out))
+
+    def account(self, *names):
+        """The desktop app's manifest for this account; its plugins are not in `claude plugin list`."""
+        folder = Path(self.env["WORKBENCH_APP_DATA"]) / "app_x" / "rpm" / "aaaaaaaa" / "bbbbbbbb"
+        self.env.update(CLAUDE_CODE_ACCOUNT_UUID="aaaaaaaa-1", CLAUDE_CODE_ORGANIZATION_UUID="bbbbbbbb-1")
+        self.write_json(folder / "manifest.json", {"plugins": [{"id": "plugin_%d" % i} for i in range(len(names))]})
+        for i, name in enumerate(names):
+            self.write_json(folder / ("plugin_%d" % i) / ".claude-plugin" / "plugin.json", {"name": name})
+
+    def test_account_plugins_the_cli_does_not_list_are_shown_and_switched_off(self):
+        self.account("Notes")
+        code, out = self.mb("scan-remaining")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Notes@synced", [i["id"] for i in out["items"]])
+        code, out = self.mb("reset-to-default")
+        self.assertEqual(code, 0, out)
+        self.assertIn(["plugin", "disable", "Notes@synced", "--scope", "user", "--json"],
+                      [c["args"] for c in self.calls()])
+
+    def test_account_plugin_switched_off_locally_is_still_listed_for_the_app(self):
+        self.account("Notes")
+        self.write_json(self.root / "settings.json", {"enabledPlugins": {"notes@synced": False}})  # the CLI lowercases
+        code, out = self.mb("scan-remaining")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Notes@synced", [i["id"] for i in out["items"]])
+        code, out = self.mb("reset-to-default", "--dry-run")
+        self.assertNotIn("Notes@synced", json.dumps(out.get("wouldRun", [])), out)
 
     def test_default_writes_the_file_clears_the_task_and_sets_the_mode(self):
         task = self.root / "workbench-state" / "active-task.json"
@@ -133,6 +166,15 @@ class DefaultRemaining(unittest.TestCase):
             code, out = self.mb("scan-remaining", "--connectors-json", bad)
             self.assertEqual((code, out["ok"]), (1, False), out)
             self.assertEqual(set(self.connectors()), {"GitHub"})
+
+    def test_a_plugin_shows_its_own_icon_png_else_the_drawn_tile(self):
+        folder = self.root / "plugins" / "marketplaces" / "mk" / "plugins" / "docs" / ".claude-plugin"
+        folder.mkdir(parents=True)
+        (folder / "icon.png").write_bytes(b"\x89PNG\r\n\x1a\nstub")
+        self.assertEqual(self.mb("scan-remaining")[0], 0)
+        items = {i["id"]: i for i in self.file()["items"]}
+        self.assertIn('href="data:image/png;base64,', items["docs@mk"]["icon_svg"])
+        self.assertTrue(catalog_render.svg_is_safe(items["proj@mk"]["icon_svg"]))
 
     def test_dry_run_writes_no_file(self):
         self.mb("reset-to-default", "--dry-run")

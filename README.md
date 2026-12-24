@@ -59,7 +59,7 @@ Read [what it changes](docs/en/13-install.md) first.
 - A mode that parks some agents says so in one line of its rules, and the router's team suggestion for multi-part requests follows the mode.
 - Each mode has a read-only checker: `code_map.py`, `doc_lint.py`, `research_ledger.py`, `data_profile.py`, `design_lint.py` (SVG, CSS, token JSON; in [templates/basic/.claude/skills](templates/basic/.claude/skills)).
 
-**Mode bar** (optional, desktop app and terminal; not part of the plugin): [mods/workbench-modebar](mods/workbench-modebar) draws six buttons above the prompt, with the current task, a `해제 대기 N` badge that reopens the removal panel, a sign-in expiry warning and a reload button. Load it with `claude --plugin-dir mods/workbench-modebar`.
+**Mode bar** (optional, desktop app and terminal; not part of the plugin): [mods/workbench-modebar](mods/workbench-modebar) draws six icon buttons above the prompt and writes nothing beside them. Items you turn off on a claude.ai page are listed as a row of links; pressing `Default` reopens a closed removal panel. Its text follows the language of the first message of the session (Korean or English), and `Check removal` rescans and drops the rows that are gone. Load it with `claude --plugin-dir mods/workbench-modebar`.
 
 The active mode is kept in `~/.claude/mode` (`default`, no mode block, when unset). `CLAUDE.md` holds only the common rules; a session hook adds that mode's block at startup, `/clear` and compaction, for both `install.py` (Korean if the installed rules are Korean) and the plugin, which adds the common rules too. Running `--apply` again updates an unedited rules block in place (an edited one is kept and `--check` says so); no `--uninstall` is needed.
 

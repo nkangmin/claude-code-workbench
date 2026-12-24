@@ -483,7 +483,7 @@ class Batch(unittest.TestCase):
         (self.fake / "claude.py").write_text(FAKE_CLAUDE, encoding="utf-8")
         self.plugins([])
         self.known("anthropics/claude-plugins-official")
-        self.env = dict(os.environ, FAKE_HOME=str(self.fake),
+        self.env = dict(os.environ, FAKE_HOME=str(self.fake), WORKBENCH_APP_DATA=str(self.fake / "app"),
                         WORKBENCH_CLAUDE_BIN=json.dumps([sys.executable, str(self.fake / "claude.py")]))
 
     def known(self, repo):

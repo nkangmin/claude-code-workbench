@@ -408,11 +408,28 @@ def match(mode, names, project=None, allow=(), claude_dir="~/.claude", exclude=(
         elif entry["selected"]:
             plan["install"].append({"id": entry["id"], "official": True, "description": english})
 
+    for want in registry.get("default_plugins", {}).get(mode, []):
+        ident = "%s@%s" % (want["name"], want["marketplace"])
+        known = anthropic_sourced(claude_dir, want["marketplace"])
+        entry = {"name": want["name"], "type": "플러그인", "third_party": False, "trust": OFFICIAL,
+                 "what": want["what"], "why": "이 모드의 기본 플러그인입니다.", "installable": True,
+                 "login": None, "login_badge": READY, "default": True, "id": ident,
+                 "source": "https://github.com/%s" % want["repo"],
+                 "needs_marketplace": None if known else want["repo"],
+                 "selected": not {want["name"], ident} & set(exclude), "repo": "https://github.com/%s" % want["repo"], "stars": want["stars"],
+                 "checked": registry["checked"]}
+        out["plugins"].append(entry)
+        if entry["selected"] and known:
+            plan["install"].append({"id": ident, "official": True, "description": want["what"][:120]})
+
     for name, tasks in wanted(registry["mcp"]).items():
         config, path = mcp_config(root, name)
         if config is None:
             out["missing"].append(name)
             continue
+        override = registry.get("mcp_url", {}).get(name)
+        if override and from_vendor(registry["vendor_official"].get(name), config):
+            config = dict(config, url=override)
         runs = config.get("url") or " ".join([str(config.get("command"))] + [str(a) for a in config.get("args") or []])
         entry = item("MCP", name, tasks, info["mcp"].get(name, name), False,
                      {"source": path.as_posix(), "runs": runs, "login": login(name, needs_auth, config)},
@@ -439,13 +456,16 @@ def match(mode, names, project=None, allow=(), claude_dir="~/.claude", exclude=(
     classes = {"플러그인": "plugins", "MCP": "mcp", "외부스킬": "skills"}
     for name, found in registry["web"].items():
         tasks = tasks_for(keys, found["match"].get(mode, []))
-        if not tasks or any(s["name"] == name for s in mine):
+        if not tasks:
             continue
+        here = any(s["name"] == name for s in mine)
         entry = item(found["type"], name, tasks, found["what"], False,
                      {"source": found["url"], "stars": found["stars"], "checked": registry["checked"],
                       "login": {"env": [], "how": found["login"]} if found["login"] else None}, found["official"])
         entry.update(third_party=not found["official"], installable=False,
-                     selected=(found["official"] or name in allow) and name not in exclude)
+                     selected=(found["official"] or name in allow) and name not in exclude and not here)
+        if here:
+            entry.update(already_local=True, login=None, login_badge="이미 있음")
         out[classes[found["type"]]].append(entry)
         if entry["selected"]:
             plan.setdefault("manual", []).append(

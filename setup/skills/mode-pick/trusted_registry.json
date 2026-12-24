@@ -1243,6 +1243,9 @@
 }
 }
 },
+ "default_plugins": {"document": [{"name": "document-skills", "marketplace": "anthropic-agent-skills", "repo": "anthropics/skills", "stars": 210652,
+  "what": "Word·PowerPoint·Excel·PDF 문서를 만들고 고치는 Anthropic 공식 플러그인"}]},
+ "mcp_url": {"context7": "https://mcp.context7.com/mcp"},
 "vendor_official": {
 "context7": {"host": "mcp.context7.com"},
 "github": {"host": "api.githubcopilot.com"},

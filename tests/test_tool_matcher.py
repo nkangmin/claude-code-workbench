@@ -75,6 +75,34 @@ class Matcher(unittest.TestCase):
         self.assertTrue(extra["skills"][0]["description"])
         self.assertIn("gitlab", result["missing"])
 
+    def test_document_default_plugin_needs_the_anthropic_marketplace(self):
+        ident = "document-skills@anthropic-agent-skills"
+        result, extra = self.run_match("tech", mode="document")
+        entry = [e for e in result["plugins"] if e["name"] == "document-skills"][0]
+        self.assertEqual((entry["needs_marketplace"], extra["install"]), ("anthropics/skills", []))
+        record = self.tmp / "plugins" / "known_marketplaces.json"
+        data = json.loads(record.read_text(encoding="utf-8"))
+        data["anthropic-agent-skills"] = {"source": {"source": "github", "repo": "anthropics/skills"}}
+        write(record, json.dumps(data))
+        _, extra = self.run_match("tech", mode="document")
+        self.assertEqual([i["id"] for i in extra["install"]], [ident])
+        _, extra = self.run_match("tech", "--exclude", "document-skills", mode="document")
+        self.assertEqual(extra["install"], [])
+
+    def test_context7_uses_the_url_that_needs_no_login(self):
+        path = (self.tmp / "plugins" / "marketplaces" / "claude-plugins-official" / "external_plugins"
+                / "context7" / ".mcp.json")
+        write(path, json.dumps({"context7": {"type": "http", "url": "https://mcp.context7.com/mcp?client=x"}}))
+        _, extra = self.run_match("build", "--allow", "context7")
+        self.assertEqual([m["config"]["url"] for m in extra["mcp"]], ["https://mcp.context7.com/mcp"])
+
+    def test_official_skill_already_here_is_still_listed(self):
+        write(self.tmp / "skills" / "docx" / "SKILL.md", "---\ndescription: Word\n---\n")
+        result, extra = self.run_match("tech", mode="document")
+        entry = [e for e in result["skills"] if e["name"] == "docx"][0]
+        self.assertEqual((entry["already_local"], entry["selected"]), (True, False))
+        self.assertNotIn("docx", [m["name"] for m in extra.get("manual", [])])
+
     def test_allow_and_exclude(self):
         result, extra = self.run_match("build", "review", "--allow", "context7", "--allow", "github",
                                        "--exclude", "feature-dev", "--exclude", "build-mcp-server")

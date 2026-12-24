@@ -48,6 +48,7 @@ Agent moves (agents/x.md <-> agents-off/x.md) are recorded as skillMoves entries
 --dry-run writes nothing. Output is one JSON value; exit 1 = something failed, 2 = bad input.
 """
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -652,7 +653,7 @@ TEXT = {
            "connector": "커넥터 '%s'는 claude.ai 설정 또는 /mcp 메뉴에서 직접 되돌리세요.",
            "install": "공식 마켓플레이스 플러그인이 아니라 자동 설치하지 않습니다. 직접 확인한 뒤 /plugin 메뉴에서 설치하세요.",
            "mcp": "직접 추가한 MCP 서버라 그대로 둡니다. 필요 없으면 `claude mcp remove --scope user %s` 로 직접 지우세요(설정은 되돌아오지 않습니다).",
-           "synced": "로컬 비활성 완료 · 앱 화면은 claude.ai 계정 항목이라 앱/웹에서 해제 필요",
+           "synced": "로컬 설정에 꺼짐 표시 · claude.ai 계정 항목이라 앱/웹에서 직접 해제해야 합니다",
            "replaced": "모드가 추가한 뒤 설정이 바뀐 MCP 서버라 그대로 둡니다. 필요 없으면 직접 지우세요.",
            "edited": "모드가 추가한 원본과 같은지 확인되지 않는 스킬이라 지우지 않고 skills-off에 보관합니다. 필요 없으면 직접 지우세요."},
     "en": {"scope": "This plugin is not user scope, so it is left alone. Turn it on or off yourself in the /plugin menu.",
@@ -661,7 +662,7 @@ TEXT = {
            "connector": "Connector '%s' must be switched back in claude.ai settings or the /mcp menu.",
            "install": "Not from an official marketplace, so it is not installed automatically. Review it and install it yourself in the /plugin menu.",
            "mcp": "You added this MCP server, so it stays. To drop it, run `claude mcp remove --scope user %s` yourself (its config does not come back).",
-           "synced": "Disabled locally · the app lists it as a claude.ai account item, so turn it off in the app or on the web",
+           "synced": "Marked off in local settings · it is a claude.ai account item, so turn it off in the app or on the web yourself",
            "replaced": "Its config changed since a mode added it, so this MCP server stays. Remove it yourself if unwanted.",
            "edited": "Not verifiably the copy a mode added, so it is kept in skills-off, not deleted. Delete it yourself if unwanted."},
 }
@@ -742,6 +743,48 @@ def manifest_description(path):
         return ""
 
 
+def app_manifests(own=False):
+    """The desktop app's account plugin manifests (own: only the account the session names). Only read."""
+    base = os.environ.get("WORKBENCH_APP_DATA") or (
+        os.path.join(os.environ["LOCALAPPDATA"], "Claude-Data") if os.environ.get("LOCALAPPDATA") else None)
+    paths = sorted(Path(base).glob("*/rpm/*/*/manifest.json")) if base else []
+    account, org = (os.environ.get("CLAUDE_CODE_%s_UUID" % n, "")[:8] for n in ("ACCOUNT", "ORGANIZATION"))
+    if own and account and org:
+        paths = [p for p in paths if (p.parent.parent.name, p.parent.name) == (account, org)]
+    return paths
+
+
+def account_plugins():
+    """{name@synced: description} from those manifests: `claude plugin list` does not show these in the desktop app."""
+    found = {}
+    for path in app_manifests(own=True):
+        try:
+            ids = [str(item["id"]) for item in json.loads(path.read_text(encoding="utf-8-sig"))["plugins"]]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        for ident in ids:
+            if not PLUGIN_ID.fullmatch(ident):
+                continue  # used as a folder name below
+            try:
+                with open(path.parent / ident / ".claude-plugin" / "plugin.json", encoding="utf-8-sig") as f:
+                    info = json.load(f)
+                pid = "%s@synced" % info["name"]
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            if PLUGIN_ID.fullmatch(pid):
+                found[pid] = str(info.get("description") or "")[:200]
+    return found
+
+
+def synced_switches():
+    """enabledPlugins of the settings.json the CLI writes to."""
+    path = Path(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude").expanduser() / "settings.json"
+    try:
+        return dict(json.loads(path.read_text(encoding="utf-8-sig"))["enabledPlugins"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
 def plugin_state(prefix):
     """-> ({id: {scope, enabled, description}}, None) or (None, why)."""
     if not prefix:
@@ -767,6 +810,11 @@ def plugin_state(prefix):
             state[item.get("id") or item.get("name")] = {
                 "scope": item.get("scope") or "user", "enabled": bool(item.get("enabled", True)),
                 "description": (str(item.get("description") or "") or manifest_description(item.get("installPath")))[:200]}
+    switches = {str(k).casefold(): v for k, v in synced_switches().items()}  # the CLI writes Notion as notion
+    for pid, description in account_plugins().items():
+        have = state.setdefault(pid, {"scope": "synced", "enabled": switches.get(pid.casefold()) is not False,
+                                      "description": description})
+        have["account"] = True  # listed in the app until the user removes it there
     return state, None
 
 
@@ -1650,10 +1698,8 @@ def leftovers(store, snap):
 
 def app_listing(names):
     """{name: manifest path} for plugins the desktop app's account manifests list. Those files are only read."""
-    base = os.environ.get("WORKBENCH_APP_DATA") or (
-        os.path.join(os.environ["LOCALAPPDATA"], "Claude-Data") if os.environ.get("LOCALAPPDATA") else None)
     found = {}
-    for path in sorted(Path(base).glob("*/rpm/*/*/manifest.json")) if base else []:
+    for path in app_manifests():
         try:
             items = json.loads(path.read_text(encoding="utf-8-sig"))["plugins"]
             keys = {str(item.get(k)).casefold() for item in items for k in ("id", "name", "displayName")}
@@ -2576,6 +2622,31 @@ CONNECTOR_LOOK = {
 }
 
 
+def plugin_icon(store, pid):
+    """The plugin's own .claude-plugin/icon.png as an SVG tile, from its install or marketplace folder; "" if none."""
+    folders = []
+    try:
+        data = json.loads((store.root / "plugins" / "installed_plugins.json").read_text(encoding="utf-8-sig"))
+        folders = [Path(e["installPath"]) for e in data["plugins"][pid]]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    name, _, market = pid.rpartition("@")
+    if PLUGIN_ID.fullmatch(pid):
+        base = store.root / "plugins" / "marketplaces" / market
+        folders += [base / "plugins" / name, base / "external_plugins" / name]
+    for folder in folders:
+        try:
+            with open(folder / ".claude-plugin" / "icon.png", "rb") as f:
+                png = f.read(90001)  # the mode bar takes at most 131072 characters
+        except OSError:
+            continue
+        if png.startswith(b"\x89PNG") and len(png) <= 90000:
+            return ('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">'
+                    '<image width="48" height="48" href="data:image/png;base64,%s"/></svg>'
+                    % base64.b64encode(png).decode("ascii"))
+    return ""
+
+
 def left_item(render, catalog, info, lang, kind, ident, why, raw="", **action):
     ko, en, badge, color = LEFT_KINDS[kind]
     base = ident.rpartition("@")[0] or ident if kind == "plugin" else ident
@@ -2642,7 +2713,10 @@ def remaining_items(store, lang, connectors=()):
     catalog, info, out = render.load_catalog(), korean_info(), []
 
     def add(*rest, **action):
-        out.append(left_item(render, catalog, info, lang, *rest, **action))
+        item = left_item(render, catalog, info, lang, *rest, **action)
+        if item["kind"] == "plugin":
+            item["icon_svg"] = plugin_icon(store, item["id"]) or item["icon_svg"]
+        out.append(item)
     state, why = plugin_state(claude_argv())
     servers, mcp_why = mcp_servers(store)
     if state is None or servers is None:
@@ -2650,7 +2724,7 @@ def remaining_items(store, lang, connectors=()):
     for pid, have in sorted(state.items()):
         if left_protected(store, "plugin", pid):
             continue
-        if plugin_market(pid) == "synced" and have["enabled"]:
+        if plugin_market(pid) == "synced" and (have["enabled"] or have.get("account")):
             add("plugin", pid, "synced", have["description"], action_type="open_url", action="disable", url=PLUGINS_URL)
         elif have["enabled"] and have["scope"] == "user" and PLUGIN_ID.fullmatch(pid):
             add("plugin", pid, "plugin", have["description"], action_type="cli_remove", action="disable")

@@ -29,6 +29,47 @@ function icon(shapes: string, color: string, lit: boolean) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="-3 -3 22 22">${glow}<g fill="none" stroke="${lit ? color : DIM}" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round"${lit ? ' filter="url(#g)"' : ''}>${shapes}</g></svg>`
 }
 
+// system gray with alpha reads on a light and a dark window
+const TRACK = '#8e8e931f'
+const SELECTED = '#8e8e9359'
+const CLEAR = '#00000000'
+
+type Lang = 'ko' | 'en'
+
+const TEXT = {
+  ko: {
+    title: '직접 해제가 필요한 항목', close: '닫기', check: '제거 확인', checking: '확인 중…',
+    still: '아직 남아 있습니다.', open: '직접 끄기', off: '끄기', remove: '제거', confirm: '확인', working: '처리 중…',
+    failed: '실패',
+    notRun: (s: string) => `/${s} 를 실행하지 못했습니다. 입력창에 직접 입력해 주세요.`,
+    type: (c: string) => `/${c} 를 입력창에 직접 입력해 주세요.`,
+    kinds: { plugin: '플러그인', mcp: 'MCP', skill: '스킬', connector: '커넥터' },
+  },
+  en: {
+    title: 'Turn these off yourself', close: 'Close', check: 'Check removal', checking: 'Checking…',
+    still: 'Still there.', open: 'Open settings', off: 'Turn off', remove: 'Remove', confirm: 'Confirm', working: 'Working…',
+    failed: 'Failed',
+    notRun: (s: string) => `Could not run /${s}. Type it in the input box.`,
+    type: (c: string) => `Type /${c} in the input box.`,
+    kinds: { plugin: 'Plugin', mcp: 'MCP', skill: 'Skill', connector: 'Connector' },
+  },
+}
+
+// '' when the text says nothing about the language: a slash command, a tag, a number.
+function languageOf(text: string): Lang | '' {
+  const words = text.replace(/<([\w-]+)[^>]*>[\s\S]*?<\/\1>/g, ' ').replace(/```[\s\S]*?```/g, ' ').trim()
+  if (!words || words.startsWith('/')) return ''
+  if (/[가-힣]/.test(words)) return 'ko'
+  return /[A-Za-z]{2}/.test(words) ? 'en' : ''
+}
+
+// the language of the first message of the session; '' until one says
+const lang = atom({ plugin: 'workbench-modebar', key: 'lang' } as const, '')
+// the language the descriptions were last rewritten in, so that happens once
+const written = atom({ plugin: 'workbench-modebar', key: 'written' } as const, '')
+
+const tr = async ($: any) => TEXT[((await read($, lang)) || 'ko') as Lang]
+
 const active = atom({ plugin: 'workbench-modebar', key: 'mode' } as const, 'default')
 
 const panel = atom({ plugin: 'workbench-modebar', key: 'panel' } as const, {
@@ -39,16 +80,8 @@ const panel = atom({ plugin: 'workbench-modebar', key: 'panel' } as const, {
   error: null as { key: string; text: string } | null,
 })
 
-// live indicators beside the buttons, read from state files other parts of the kit write
-const util = atom({ plugin: 'workbench-modebar', key: 'util' } as const, { task: '', auth: '' })
-
-// bodyColumns below these hide the breadcrumb first, then the other indicators
+// on very wide bands the button group stops stretching
 const GROUP_COLUMNS = 132
-const TASK_COLUMNS = 130
-const SLOT_COLUMNS = 96
-const DAY = 86400000
-
-const KINDS = { plugin: '플러그인', mcp: 'MCP', skill: '스킬', connector: '커넥터' } as const
 
 async function configDir($: any) {
   const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
@@ -63,7 +96,7 @@ async function loadItems($: any) {
     const text = String(await $.fs.read(`${dir}/workbench-state/default-remaining.json`))
     const data = JSON.parse(text.replace(/^\uFEFF/, ''))
     items = (data.items as any[]).filter(
-      i => i && typeof i.id === 'string' && typeof i.name === 'string' && Object.hasOwn(KINDS, i.kind),
+      i => i && typeof i.id === 'string' && typeof i.name === 'string' && Object.hasOwn(TEXT.ko.kinds, i.kind),
     )
   } catch {
     // no file, or not the expected JSON
@@ -95,7 +128,7 @@ async function runCli($: any, key: string, args: string[]) {
   try {
     const python = (await $.env.get('OS')) === 'Windows_NT' ? 'python' : 'python3'
     const script = `${await configDir($)}/skills/mode-default/mode_backup.py`
-    const result = await $.process.run([python, script, ...args, '--lang', 'ko', ...(await connectorArgs($))], {
+    const result = await $.process.run([python, script, ...args, '--lang', (await read($, lang)) || 'ko', ...(await connectorArgs($))], {
       timeoutMs: 180000,
       env: { PYTHONUTF8: '1' },
     })
@@ -111,36 +144,38 @@ async function runCli($: any, key: string, args: string[]) {
     problem = String((error as Error)?.message ?? error)
   }
   await loadItems($)
+  const t = await tr($)
   await update($, panel, p => ({
     ...p,
     busy: '',
-    error: problem ? { key, text: `실패: ${problem.slice(0, 200)}` } : null,
+    // a check that leaves its row says so
+    error: problem
+      ? { key, text: `${t.failed}: ${problem.slice(0, 200)}` }
+      : args[0] === 'scan-remaining' && p.items.some(i => `${i.kind}:${i.id}` === key || (key === 'links' && i.action_type === 'open_url'))
+        ? { key, text: t.still }
+        : null,
   }))
 }
 
-async function readState($: any, name: string): Promise<any> {
-  try {
-    const text = String(await $.fs.read(`${await configDir($)}/workbench-state/${name}`))
-    return JSON.parse(text.replace(/^\uFEFF/, ''))
-  } catch {
-    return undefined
+// Sets the language from the session's first message, then has descriptions in the other one rewritten.
+async function syncLanguage($: any) {
+  if (!(await read($, lang))) {
+    try {
+      const rows = await $.session.messages()
+      const found = Array.isArray(rows)
+        ? rows.filter((m: any) => m.role === 'user').map((m: any) => languageOf(String(m.text))).find(Boolean)
+        : undefined
+      if (found) await update($, lang, () => found)
+    } catch {
+      // no transcript to read yet
+    }
   }
-}
-
-// Empty while the sign-in is healthy or unknown. A result older than a day is not trusted.
-async function authBadge($: any) {
-  const auth = await readState($, 'auth.json')
-  if (!auth || !(Date.now() - auth.checkedAt * 1000 < DAY)) return ''
-  if (auth.loggedIn === false) return '로그인 필요'
-  return typeof auth.daysLeft === 'number' && auth.daysLeft <= 7 ? `인증 D-${Math.max(0, auth.daysLeft)}` : ''
-}
-
-async function loadUtil($: any, mode: string) {
-  const active = mode === 'default' ? undefined : await readState($, 'active-task.json')
-  const path = active?.mode === mode && Array.isArray(active.path) ? active.path : []
-  const task = path.filter((s: unknown) => typeof s === 'string').slice(0, 2).join(' > ').replace(/\s+/g, ' ').slice(0, 60)
-  const auth = await authBadge($)
-  await update($, util, () => ({ task, auth }))
+  const now = await read($, lang)
+  const items = (await read($, panel)).items
+  if (!now || !items.length || (await read($, written)) === now) return
+  const korean = items.some(i => /[가-힣]/.test(i.description ?? ''))
+  await update($, written, () => now)
+  if (korean !== (now === 'ko')) await runCli($, '', ['scan-remaining'])
 }
 
 // Reads <config>/mode; a missing file or unknown value is the default mode.
@@ -155,13 +190,19 @@ async function refresh($: any) {
     // no mode file
   }
   await update($, active, () => mode)
-  await loadUtil($, mode)
   await loadItems($)
+  await syncLanguage($)
 }
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await refresh($)
+    return next(e)
+  })
+
+  on('prompt.submit', async ($, e, next) => {
+    const found = e.command ? '' : languageOf(String(e.text))
+    if (found && !(await read($, lang))) await update($, lang, () => found)
     return next(e)
   })
 
@@ -180,9 +221,9 @@ export const register: Register = on => {
     if (e.props.hasSurvey) return next(e)
     const mode = await read($, active)
     const view = await read($, panel)
-    const state = await read($, util)
+    const t = TEXT[((await read($, lang)) || 'ko') as Lang]
     const columns: number = e.props.bodyColumns ?? 0
-    const { Box, Button, Text, Svg, Link } = $.ui.resolve(e) as any
+    const { Box, Button, Text, Link, Svg } = $.ui.resolve(e) as any
 
     // Light the pressed button at once; turn.complete re-reads the mode file.
     const press = async (id: string, skill: string) => {
@@ -193,18 +234,18 @@ export const register: Register = on => {
         await $.command.run({ command: skill })
       } catch {
         await update($, active, () => before)
-        $.ui.toast(`/${skill} 를 실행하지 못했습니다. 입력창에 직접 입력해 주세요.`)
+        $.ui.toast(t.notRun(skill))
       }
     }
 
     const action = (item: RemainingItem, key: string) => {
       if (item.action_type === 'cli_remove') {
-        const verb = item.action === 'disable' ? '끄기' : '제거'
+        const verb = item.action === 'disable' ? t.off : t.remove
         const armed = view.armed === key
         return (
           <Button
             key={`act:${key}`}
-            label={view.busy === key ? '처리 중…' : armed ? `확인: ${verb}` : verb}
+            label={view.busy === key ? t.working : armed ? `${t.confirm}: ${verb}` : verb}
             onPress={async () => {
               // an id that looks like an option is never passed to the CLI
               if (item.id.startsWith('-')) return
@@ -216,68 +257,60 @@ export const register: Register = on => {
         )
       }
       const command = item.command === '/mcp' || item.command === '/plugin' ? item.command.slice(1) : ''
-      const url = typeof item.url === 'string' && /^https:\/\/claude\.ai\/\S*$/.test(item.url) ? item.url : ''
       return (
         <Box flexDirection="row" gap="sm">
-          {item.action_type === 'open_url' && url ? <Link href={url} label="직접 끄기 ↗" /> : null}
           {item.action_type === 'slash_cmd' && command ? (
             <Button
               key={`open:${key}`}
-              label="직접 끄기 ↗"
+              label={t.open}
               onPress={async () => {
                 try {
                   await $.command.run({ command })
                 } catch {
-                  $.ui.toast(`/${command} 를 입력창에 직접 입력해 주세요.`)
+                  $.ui.toast(t.type(command))
                 }
               }}
             />
           ) : null}
           <Button
             key={`done:${key}`}
-            label={view.busy === key ? '확인 중…' : '완료 확인 ✓'}
+            label={view.busy === key ? t.checking : t.check}
             onPress={() => runCli($, key, ['scan-remaining'])}
           />
         </Box>
       )
     }
 
-    const card = (item: RemainingItem) => {
+    const row = (item: RemainingItem) => {
       const key = `${item.kind}:${item.id}`
-      const svg = item.icon_svg
-      const drawable = e.surface !== 'terminal' && typeof svg === 'string' && svg.startsWith('<svg') && svg.length <= 131072
-      const color = /^#[0-9a-fA-F]{6}$/.test(item.color ?? '') ? item.color : undefined
       return (
-        <Box key={key} flexDirection="column">
-          <Box flexDirection="row" alignItems="center" gap="sm">
-            {drawable ? (
-              <Svg source={svg} alt={String(item.icon_badge ?? item.kind)} width={18} height={18} />
-            ) : (
-              <Text>{String(item.icon_badge ?? '•')}</Text>
-            )}
-            <Text color={color}>{`[${KINDS[item.kind]}]`}</Text>
-            <Text bold>{item.name}</Text>
-            <Box flexGrow={1} />
-            {action(item, key)}
+        <Box key={key} flexDirection="row" alignItems="center" gap="md" paddingY={0}>
+          <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
+            <Box flexDirection="row" alignItems="center" gap="sm">
+              <Text weight="semibold">{item.name}</Text>
+              <Text size="caption" dimColor>{t.kinds[item.kind]}</Text>
+            </Box>
+            <Text size="footnote" dimColor wrap="truncate-end">{String(item.description ?? '').replace(/\s+/g, ' ')}</Text>
+            {view.error?.key === key ? <Text size="footnote" color="error">{view.error.text}</Text> : null}
           </Box>
-          <Text dimColor wrap="truncate-end">{String(item.description ?? '').replace(/\s+/g, ' ')}</Text>
-          {view.error?.key === key ? <Text color="error">{view.error.text}</Text> : null}
+          {action(item, key)}
         </Box>
       )
     }
 
-    const wide = columns >= SLOT_COLUMNS
-    const task = columns >= TASK_COLUMNS ? state.task : ''
+    const pageUrl = (item: RemainingItem) =>
+      item.action_type === 'open_url' && typeof item.url === 'string' && /^https:\/\/claude\.ai\/\S*$/.test(item.url) ? item.url : ''
+    const linked = view.items.filter(i => pageUrl(i))
     // no maxWidth here: on very wide bands the group gets a fixed width instead of stretching
     const groupSize = columns > GROUP_COLUMNS + 50 ? { width: GROUP_COLUMNS } : { flexGrow: 1 }
     const bar = (
       <Box flexDirection="row" alignItems="center" gap="sm" width="100%">
-        <Box flexDirection="row" alignItems="center" gap="sm" flexShrink={0} {...groupSize}>
+        <Box flexDirection="row" alignItems="center" flexShrink={0} borderStyle="round" borderColor={CLEAR} backgroundColor={TRACK} {...groupSize}>
           {MODES.map(([id, label, skill, color, shapes]) => {
             const lit = id === mode
-            // the terminal has no Svg: a text button with a mark
+            // the terminal draws its own buttons
             if (e.surface === 'terminal')
-              return <Button key={id} label={lit ? `● ${label}` : label} onPress={() => press(id, skill)} />
+              return <Button key={id} label={label} variant={lit ? 'primary' : undefined} onPress={() => press(id, skill)} />
             return (
               <Box key={`cell:${id}`} flexDirection="column" alignItems="stretch" flexGrow={1} flexShrink={1} minWidth={11}>
                 <Button key={id} plain label={label} onPress={() => press(id, skill)}>
@@ -288,32 +321,17 @@ export const register: Register = on => {
                     gap="xs"
                     width="100%"
                     paddingX={1}
-                    paddingY={0}
                     borderStyle="round"
-                    borderColor={lit ? color : DIM}
-                    borderDimColor={!lit}
-                    backgroundColor={lit ? `${color}33` : undefined}
+                    borderColor={CLEAR}
+                    backgroundColor={lit ? SELECTED : undefined}
                   >
                     <Svg source={icon(shapes, color, lit)} alt={lit ? `${label} (current)` : label} width={16} height={16} />
-                    <Text bold={lit} dimColor={!lit} wrap="truncate-end">{label}</Text>
+                    <Text weight={lit ? 'semibold' : 'regular'} dimColor={!lit} wrap="truncate-end">{label}</Text>
                   </Box>
                 </Button>
               </Box>
             )
           })}
-        </Box>
-        <Box flexDirection="row" alignItems="center" justifyContent="flex-end" gap="sm" flexGrow={1} flexShrink={1} minWidth={0} overflow="hidden">
-          {wide ? <Text dimColor>│</Text> : null}
-          {task ? (
-            <Box flexShrink={1} minWidth={0}>
-              <Text dimColor wrap="truncate-end">{task}</Text>
-            </Box>
-          ) : null}
-          {view.items.length > 0 ? (
-            <Button key="remaining" label={`해제 대기 ${view.items.length}`} onPress={() => reopen($)} />
-          ) : null}
-          {state.auth ? <Text color="warning">{state.auth}</Text> : null}
-          {wide ? <Button key="reload" plain label="↻" onPress={() => refresh($)} /> : null}
         </Box>
       </Box>
     )
@@ -322,15 +340,24 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" gap="sm">
         {bar}
-        <Box flexDirection="column" borderStyle="round" borderDimColor paddingX={1} gap="sm">
-          <Box flexDirection="row" gap="sm">
-            <Text bold>{`직접 해제/삭제가 필요한 항목 (${view.items.length}개)`}</Text>
+        <Box flexDirection="column" borderStyle="round" borderColor={SELECTED} paddingX={2} paddingY={1} gap="md">
+          <Box flexDirection="row" alignItems="center" gap="sm">
+            <Text weight="semibold">{t.title}</Text>
+            <Text dimColor tabular>{String(view.items.length)}</Text>
             <Box flexGrow={1} />
-            <Button key="refresh" label="모두 새로고침 ↻" onPress={() => runCli($, '', ['scan-remaining'])} />
-            <Button key="close" label="닫기 ✕" onPress={() => update($, panel, p => ({ ...p, closed: true, armed: '' }))} />
+            <Button key="close" label={t.close} onPress={() => update($, panel, p => ({ ...p, closed: true, armed: '' }))} />
           </Box>
           {view.error?.key === '' ? <Text color="error">{view.error.text}</Text> : null}
-          {view.items.map(card)}
+          {linked.length > 0 ? (
+            <Box flexDirection="row" flexWrap="wrap" alignItems="center" gap="md">
+              {linked.map(item => (
+                <Link key={`link:${item.kind}:${item.id}`} href={pageUrl(item)} label={`${item.name} ↗`} />
+              ))}
+              <Button key="done:links" label={view.busy === 'links' ? t.checking : t.check} onPress={() => runCli($, 'links', ['scan-remaining'])} />
+            </Box>
+          ) : null}
+          {view.error?.key === 'links' ? <Text size="footnote" color="error">{view.error.text}</Text> : null}
+          {view.items.filter(i => !pageUrl(i)).map(row)}
         </Box>
       </Box>
     )

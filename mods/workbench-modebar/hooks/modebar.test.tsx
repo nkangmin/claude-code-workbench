@@ -18,55 +18,49 @@ test('at session start the button for <config>/mode is marked', async ($, on) =>
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   await $.session.start({ cwd: '/cfg' } as never)
   const ui = await $.ui.mount({ plugin: 'workbench-modebar', surface: 'desktop', component: 'AbovePrompt', props: { hasSurvey: false } })
-  expect(glows(await ui.drawn())).toEqual(['#34d399'])
+  expect(lit(await ui.drawn())).toEqual(['Data'])
   await ui.unmount()
 })
 
 const DESKTOP = { plugin: 'workbench-modebar', surface: 'desktop', component: 'AbovePrompt', props: { hasSurvey: false } } as const
-const svgs = (tree: unknown) => [...JSON.stringify(tree).matchAll(/<svg/g)].length
-const glows = (tree: unknown) => [...JSON.stringify(tree).matchAll(/flood-color=\\?"(#[0-9a-f]{6})/g)].map(m => m[1])
+// the labels drawn as the selected segment
+const lit = (tree: unknown) => {
+  const found: string[] = []
+  const walk = (node: any) => {
+    if (Array.isArray(node)) return node.forEach(walk)
+    if (!node || typeof node !== 'object') return
+    if (node.props?.backgroundColor === '#8e8e9359') found.push(JSON.stringify(node).match(/Default|Coding|Document|Data|Research|Design/)![0])
+    Object.values(node).forEach(walk)
+  }
+  walk(tree)
+  return found
+}
+const icons = (tree: unknown) => JSON.stringify(tree).split('"Svg"').length - 1
 
-test('before any message or session event, six icons draw with Default lit', async ($, on) => {
+test('before any message or session event, six icons draw and Default is selected', async ($, on) => {
   const ui = await $.ui.mount(DESKTOP)
   const tree = await ui.drawn()
-  expect(svgs(tree)).toBe(6)
-  expect(glows(tree)).toEqual(['#cbd5e1'])
+  expect(icons(tree)).toBe(6)
+  expect(lit(tree)).toEqual(['Default'])
   await ui.unmount()
 })
 
-test('a press moves the glow at once', async ($, on) => {
+test('a press moves the selection at once', async ($, on) => {
   on('command.run', () => ({ text: '' }))
   const ui = await $.ui.mount(DESKTOP)
   await ui.press({ key: 'research' })
-  expect(glows(await ui.drawn())).toEqual(['#a78bfa'])
+  expect(lit(await ui.drawn())).toEqual(['Research'])
   await ui.unmount()
 })
 
-test('Design lights in rose pink, and goes back if /design fails', async ($, on) => {
-  let fail = false
-  on('command.run', () => {
-    if (fail) throw new Error('no such command')
-    return { text: '' }
-  })
-  on('ui.toast', () => ({ value: undefined }) as never)
-  const ui = await $.ui.mount(DESKTOP)
-  await ui.press({ key: 'design' })
-  expect(glows(await ui.drawn())).toEqual(['#ec4899'])
-  await ui.press({ key: 'default' })
-  fail = true
-  await ui.press({ key: 'design' })
-  expect(glows(await ui.drawn())).toEqual(['#cbd5e1'])
-  await ui.unmount()
-})
-
-test('a mode command that fails puts the glow back', async ($, on) => {
+test('a mode command that fails puts the selection back', async ($, on) => {
   on('command.run', () => {
     throw new Error('no such command')
   })
   on('ui.toast', () => ({ value: undefined }) as never)
   const ui = await $.ui.mount(DESKTOP)
   await ui.press({ key: 'data' })
-  expect(glows(await ui.drawn())).toEqual(['#cbd5e1'])
+  expect(lit(await ui.drawn())).toEqual(['Default'])
   await ui.unmount()
 })
 
@@ -109,10 +103,11 @@ test('the panel lists the items, on desktop and terminal', async ($, on) => {
   for (const surface of ['desktop', 'terminal'] as const) {
     const ui = await $.ui.mount({ ...DESKTOP, surface })
     const drawn = await text(ui)
-    for (const s of ['(4개)', 'Plug', '설명 A', '플러그인', '커넥터', '직접 끄기 ↗', '완료 확인 ✓', '제거', '닫기 ✕']) expect(drawn).toContain(s)
+    for (const s of ['직접 해제', 'Plug', '설명 A', '플러그인', 'GitHub ↗', '직접 끄기', '제거 확인', '닫기']) expect(drawn).toContain(s)
     const links = await ui.findAll({ type: 'Link' })
     expect(links.length).toBe(1)
     expect(drawn.includes('evil.com')).toBe(false)
+    expect(drawn.includes('새로고침')).toBe(false)
     await ui.unmount()
   }
 })
@@ -125,7 +120,7 @@ test('remove needs a second press and passes the id as argv', async ($, on) => {
   expect(await text(ui)).toContain('확인: 제거')
   await ui.press({ key: 'act:plugin:p@mk' })
   expect(world.runs[0]?.slice(2)).toEqual(['remove-item', 'plugin', 'p@mk', '--lang', 'ko', '--connectors-json', JSON.stringify([{ id: 'u1', name: 'gh' }])])
-  expect(await text(ui)).toContain('(3개)')
+  expect(await text(ui)).not.toContain('설명 A')
   await ui.unmount()
 })
 
@@ -136,20 +131,35 @@ test('a failed removal keeps the card and shows the problem', async ($, on) => {
   await ui.press({ key: 'act:plugin:p@mk' })
   const drawn = await text(ui)
   expect(drawn).toContain('실패: 잠김')
-  expect(drawn).toContain('(4개)')
+  expect(drawn).toContain('설명 A')
   await ui.unmount()
 })
 
-test('done and refresh scan again; slash_cmd runs /mcp; no items hides the panel', async ($, on) => {
+test('a check keeps a row that is still there and drops one that is gone', async ($, on) => {
   const world = await setup($, on)
   const ui = await $.ui.mount(DESKTOP)
   await ui.press({ key: 'open:mcp:syn' })
   expect(world.commands).toEqual(['mcp'])
-  await ui.press({ key: 'done:connector:gh' })
-  world.items = []
-  await ui.press({ key: 'refresh' })
+  await ui.press({ key: 'done:links' })
+  expect(await text(ui)).toContain('아직 남아 있습니다')
+  world.items = world.items.filter(i => i.id !== 'gh')
+  await ui.press({ key: 'done:mcp:syn' })
+  expect((await text(ui)).includes('GitHub')).toBe(false)
+  expect(await text(ui)).toContain('Synced')
   expect(world.runs.map(r => r[2])).toEqual(['scan-remaining', 'scan-remaining'])
-  expect((await text(ui)).includes('직접 해제')).toBe(false)
+  await ui.unmount()
+})
+
+test('an English first message gives English text, a later Korean one does not change it', async ($, on) => {
+  on('prompt.submit', (_: any, e: any) => ({ text: e.text }) as never)
+  const world = await setup($, on)
+  await $.prompt.submit({ text: 'please tidy this up' } as never)
+  await $.prompt.submit({ text: '안녕' } as never)
+  const ui = await $.ui.mount(DESKTOP)
+  const drawn = await text(ui)
+  for (const s of ['Turn these off yourself', 'Check removal', 'Close', 'Plugin']) expect(drawn).toContain(s)
+  await ui.press({ key: 'done:links' })
+  expect(world.runs[0]).toContain('en')
   await ui.unmount()
 })
 
@@ -167,7 +177,7 @@ test('the file is drawn as it is, whatever the app reports', async ($, on) => {
   await setup($, on, undefined, [])
   const ui = await $.ui.mount(DESKTOP)
   const drawn = await text(ui)
-  expect(drawn).toContain('(4개)')
+  expect(drawn).toContain('설명 A')
   expect(drawn).toContain('GitHub')
   await ui.unmount()
 })
@@ -186,38 +196,22 @@ async function state($: any, on: any, files: Record<string, unknown>) {
   await $.session.start({ cwd: '/cfg' } as never)
 }
 
-test('a wide bar shows the task; a narrower one hides it first', async ($, on) => {
-  await state($, on, { mode: 'data', 'active-task.json': { mode: 'data', path: ['Analysis', 'Trends'] } })
-  const wide = await $.ui.mount(bar(160))
-  expect(await text(wide)).toContain('Analysis > Trends')
-  expect((await text(wide)).includes('인증')).toBe(false)
-  expect(svgs(await wide.drawn())).toBe(6)
-  await wide.unmount()
-  const narrow = await $.ui.mount(bar(100))
-  expect((await text(narrow)).includes('Analysis > Trends')).toBe(false)
-  expect((await text(narrow)).includes('↻')).toBe(true)
-  await narrow.unmount()
-})
-
-test('a sign-in that ends soon is shown; an old result is not', async ($, on) => {
-  const files: Record<string, unknown> = { 'auth.json': { loggedIn: true, daysLeft: 5, checkedAt: Date.now() / 1000 } }
-  await state($, on, files)
-  const ui = await $.ui.mount(bar(160))
-  expect(await text(ui)).toContain('인증 D-5')
-  files['auth.json'] = { loggedIn: false, daysLeft: null, checkedAt: 0 }
-  await ui.press({ key: 'reload' })
-  const drawn = await text(ui)
-  expect(drawn.includes('인증 D-5') || drawn.includes('로그인 필요')).toBe(false)
-  await ui.unmount()
-})
-
-test('the badge reopens a closed panel', async ($, on) => {
-  await setup($, on)
+test('nothing is written beside the buttons: no task, sign-in notice or pending count', async ($, on) => {
+  const toasts: string[] = []
+  on('ui.toast', (_, e) => {
+    toasts.push(JSON.stringify(e))
+    return { value: undefined } as never
+  })
+  await state($, on, {
+    mode: 'data',
+    'active-task.json': { mode: 'data', path: ['Analysis', 'Trends'] },
+    'auth.json': { loggedIn: false, daysLeft: 5, checkedAt: Date.now() / 1000 },
+    'default-remaining.json': { items: ITEMS },
+  })
   const ui = await $.ui.mount(bar(160))
   await ui.press({ key: 'close' })
-  expect((await text(ui)).includes('직접 해제')).toBe(false)
-  expect(await text(ui)).toContain('해제 대기 4')
-  await ui.press({ key: 'remaining' })
-  expect(await text(ui)).toContain('직접 해제')
+  const drawn = await text(ui)
+  for (const s of ['Analysis', '로그인', '인증', '해제 대기']) expect(drawn.includes(s)).toBe(false)
+  expect(toasts.length).toBe(0)
   await ui.unmount()
 })
