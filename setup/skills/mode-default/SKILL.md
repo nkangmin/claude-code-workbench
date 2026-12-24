@@ -18,20 +18,34 @@ MCP servers and untouched skill copies the modes added are removed; the user's o
 
 1. `MB reset-to-default --dry-run`. `baseline: true`: run step 3 without asking. Otherwise show what it would move,
    park (`wouldPark`: every item), turn off or uninstall, per layer. With `--dry-run` from the user, stop here.
-2. Ask "Reset to default?". No or cancel: change nothing.
+2. Ask "Reset to default?", saying it also removes what is left on and can be removed. No or cancel: change nothing.
 3. Connectors first, so the list is written once. In the desktop app call `mcp__ccd_connectors__session_connectors_status`
-   (load it with ToolSearch if deferred; `claude mcp list` is wrong about connectors) and write the `connector` entries
-   whose status is `connected`, without `Claude Docs`, as `[{"id": ..., "name": ...}]` to a temp JSON file. Without that
-   tool, write no file and never make up entries: the list then has no connectors, so say they were not checked.
+   (load it with ToolSearch if deferred; `claude mcp list` is wrong about connectors) and write every `connector` entry
+   except `Claude Docs`, whatever its status (a signed-in connector that is switched off is still on the account), as
+   `[{"id": ..., "name": ...}]` without a status, to a temp JSON file. Without that tool, write no file and never make up
+   entries: the list then has no connectors, so say they were not checked.
 4. `MB reset-to-default --connectors-file <TEMP_JSON> --lang ko` (`--lang en` otherwise; no `--connectors-file` without
-   the file), then `MB verify` with the same `--lang`. Report Before -> After, `moved`, `parked`, `plugins`, `failed`,
-   `conflicts`, and `manual_only`.
+   the file), then `MB verify` with the same `--lang`. In chat give only whether it succeeded, `failed`, `conflicts`
+   and `manual_only` (no Before -> After table or counts).
    Exit 1 = not finished: never call it a success. A conflict means the name is taken in the `-off` folder (the item stays
    on, the user decides which copy to keep) or the folder is a link. With `failed`: name what failed; if anything is
    parked the mode is `default` and a second run finishes the rest, else the mode text stays as before (a bad history
    file has to be fixed or removed by the user).
-   Print each item of `default-remaining.json` (the `items` of this run; without it, `remaining` from
-   `reset-to-default`): badge, name, description. If there are any, add:
-   "위 입력창 위 패널의 [제거] 또는 [직접 끄기] 버튼을 눌러 바로 해제할 수 있습니다." With `remainingProblem` or `ok: false`, say
-   the list may be incomplete. Never run `MB remove-item` unless the user asks for that item.
+   Then remove what you can: for each item of `default-remaining.json` (the `items` of this run; without it,
+   `remaining` from `reset-to-default`) whose action type is `cli_remove`, run `MB remove-item <kind> <id>`. With
+   `remainingProblem` or `ok: false`, say the list may be incomplete.
+   Show the result in one card with `mcp__visualize__show_widget` (call its `read_me` first), not as chat text. No
+   checkboxes. Without that tool, list both parts in chat.
+   - **Step 1: what was removed.** Every name in the `removed` lists of `verify`'s layers, in `parked`, in `plugins`
+     (already-off ones too) and from `remove-item`, each once, with one short line in the user's language from the
+     plugin's marketplace.json entry or the parked file's frontmatter in the `-off` folder (say what `CLAUDE.md` and each
+     setting are). One button, "확인 완료" ("Done"), always enabled; it switches the card to step 2.
+   - **Step 2: what you have to remove.** Only things that are not on this PC: the items still left that you cannot
+     remove, and account plugins, skills and connectors: anything the user signed in to (Notion, Hugging Face, Google Drive)
+     belongs here, also when the reset turned it off on this PC. Find account plugins with ListPlugins. Each row has name, description and a link to the page where it
+     is removed: skills https://claude.ai/customize/skills/yours, plugins https://claude.ai/customize/plugins,
+     connectors https://claude.ai/settings/connectors. Nothing of this kind: say so in the card.
+   Local skills you can turn off yourself (`skills/synced/` too, with `"skillOverrides": {"<name>": "off"}` in
+   `settings.json` after copying it to `backups/`) are not asked about: turn them off and list them in step 1. For
+   synced ones the effect is not documented, so also keep them in step 2 and say a new session shows whether they are off.
 5. Follow steps 7 and 8 of `../mode-pick/PICK.md` (handoff notes, new session). Changes apply in a new session.
