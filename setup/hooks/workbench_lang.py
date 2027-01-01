@@ -20,7 +20,7 @@ NAMES = {"en": "English", "ko": "Korean", "ja": "Japanese", "zh": "Chinese (Simp
          "pl": "Polish", "nl": "Dutch", "uk": "Ukrainian", "ar": "Arabic", "hi": "Hindi", "th": "Thai", "he": "Hebrew", "el": "Greek"}
 OTHER = {"한국어": "ko", "日本語": "ja", "中文": "zh", "简体中文": "zh", "繁體中文": "zh-tw", "chinese": "zh", "español": "es", "français": "fr",
          "deutsch": "de", "português": "pt", "русский": "ru", "tiếng việt": "vi", "bahasa indonesia": "id", "italiano": "it", "türkçe": "tr"}
-# the six buttons; mods/workbench-modebar holds the same words (tests/test_lang.py compares them)
+# the six buttons; register.tsx holds the same words (tests/test_lang.py compares them)
 MODES = ("default", "coding", "document", "data", "research", "design")
 LABELS = {
     "en": "Default Coding Document Data Research Design",

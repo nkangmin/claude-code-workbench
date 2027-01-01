@@ -29,7 +29,7 @@ class Names(unittest.TestCase):
             self.assertEqual(lang.written_in(text), want, text)
 
     def test_the_mode_bar_has_the_same_button_words(self):
-        mod = (ROOT / "mods" / "workbench-modebar" / "hooks" / "register.tsx").read_text(encoding="utf-8")
+        mod = (HOOKS / "register.tsx").read_text(encoding="utf-8")
         for tag, words in lang.LABELS.items():
             self.assertEqual(len(words.split()), 6, tag)
             self.assertIn("modes: '%s'" % words, mod, tag)

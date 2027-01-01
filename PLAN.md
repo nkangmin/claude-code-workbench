@@ -50,7 +50,7 @@
 
 ## P5. 통합·검증
 - `install.py` 의 `HOOKS` 에 새 훅, sync, README(영·한)·CHANGELOG·플러그인 버전.
-- 검증: `python -m unittest discover -s tests` / `claude plugin test mods/workbench-modebar` / `python tools/sync_copies.py --check` / `python tools/check_docs.py` / `python tools/doctor.py` / `python tools/bench_dispatch.py --runs 10` (`PYTHONUTF8=1`)
+- 검증: `python -m unittest discover -s tests` / `claude plugin test setup` / `python tools/sync_copies.py --check` / `python tools/check_docs.py` / `python tools/doctor.py` / `python tools/bench_dispatch.py --runs 10` (`PYTHONUTF8=1`)
 - 설치본 동기화 전 `~/.claude/backups/v40-20261222/` 백업.
 - 라이브 eval 은 실행 전에 묻는다(off: `--vanilla`, on: `--vanilla --plugin-dir setup`, 나머지 옵션 동일, `--run` 없이 먼저 횟수 확인). 현재 사용자 모드를 기록하고, trim 절감은 성과로 세지 않는다.
 

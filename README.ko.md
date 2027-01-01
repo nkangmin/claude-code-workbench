@@ -21,16 +21,15 @@
 
 클로드 코드가 들어 있는 [클로드](https://claude.com/download)와 Python 3.9 이상([내려받기](https://www.python.org/downloads/))이 필요합니다. 윈도우에는 [Git for Windows](https://git-scm.com/download/win)도 필요합니다.
 
-**1.** 터미널(맥은 *터미널*, 윈도우는 *PowerShell*)을 열고 두 줄을 하나씩 붙여 넣으세요. 첫 줄은 워크벤치, 둘째 줄은 버튼입니다.
+**1.** 터미널(맥은 *터미널*, 윈도우는 *PowerShell*)을 열고 아래 한 줄을 붙여 넣으세요. 워크벤치와 버튼이 함께 설치됩니다.
 ```bash
 claude plugin install workbench --marketplace nkangmin/claude-code-workbench
 ```
-```bash
-claude plugin install workbench-modebar --marketplace nkangmin/claude-code-workbench
-```
 **2.** 클로드 앱의 **Code** 탭에서 새 세션을 시작하세요. 입력창 위에 버튼 6개가 보입니다.
 
-앱과 터미널은 같은 플러그인을 쓰므로 한 번만 하면 됩니다. 터미널이 `claude`를 모른다고 하면 먼저 [명령을 설치](https://code.claude.com/docs/en/setup)하세요. 이미 클로드 코드 세션 안이라면 `/plugin install workbench --marketplace nkangmin/claude-code-workbench`를 입력하고, `workbench-modebar`도 똑같이 하세요.
+앱과 터미널은 같은 플러그인을 쓰므로 한 번만 하면 됩니다. 터미널이 `claude`를 모른다고 하면 먼저 [명령을 설치](https://code.claude.com/docs/en/setup)하세요. 이미 클로드 코드 세션 안이라면 `/plugin install workbench --marketplace nkangmin/claude-code-workbench`를 입력하세요.
+
+**예전에 `workbench-modebar`를 따로 설치했다면** 이제 `workbench` 안에 들어 있습니다. `claude plugin marketplace update claude-code-workbench`와 `claude plugin update workbench@claude-code-workbench`를 실행하고 새 세션을 시작하세요.
 
 **지우려면** 앱에서 입력창 옆 **+** > **Plugins** > **Manage plugins**로 갑니다. 그 전에 **기본**을 눌러 모드가 바꾼 것을 되돌리세요.
 

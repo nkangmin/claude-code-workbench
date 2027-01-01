@@ -46,7 +46,7 @@ class DefaultRemaining(unittest.TestCase):
             {"id": "slides@synced", "scope": "synced", "enabled": True},
             {"id": "gone@synced", "scope": "synced", "enabled": False},
             {"id": "agents-md@builtin", "scope": "user", "enabled": True},
-            {"id": "workbench-modebar@inline", "scope": "session", "enabled": True},
+            {"id": "my-buttons@inline", "scope": "session", "enabled": True},
             {"id": "workbench@claude-code-workbench", "scope": "user", "enabled": True}])
         self.skill(self.root / "skills" / "coding", "mode skill")
         self.skill(self.root / "skills" / "synced", "claude.ai skills")
@@ -235,7 +235,7 @@ class DefaultRemaining(unittest.TestCase):
         self.assertIn("Make PDF", (self.root / "skills-off" / "pdf-maker" / "SKILL.md").read_text(encoding="utf-8"))
 
     def test_protected_and_unlisted_items_are_refused_whatever_the_file_says(self):
-        refused = [("plugin", "agents-md@builtin"), ("plugin", "workbench-modebar@inline"), ("plugin", "slides@synced"),
+        refused = [("plugin", "agents-md@builtin"), ("plugin", "my-buttons@inline"), ("plugin", "slides@synced"),
                    ("plugin", "workbench@claude-code-workbench"), ("plugin", "proj@mk"), ("plugin", "off@mk"),
                    ("plugin", "gone@mk"), ("skill", "coding"), ("skill", "synced"), ("skill", "../skills/pdf-maker"),
                    ("mcp", "nope"), ("connector", "Google Drive"), ("agent", "x"), ("plugin",), ()]

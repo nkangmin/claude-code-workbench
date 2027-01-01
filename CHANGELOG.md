@@ -2,6 +2,11 @@
 
 Versions follow the plugin version in `setup/.claude-plugin/plugin.json`. Dates are when the change was pushed.
 
+## 4.2.0 (2027-01-01)
+
+- **One plugin:** the buttons are part of `workbench` now; `workbench-modebar` is gone from the marketplace. One install brings everything. Claude Code moves an installed `workbench-modebar` over by itself (`renames` in `marketplace.json`) once the marketplace is updated.
+- **Folder `mods/` removed:** the buttons are `setup/hooks/register.tsx`, their test is next to it.
+
 ## 4.1.0 (2027-01-01)
 
 - **For everyone, in their language:** English is the default everywhere. The language is found once (Claude's `language` setting, the system language, then the first message) and stored; `workbench_lang.py set CODE` or a plain sentence changes it. Buttons and the removal panel speak twelve languages; questions come in English or Korean, and Claude translates them for other languages. Guard messages no longer mix Korean and English.

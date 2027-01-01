@@ -142,16 +142,16 @@ export function tagOf(code: unknown): string {
 }
 
 // the language everything is drawn in; '' until something says (then English)
-const lang = atom({ plugin: 'workbench-modebar', key: 'lang' } as const, '')
+const lang = atom({ plugin: 'workbench', key: 'lang' } as const, '')
 // the language the descriptions were last rewritten in, so that happens once
-const written = atom({ plugin: 'workbench-modebar', key: 'written' } as const, '')
+const written = atom({ plugin: 'workbench', key: 'written' } as const, '')
 
 const textOf = (tag: string) => TEXT[tag] ?? TEXT.en
 const tr = async ($: any) => textOf(await read($, lang))
 
-const active = atom({ plugin: 'workbench-modebar', key: 'mode' } as const, 'default')
+const active = atom({ plugin: 'workbench', key: 'mode' } as const, 'default')
 
-const panel = atom({ plugin: 'workbench-modebar', key: 'panel' } as const, {
+const panel = atom({ plugin: 'workbench', key: 'panel' } as const, {
   items: [] as RemainingItem[],
   closed: false,
   armed: '',

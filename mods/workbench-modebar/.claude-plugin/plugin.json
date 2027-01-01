@@ -1,1 +1,0 @@
-{ "name": "workbench-modebar", "version": "0.2.0", "description": "Six work-mode buttons above the prompt, in your language. Needs the workbench plugin.", "author": { "name": "nkangmin" }, "license": "MIT", "types": "./types/index.d.ts" }

@@ -2593,8 +2593,7 @@ def remaining_file(store):
 def left_protected(store, kind, ident):
     """Never listed and never touched, whatever the caller asks for."""
     if kind == "plugin":
-        return (plugin_protected(ident) or ident.split("@")[0].casefold() == "workbench-modebar"
-                or plugin_market(ident) in ("builtin", "inline"))
+        return (plugin_protected(ident) or plugin_market(ident) in ("builtin", "inline"))
     return kind == "skill" and (plain(ident) in MODE_SKILLS or plain(ident) == "synced" or store.is_protected(ident))
 
 

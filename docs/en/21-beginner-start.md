@@ -8,9 +8,6 @@ You need Claude Code, Python 3 and git; on Windows also [Git for Windows](https:
 ```text
 /plugin install workbench@claude-code-workbench
 ```
-```text
-/plugin install workbench-modebar@claude-code-workbench
-```
 Then start a new session.
 
 ## 2. First command (2 minutes)

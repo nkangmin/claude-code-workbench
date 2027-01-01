@@ -1,6 +1,6 @@
 declare module 'claude-code' {
   interface PluginState {
-    'workbench-modebar': {
+    'workbench': {
       mode: string
       lang: string
       written: string

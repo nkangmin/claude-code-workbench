@@ -6,7 +6,7 @@ test('six buttons; pressing one runs its mode command', async ($, on) => {
     ran.push(e.command)
     return { text: '' }
   })
-  const ui = await $.ui.mount({ plugin: 'workbench-modebar', surface: 'desktop', component: 'AbovePrompt', props: { hasSurvey: false } })
+  const ui = await $.ui.mount({ plugin: 'workbench', surface: 'desktop', component: 'AbovePrompt', props: { hasSurvey: false } })
   for (const key of ['default', 'coding', 'document', 'data', 'research', 'design']) await ui.press({ key })
   expect(ran).toEqual(['mode-default', 'coding', 'document', 'data', 'research', 'design'])
   await ui.unmount()
@@ -17,12 +17,12 @@ test('at session start the button for <config>/mode is marked', async ($, on) =>
   on('fs.read', () => ({ value: 'data\n' }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   await $.session.start({ cwd: '/cfg' } as never)
-  const ui = await $.ui.mount({ plugin: 'workbench-modebar', surface: 'desktop', component: 'AbovePrompt', props: { hasSurvey: false } })
+  const ui = await $.ui.mount({ plugin: 'workbench', surface: 'desktop', component: 'AbovePrompt', props: { hasSurvey: false } })
   expect(lit(await ui.drawn())).toEqual(['Data'])
   await ui.unmount()
 })
 
-const DESKTOP = { plugin: 'workbench-modebar', surface: 'desktop', component: 'AbovePrompt', props: { hasSurvey: false } } as const
+const DESKTOP = { plugin: 'workbench', surface: 'desktop', component: 'AbovePrompt', props: { hasSurvey: false } } as const
 // the labels drawn as the selected segment
 const lit = (tree: unknown) => {
   const found: string[] = []

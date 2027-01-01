@@ -59,7 +59,7 @@ Read [what it changes](13-install.md) first.
 - A mode that parks some agents says so in one line of its rules, and the router's team suggestion for multi-part requests follows the mode.
 - Each mode has a read-only checker: `code_map.py`, `doc_lint.py`, `research_ledger.py`, `data_profile.py`, `design_lint.py` (SVG, CSS, token JSON; in [templates/basic/.claude/skills](../../templates/basic/.claude/skills)).
 
-**Mode bar** (desktop app, terminal and VS Code; the separate plugin `workbench-modebar`): [mods/workbench-modebar](../../mods/workbench-modebar) draws six icon buttons above the prompt. Labels follow `workbench-state/lang.json` (twelve languages, otherwise English; `workbench_lang.py set CODE` or `set auto` changes it). Items you turn off on a claude.ai page are listed as a row of links; pressing `Default` reopens a closed removal panel, and `Check removal` rescans and drops the rows that are gone. To try a copy without installing it: `claude --plugin-dir mods/workbench-modebar`.
+**Mode bar** (desktop app, terminal and VS Code; part of the plugin, not of `install.py`): [register.tsx](../../setup/hooks/register.tsx) draws six icon buttons above the prompt. Labels follow `workbench-state/lang.json` (twelve languages, otherwise English; `workbench_lang.py set CODE` or `set auto` changes it). Items you turn off on a claude.ai page are listed as a row of links; pressing `Default` reopens a closed removal panel, and `Check removal` rescans and drops the rows that are gone. To try a copy without installing it: `claude --plugin-dir setup`.
 
 The active mode is kept in `~/.claude/mode` (`default`, no mode block, when unset). `CLAUDE.md` holds only the common rules; a session hook adds that mode's block at startup, `/clear` and compaction, for both `install.py` (Korean if the installed rules are Korean) and the plugin, which adds the common rules too. Running `--apply` again updates an unedited rules block in place (an edited one is kept and `--check` says so); no `--uninstall` is needed.
 
@@ -69,9 +69,6 @@ The active mode is kept in `~/.claude/mode` (`default`, no mode block, when unse
 ```
 ```text
 /plugin install workbench@claude-code-workbench
-```
-```text
-/plugin install workbench-modebar@claude-code-workbench
 ```
 
 ### What the plugin runs, and its limits

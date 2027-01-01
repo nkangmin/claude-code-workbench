@@ -131,6 +131,20 @@ class Structure(unittest.TestCase):
         self.assertFalse((folder / "agents").exists())  # retiring a mode file does not pull in the team
 
 
+class OnePlugin(unittest.TestCase):
+    def test_the_marketplace_lists_workbench_alone_and_moves_the_old_button_plugin(self):
+        market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+        self.assertEqual([(p["name"], p["source"]) for p in market["plugins"]], [("workbench", "./setup")])
+        self.assertEqual(market["renames"], {"workbench-modebar": "workbench"})
+
+    def test_the_plugin_carries_the_buttons_under_its_own_name(self):
+        modules = json.loads((SETUP / "hooks" / "hooks.json").read_text(encoding="utf-8"))["modules"]
+        self.assertEqual(modules, ["./register.tsx"])
+        for path in (SETUP / "hooks" / "register.tsx", SETUP / "hooks" / "modebar.test.tsx", SETUP / "types" / "index.d.ts"):
+            self.assertNotIn("workbench-modebar", path.read_text(encoding="utf-8"), path.name)
+        self.assertEqual(list((ROOT / "mods").rglob("plugin.json")), [])
+
+
 class Trim(unittest.TestCase):
     def test_which_commands_are_wrapped(self):
         for command in ("dotnet test", "cargo test --all", "npx vitest run", "jest src", "python3 -m unittest discover -s tests",

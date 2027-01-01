@@ -206,7 +206,7 @@ class Layers(unittest.TestCase):
         self.write_json(self.fake / "plugins.json", [
             {"id": "slides@synced", "scope": "synced", "enabled": True},
             {"id": "agents-md@builtin", "scope": "user", "enabled": True},
-            {"id": "workbench-modebar@inline", "scope": "session", "enabled": True},
+            {"id": "my-buttons@inline", "scope": "session", "enabled": True},
             {"id": "workbench@claude-code-workbench", "scope": "user", "enabled": True}])
         start = self.plugins()
         code, dry = self.mb("reset-to-default", "--dry-run")

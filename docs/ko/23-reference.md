@@ -59,7 +59,7 @@ python3 install.py --uninstall
 - 일부 에이전트를 끄는 모드는 규칙에 한 줄로 알리고, 여러 부분으로 된 요청에 라우터가 권하는 팀 구성도 모드를 따른다.
 - 모드마다 읽기 전용 점검 도구가 있다: `code_map.py`, `doc_lint.py`, `research_ledger.py`, `data_profile.py`, `design_lint.py`(SVG·CSS·토큰 JSON, [templates/basic/.claude/skills](../../templates/basic/.claude/skills)).
 
-**모드 바** (데스크톱 앱, 터미널, VS Code. 별도 플러그인 `workbench-modebar`): [mods/workbench-modebar](../../mods/workbench-modebar)는 입력창 위에 아이콘 버튼 6개를 보여 준다. 글자는 `workbench-state/lang.json`의 언어를 따른다(12개 언어, 그 밖은 영어. `workbench_lang.py set CODE`나 `set auto`로 바꾼다). claude.ai 페이지에서 직접 끄는 항목은 링크로 나열되고, 닫은 해제 패널은 기본 버튼을 누르면 다시 열린다. `제거 확인`을 누르면 다시 검사해 없어진 행을 지운다. 설치하지 않고 사본을 써 보려면 `claude --plugin-dir mods/workbench-modebar`.
+**모드 바** (데스크톱 앱, 터미널, VS Code. 플러그인에 들어 있고 `install.py`에는 없다): [register.tsx](../../setup/hooks/register.tsx)는 입력창 위에 아이콘 버튼 6개를 보여 준다. 글자는 `workbench-state/lang.json`의 언어를 따른다(12개 언어, 그 밖은 영어. `workbench_lang.py set CODE`나 `set auto`로 바꾼다). claude.ai 페이지에서 직접 끄는 항목은 링크로 나열되고, 닫은 해제 패널은 기본 버튼을 누르면 다시 열린다. `제거 확인`을 누르면 다시 검사해 없어진 행을 지운다. 설치하지 않고 사본을 써 보려면 `claude --plugin-dir setup`.
 
 현재 모드는 `~/.claude/mode`에 남는다(없으면 모드 블록이 없는 `default`). `CLAUDE.md`에는 공통 규칙만 있고, 세션 훅이 시작·`/clear`·압축 때 그 모드의 규칙을 넣는다. `install.py`(설치한 규칙이 한국어면 한국어)와 플러그인 모두 해당하며, 플러그인에서는 공통 규칙도 함께 넣는다. `--apply`를 다시 실행하면 수정하지 않은 규칙 블록은 제자리에서 갱신된다(수정한 블록은 그대로 두고 `--check`가 알려 준다). `--uninstall`은 필요 없다.
 
@@ -69,9 +69,6 @@ python3 install.py --uninstall
 ```
 ```text
 /plugin install workbench@claude-code-workbench
-```
-```text
-/plugin install workbench-modebar@claude-code-workbench
 ```
 
 ### 플러그인이 실행하는 것과 한계

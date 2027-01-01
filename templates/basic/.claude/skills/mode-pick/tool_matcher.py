@@ -33,7 +33,7 @@ UNVERIFIED, UNKNOWN = "미검증", "확인 필요"
 ENOUGH = 4
 # same list as mode_backup.OFFICIAL_MARKETPLACES
 OFFICIAL_MARKETPLACES = ("claude-plugins-official", "anthropic-agent-skills", "claude-code-plugins")
-OWN_PLUGINS = {"workbench", "workbench-modebar"}
+OWN_PLUGINS = {"workbench"}
 DISCOVER_MAX = 12
 SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 WORD = re.compile(r"[a-z0-9]+|[가-힣]+")

@@ -21,16 +21,15 @@ It works in the Claude desktop app, the terminal and VS Code. You do not need to
 
 You need [Claude](https://claude.com/download) with Claude Code, and Python 3.9 or newer ([download](https://www.python.org/downloads/)). On Windows also [Git for Windows](https://git-scm.com/download/win).
 
-**1.** Open a terminal (Mac: *Terminal*, Windows: *PowerShell*) and paste these two lines, one at a time. The first adds the workbench, the second the buttons.
+**1.** Open a terminal (Mac: *Terminal*, Windows: *PowerShell*) and paste this line. It adds the workbench and its buttons.
 ```bash
 claude plugin install workbench --marketplace nkangmin/claude-code-workbench
 ```
-```bash
-claude plugin install workbench-modebar --marketplace nkangmin/claude-code-workbench
-```
 **2.** Open the Claude app, go to the **Code** tab and start a new session. The six buttons are above the prompt box.
 
-The app and the terminal share the same plugins, so you only do this once. If your terminal does not know `claude`, [install the command](https://code.claude.com/docs/en/setup) first. Already inside a Claude Code session? Type `/plugin install workbench --marketplace nkangmin/claude-code-workbench` there instead, then the same for `workbench-modebar`.
+The app and the terminal share the same plugins, so you only do this once. If your terminal does not know `claude`, [install the command](https://code.claude.com/docs/en/setup) first. Already inside a Claude Code session? Type `/plugin install workbench --marketplace nkangmin/claude-code-workbench` there instead.
+
+**Had `workbench-modebar` before?** It is part of `workbench` now. Run `claude plugin marketplace update claude-code-workbench` and `claude plugin update workbench@claude-code-workbench`, then start a new session.
 
 **To remove it:** in the app, **+** next to the prompt box > **Plugins** > **Manage plugins**. Press **Default** first, so that everything a mode changed is put back.
 

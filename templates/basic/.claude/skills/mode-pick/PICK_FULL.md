@@ -70,4 +70,4 @@ If nothing failed and verify shows the change, show:
 Otherwise do not show it; say what did and did not change.
 
 ### 8. New session
-Note that the modebar loads by itself in the new session. Stop here; the task continues there.
+Note that the buttons load by itself in the new session. Stop here; the task continues there.

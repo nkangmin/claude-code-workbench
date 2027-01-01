@@ -1,13 +1,14 @@
 {
   "name": "workbench",
-  "version": "4.1.0",
-  "description": "Beginner-safe, token-saving Claude Code setup: command guard, vague-request guard, read/grep caps, short test output, context notes; six work modes (default, coding, document, research, data, design) with /mode-pick, /mode-default, /design and design_lint.py; chief-orchestrator plus scout/architect/implementer/debugger/reviewer/web-reader/guide agents; /start, /orchestrate, /safe-ask, /handoff, /kit-init, /hf-models, /fix, /check and /idea skills.",
+  "version": "4.2.0",
+  "description": "Six work-mode buttons above the prompt, in your language, and a beginner-safe, token-saving Claude Code setup: command guard, vague-request guard, read/grep caps, short test output, context notes; six work modes (default, coding, document, research, data, design) with /mode-pick, /mode-default, /design and design_lint.py; chief-orchestrator plus scout/architect/implementer/debugger/reviewer/web-reader/guide agents; /start, /orchestrate, /safe-ask, /handoff, /kit-init, /hf-models, /fix, /check and /idea skills.",
   "author": {
     "name": "nkangmin"
   },
   "homepage": "https://github.com/nkangmin/claude-code-workbench",
   "repository": "https://github.com/nkangmin/claude-code-workbench",
   "license": "MIT",
+  "types": "./types/index.d.ts",
   "network": {"hosts": ["huggingface.co"]},
   "keywords": [
     "guard",
