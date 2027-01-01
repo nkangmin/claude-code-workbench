@@ -1,5 +1,6 @@
 """templates/high-risk/limits.py, and the guard's parsing for the high-risk commands."""
 import io
+import os
 import sys
 import threading
 import unittest
@@ -167,7 +168,8 @@ class GuardParsing(unittest.TestCase):
         for command, reason in (("echo $API_TOKEN", "printing a secret variable"),
                                 ("kubectl drain n1", "draining a node")):
             self.assertEqual(workbench_guard.check(command), reason)
-            text = workbench_guard.explain(reason)
+            with mock.patch.dict(os.environ, WORKBENCH_LANG="en"):  # whatever this computer speaks
+                text = workbench_guard.explain(reason)
             self.assertIn(workbench_guard.WHY[reason][0], text)
             self.assertIn(workbench_guard.WHY[reason][2], text)
 

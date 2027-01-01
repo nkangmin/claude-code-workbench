@@ -189,10 +189,14 @@ def remember(**entry):
 def checked(text):
     """A full folder path that may hold a brain."""
     path = os.path.expanduser(text.strip().strip("'\""))
-    if not os.path.isabs(path):
+    windows = os.name == "nt"
+    if not os.path.isabs(path) or windows and not os.path.splitdrive(path)[0]:
         raise Bad("give the whole folder path, starting with / , ~ or a drive letter")
     path = os.path.realpath(path)
     home, config = os.path.realpath(os.path.expanduser("~")), os.path.realpath(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"))
+    system = [os.path.realpath(os.environ[k]) for k in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData") if windows and os.environ.get(k)]
+    if any(os.path.normcase(path + os.sep).startswith(os.path.normcase(s + os.sep)) for s in system):
+        raise Bad("this folder belongs to the system: %s" % path)
     if path == config or path.startswith(config + os.sep) or path == os.path.dirname(path) or re.match(r"/(?:System|bin|sbin|usr|etc|dev|private/etc)(?:/|$)", path):
         raise Bad("this folder belongs to the system or to Claude: %s" % path)
     return path, home

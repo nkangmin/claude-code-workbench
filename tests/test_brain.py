@@ -74,7 +74,8 @@ class Folder(Base):
         self.assertIn("표에는 단위를 쓴다", self.run_py("show", "data"))
 
     def test_bad_places_are_refused(self):
-        for path in ("relative/x", "/", "/etc/x", str(self.config / "x")):
+        system = os.path.join(os.environ.get("SystemRoot", "/usr"), "x")
+        for path in ("relative/x", "/", "/etc/x", system, str(self.config / "x")):
             self.run_py("init", path, code=1)
         self.assertFalse((self.state / "brain.json").exists())
 

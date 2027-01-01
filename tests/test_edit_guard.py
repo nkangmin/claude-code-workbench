@@ -24,7 +24,7 @@ class EditGuard(unittest.TestCase):
         key = "notebook_path" if tool == "NotebookEdit" else "file_path"
         payload = {"tool_name": tool, "cwd": str(cwd or self.root), "tool_input": {key: str(path)}}
         clean = {k: v for k, v in os.environ.items() if k not in OWN}
-        clean.update({"CLAUDE_PROJECT_DIR": str(self.root)}, **env)
+        clean.update({"CLAUDE_PROJECT_DIR": str(self.root), "WORKBENCH_LANG": "en"}, **env)
         done = subprocess.run([sys.executable, str(HOOK)], env=clean, capture_output=True, check=True,
                               input=json.dumps(payload).encode() if raw is None else raw)
         self.assertEqual(done.stderr, b"")

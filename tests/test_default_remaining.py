@@ -1,5 +1,6 @@
 """What Default leaves on: default-remaining.json, scan-remaining and remove-item. Stub claude CLI, temp folders only."""
 import json
+import os
 import sys
 import unittest
 from unittest import mock
@@ -208,7 +209,10 @@ class DefaultRemaining(unittest.TestCase):
     def test_a_backup_that_cannot_be_narrowed_is_noted(self):
         import mode_backup
         warnings = []
-        with mock.patch.object(mode_backup.os, "name", "nt"), mock.patch.object(mode_backup, "windows_only_me", return_value=False):
+        # only this module sees Windows: os.name itself would make pathlib build a WindowsPath here
+        windows = mock.Mock(wraps=os, O_WRONLY=os.O_WRONLY, O_CREAT=os.O_CREAT, O_EXCL=os.O_EXCL)
+        windows.name = "nt"
+        with mock.patch.object(mode_backup, "os", windows), mock.patch.object(mode_backup, "windows_only_me", return_value=False):
             store = mock.Mock(root=Path(str(self.root)))
             path = mode_backup.backup_server(store, "x", {"env": {"K": "secret-value"}}, warnings)
         self.assertTrue(path.is_file())
