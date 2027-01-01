@@ -2,37 +2,48 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 import type { RemainingItem } from '../types'
 
-// id, English label (TEXT has the other languages), skill that switches to it, glow color, icon shapes (16x16, stroked)
+// id, English label (TEXT has the other languages), skill that switches to it, tile color, pill color, glyph (24x24, white)
+// The pill color is the tile color at a lightness that keeps 3:1 on both a light and a dark window.
 const MODES = [
-  ['default', 'Default', 'mode-default', '#cbd5e1',
-    '<circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2"/>'],
-  ['coding', 'Coding', 'coding', '#22d3ee',
-    '<path d="M5 4 1.5 8 5 12M11 4l3.500 4-3.500 4M9.200 3 6.800 13"/>'],
-  ['document', 'Document', 'document', '#fbbf24',
-    '<path d="M3.500 1.500h6l3 3v10h-9zM9.500 1.500v3h3M5.500 8h5M5.500 11h5"/>'],
-  ['data', 'Data', 'data', '#34d399',
-    '<path d="M1.500 14.500h13M4 12V8M8 12V2.500M12 12V5.500"/>'],
-  ['research', 'Research', 'research', '#a78bfa',
-    '<circle cx="6.800" cy="6.800" r="4.800"/><path d="m10.400 10.400 4 4"/>'],
+  ['default', 'Default', 'mode-default', '#64748b', '#7c8aa0',
+    '<circle cx="12" cy="12" r="6.500"/><circle cx="12" cy="12" r="3.400"/><circle cx="12" cy="12" r="0.700" fill="#fff"/>'],
+  ['coding', 'Coding', 'coding', '#2563eb', '#3b82f6',
+    '<path d="M8 8.500 4.500 12 8 15.500M16 8.500 19.500 12 16 15.500M13.600 6.500 10.400 17.500"/>'],
+  ['document', 'Document', 'document', '#c2570c', '#dd6b1a',
+    '<path d="M13.500 5.500H8.200A1.400 1.400 0 0 0 6.800 6.900V17.100A1.400 1.400 0 0 0 8.200 18.500H15.800A1.400 1.400 0 0 0 17.200 17.100V9.200zM13.500 5.500V9.200H17.200M9.600 12.700H14.400M9.600 15.400H14.400"/>'],
+  ['data', 'Data', 'data', '#15803d', '#1f9d55',
+    '<path d="M6 18.300H18"/><path d="M8.100 15V11.800M12 15V6.700M15.900 15V9.400" stroke-width="2.600"/>'],
+  ['research', 'Research', 'research', '#7c3aed', '#8b5cf6',
+    '<circle cx="11" cy="11" r="5"/><path d="M14.700 14.700 18.300 18.300"/>'],
   // pen nib
-  ['design', 'Design', 'design', '#ec4899',
-    '<path d="M8 1.500 12.500 8 10.500 12h-5l-2-4zM8 1.500v5M5.500 14.500h5"/><circle cx="8" cy="8" r="1.500"/>'],
+  ['design', 'Design', 'design', '#db2777', '#e0448a',
+    '<path d="M14.400 5.300 18.700 9.600 17 11.300 12.700 7zM12.700 7 8.200 8.800 5.400 18.600 15.200 15.800 17 11.300M5.400 18.600 10.400 13.600"/><circle cx="11.300" cy="12.700" r="0.900" fill="#fff"/>'],
 ] as const
 
-const DIM = '#8b8f98'
-
-// The viewBox is wider than the icon so the glow is not clipped.
-function icon(shapes: string, color: string, lit: boolean) {
-  const glow = lit
-    ? `<filter id="g" x="-100%" y="-100%" width="300%" height="300%"><feDropShadow dx="0" dy="0" stdDeviation="1.600" flood-color="${color}"/></filter>`
-    : ''
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="-3 -3 22 22">${glow}<g fill="none" stroke="${lit ? color : DIM}" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round"${lit ? ' filter="url(#g)"' : ''}>${shapes}</g></svg>`
+// A white glyph on a solid tile looks the same on a light and a dark window.
+function icon(glyph: string, tile: string) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="${tile}"/><g fill="none" stroke="#fff" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round">${glyph}</g></svg>`
 }
 
 // system gray with alpha reads on a light and a dark window
-const TRACK = '#8e8e931f'
-const SELECTED = '#8e8e9359'
+const HOVER = '#8e8e9326'
+const PANEL_BORDER = '#8e8e9359'
 const CLEAR = '#00000000'
+// alpha that turns a pill color into its tint
+const TINT = '33'
+
+// From 2.1.337 a Button can hold the icon too, so the whole pill content is one click target.
+async function holdsIcons($: any): Promise<boolean> {
+  try {
+    const [major = 0, minor = 0, patch = 0] = String((await $.session.version()).version).split(/[.-]/).map(Number)
+    return major > 2 || (major === 2 && (minor > 1 || (minor === 1 && patch >= 337)))
+  } catch {
+    return false
+  }
+}
+
+// cells a label takes: a Chinese, Japanese or Korean character takes two
+const cells = (label: string) => [...label].reduce((n, c) => n + (/[\u1100-\u11ff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(c) ? 2 : 1), 0)
 
 // The buttons and the panel in the languages of workbench_lang.py; any other language gets English.
 // `modes`: the six button words in the order of MODES, "_" stands for a space.
@@ -413,39 +424,59 @@ export const register: Register = on => {
     const linked = view.items.filter(i => pageUrl(i))
     // no maxWidth here: on very wide bands the group gets a fixed width instead of stretching
     const groupSize = columns > GROUP_COLUMNS + 50 ? { width: GROUP_COLUMNS } : { flexGrow: 1 }
-    const bar = (
-      <Box flexDirection="row" alignItems="center" gap="sm" width="100%">
-        <Box flexDirection="row" alignItems="center" flexShrink={0} borderStyle="round" borderColor={CLEAR} backgroundColor={TRACK} {...groupSize}>
-          {MODES.map(([id, english, skill, color, shapes], n) => {
-            const lit = id === mode
-            const label = names[n] ?? english
-            // the terminal draws its own buttons
-            if (e.surface === 'terminal')
-              return <Button key={id} label={label} variant={lit ? 'primary' : undefined} onPress={() => press(id, skill)} />
-            // The icon stands beside the button: some versions refuse anything but text inside one.
-            return (
-              <Box
-                key={`cell:${id}`}
-                flexDirection="row"
-                alignItems="center"
-                justifyContent="center"
-                gap="xs"
-                flexGrow={1}
-                flexShrink={1}
-                minWidth={11}
-                paddingX={1}
-                borderStyle="round"
-                borderColor={CLEAR}
-                backgroundColor={lit ? SELECTED : undefined}
-              >
-                <Svg source={icon(shapes, color, lit)} alt={lit ? `${label} ✓` : label} width={16} height={16} />
-                <Button key={id} plain label={label} onPress={() => press(id, skill)}>
-                  <Text weight={lit ? 'semibold' : 'regular'} dimColor={!lit} wrap="truncate-end">{label}</Text>
-                </Button>
+    const whole = e.surface === 'desktop' && (await holdsIcons($))
+    // icon, gaps and padding of one pill, in cells
+    const AROUND = 7
+    const labels = MODES.map(([, english], n) => names[n] ?? english)
+    const widest = Math.max(...labels.map(cells)) + AROUND
+    const total = labels.reduce((n, l) => n + cells(l) + AROUND, 0)
+    // equal pills where they fit, two rows of three where one row is too narrow
+    const equal = columns === 0 || columns >= widest * 6 ? { minWidth: widest } : {}
+    const perRow = columns > 0 && columns < total && e.surface !== 'terminal' ? 3 : 6
+
+    const pill = ([id, , skill, tile, color, glyph]: (typeof MODES)[number], n: number) => {
+      const lit = id === mode
+      const label = labels[n]
+      // the terminal draws its own buttons
+      if (e.surface === 'terminal')
+        return <Button key={id} label={label} variant={lit ? 'primary' : undefined} onPress={() => press(id, skill)} />
+      const image = <Svg source={icon(glyph, tile)} alt={lit ? `${label} ✓` : label} width={22} height={22} />
+      const word = <Text weight={lit ? 'semibold' : 'regular'} wrap="truncate-end">{label}</Text>
+      return (
+        <Box
+          key={`cell:${id}`}
+          flexDirection="row"
+          alignItems="center"
+          justifyContent="center"
+          gap={whole ? undefined : 'xs'}
+          flexGrow={1}
+          flexShrink={1}
+          {...equal}
+          borderStyle="round"
+          borderColor={lit ? color : CLEAR}
+          backgroundColor={lit ? color + TINT : undefined}
+          {...(whole && !lit ? { hover: { backgroundColor: HOVER } } : {})}
+        >
+          {whole ? null : image}
+          <Button key={id} plain label={label} onPress={() => press(id, skill)}>
+            {whole ? (
+              <Box flexDirection="row" alignItems="center" justifyContent="center" gap="sm" paddingX={1}>
+                {image}
+                {word}
               </Box>
-            )
-          })}
+            ) : word}
+          </Button>
         </Box>
+      )
+    }
+    const line = (from: number) => (
+      <Box key={`row:${from}`} flexDirection="row" alignItems="center" gap="xs" {...groupSize}>
+        {MODES.slice(from, from + perRow).map((m, i) => pill(m, from + i))}
+      </Box>
+    )
+    const bar = (
+      <Box flexDirection="column" gap="xs" width="100%">
+        {perRow === 6 ? line(0) : [line(0), line(3)]}
       </Box>
     )
     if (view.closed || view.items.length === 0) return bar
@@ -453,7 +484,7 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" gap="sm">
         {bar}
-        <Box flexDirection="column" borderStyle="round" borderColor={SELECTED} paddingX={2} paddingY={1} gap="md">
+        <Box flexDirection="column" borderStyle="round" borderColor={PANEL_BORDER} paddingX={2} paddingY={1} gap="md">
           <Box flexDirection="row" alignItems="center" gap="sm">
             <Text weight="semibold">{t.title}</Text>
             <Text dimColor tabular>{String(view.items.length)}</Text>

@@ -29,7 +29,8 @@ const lit = (tree: unknown) => {
   const walk = (node: any) => {
     if (Array.isArray(node)) return node.forEach(walk)
     if (!node || typeof node !== 'object') return
-    if (node.props?.backgroundColor === '#8e8e9359') found.push(JSON.stringify(node).match(/Default|Coding|Document|Data|Research|Design/)![0])
+    // the pill carries a tint (alpha 33) of its mode's color
+    if (/^#[0-9a-f]{6}33$/.test(node.props?.backgroundColor ?? '')) found.push(JSON.stringify(node).match(/Default|Coding|Document|Data|Research|Design/)![0])
     Object.values(node).forEach(walk)
   }
   walk(tree)
@@ -42,6 +43,38 @@ test('before any message or session event, six icons draw and Default is selecte
   const tree = await ui.drawn()
   expect(icons(tree)).toBe(6)
   expect(lit(tree)).toEqual(['Default'])
+  await ui.unmount()
+})
+
+// the icons drawn inside a Button, so that a click on the icon counts too
+const pressable = (tree: unknown) => {
+  let count = 0
+  const walk = (node: any, inside: boolean) => {
+    if (Array.isArray(node)) return node.forEach(n => walk(n, inside))
+    if (!node || typeof node !== 'object') return
+    if (node.type === 'Svg' && inside) count++
+    Object.values(node).forEach(n => walk(n, inside || node.type === 'Button'))
+  }
+  walk(tree, false)
+  return count
+}
+
+test('before 2.1.337 the icon stands beside its button', async ($, on) => {
+  on('session.version', () => ({ value: { version: '2.1.332' } }))
+  const ui = await $.ui.mount(DESKTOP as any)
+  const tree = await ui.drawn()
+  expect(icons(tree)).toBe(6)
+  expect(pressable(tree)).toBe(0)
+  await ui.unmount()
+})
+
+test('from 2.1.337 a click on the icon presses its button', async ($, on) => {
+  // tests cannot read the engine's own version; an engine older than 2.1.337 fails here, it refuses an icon in a button
+  on('session.version', () => ({ value: { version: '2.1.358' } }))
+  const ui = await $.ui.mount(DESKTOP as any)
+  const tree = await ui.drawn()
+  expect(icons(tree)).toBe(6)
+  expect(pressable(tree)).toBe(6)
   await ui.unmount()
 })
 

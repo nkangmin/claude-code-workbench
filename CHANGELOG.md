@@ -2,6 +2,12 @@
 
 Versions follow the plugin version in `setup/.claude-plugin/plugin.json`. Dates are when the change was pushed.
 
+## 4.3.1 (2027-01-02)
+
+- **New look of the six mode buttons:** colored icon tiles, the selected mode in its own color, no outer box, and two rows of three in a narrow window.
+- **The icon is part of the button** in the desktop app from Claude Code 2.1.337; on older versions it stays beside the button.
+- **Known:** one button test cannot run on Claude Code before 2.1.337, which refuses an icon in a button. `claude plugin test`: 18 of 18 pass on 2.1.358, 17 of 18 on 2.1.332.
+
 ## 4.3.0 (2027-01-01)
 
 - **One name:** everything is called `workbench`. Earlier names are gone from files, texts and commands, and so is the code that moved an install made under an earlier name. Such an install has to be removed by hand before `install.py --apply`.
