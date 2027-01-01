@@ -64,7 +64,8 @@ def locked(path, wait=1.0, stale=5.0):
     After `wait` s without the lock it goes on unlocked (never blocks a hook for long)."""
     lock = path + ".lock"
     held = False
-    end = time.time() + wait
+    start = time.time()
+    end = start + wait
     try:
         os.makedirs(os.path.dirname(lock), exist_ok=True)
     except OSError:
@@ -84,16 +85,23 @@ def locked(path, wait=1.0, stale=5.0):
             if time.time() >= end:
                 break
             time.sleep(0.01)
+        except PermissionError:  # Windows: a lock that is just being deleted cannot be opened; a folder without rights stays so
+            if os.name != "nt" or time.time() >= min(end, start + 0.5):
+                break
+            time.sleep(0.01)
         except OSError:
             break
     try:
         yield held
     finally:
-        if held:
+        for attempt in range(6 if held else 0):  # Windows: the lock may be held open for a moment
             try:
                 os.remove(lock)
+                break
+            except FileNotFoundError:
+                break
             except OSError:
-                pass
+                time.sleep(0.02 * (attempt + 1))
 
 
 def remove_old(folder, names, now):

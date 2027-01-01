@@ -258,6 +258,25 @@ class LockAndSave(unittest.TestCase):
         with state.locked(path) as stolen:
             self.assertTrue(stolen)
 
+    def test_a_lock_that_is_just_being_deleted_is_waited_for(self):
+        path = str(temp(self) / "x.json")
+        calls, real = {"open": 0, "remove": 0}, {"open": os.open, "remove": os.remove}
+
+        def busy(name):
+            def call(*args):
+                calls[name] += 1
+                if calls[name] < 3:
+                    raise PermissionError("delete pending")
+                return real[name](*args)
+            return call
+        # only this module sees Windows: os.name itself would make pathlib build a WindowsPath here
+        windows = mock.Mock(wraps=os, path=os.path, O_WRONLY=os.O_WRONLY, O_CREAT=os.O_CREAT, O_EXCL=os.O_EXCL)
+        windows.name, windows.open, windows.remove = "nt", busy("open"), busy("remove")
+        with mock.patch.object(state, "os", windows):
+            with state.locked(path) as held:
+                self.assertTrue(held)
+        self.assertFalse(os.path.exists(path + ".lock"))
+
     def test_replace_is_retried(self):
         path = str(temp(self) / "x.json")
         real = os.replace
