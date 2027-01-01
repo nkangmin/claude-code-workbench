@@ -273,7 +273,21 @@ LAZY = ("Smallest complete change: skip what nobody asked for; reuse code here, 
 RULES = CORE + "\n" + EN["coding"]  # what a plugin user gets in coding mode
 
 
+def subagent():
+    """SubagentStart: session text never reaches subagents, so hand them the two short rules."""
+    if {"session", "all"} & disabled() or chosen_default():
+        return 0
+    parts = [LAZY] if active_mode() == "coding" and "ponytail" not in disabled() else []
+    if "caveman" not in disabled():
+        parts.append(TERSE)
+    if parts:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "SubagentStart", "additionalContext": "\n".join(parts)}}))
+    return 0
+
+
 def main():
+    if sys.argv[1:] == ["subagent"]:
+        return subagent()
     data = hook_input()
     forget_reads(data)
     try:  # found once, for the buttons and the questions

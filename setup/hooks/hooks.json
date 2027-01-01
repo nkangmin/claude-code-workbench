@@ -1,6 +1,17 @@
 {
   "modules": ["./register.tsx"],
   "hooks": {
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/workbench_session.py\" subagent || python \"${CLAUDE_PLUGIN_ROOT}/hooks/workbench_session.py\" subagent || py -3 \"${CLAUDE_PLUGIN_ROOT}/hooks/workbench_session.py\" subagent",
+            "shell": "bash"
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Edit|Write|MultiEdit|NotebookEdit",

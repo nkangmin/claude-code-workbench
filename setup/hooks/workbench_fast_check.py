@@ -2,7 +2,7 @@
 """PostToolUse(Edit|Write|MultiEdit) hook: a syntax check of the one file just edited.
 
 Python is parsed, JSON, TOML (Python 3.11+) and XML (.xml .csproj .props .targets .svg) are loaded,
-Markdown is checked for an unclosed code fence. Read-only, silent when the file passes, and it never
+Markdown is checked for an unclosed code fence, UI files for a few design mistakes. Read-only, silent when the file passes, and it never
 repeats the file's text. Files over 1 MB, JSON-with-comments files and XML with a DOCTYPE or ENTITY
 declaration are skipped. Turn off with WORKBENCH_DISABLED_HOOKS=fastcheck.
 """
@@ -122,10 +122,29 @@ def markdown_error(text):
     return None
 
 
+UI = (".css", ".scss", ".html", ".tsx", ".jsx", ".vue", ".svelte")
+# The few design mistakes a regex can judge without guessing (from impeccable's detector).
+DESIGN = (
+    (r"<img\b(?![^>]*(?:\balt\s*=|\{\.\.\.))[^>]*>", "image without alt text"),
+    (r"user-scalable\s*=\s*(?:no|0)|maximum-scale\s*=\s*1(?![.\d])", "page zoom is blocked"),
+    (r"transition\s*:\s*all\b|\btransition-all\b", "transition on all properties; name the ones that change"),
+    (r"background-clip\s*:\s*text|\bbg-clip-text\b", "gradient-filled text; use a solid colour"),
+    (r"font-size\s*:\s*(?:[0-9]|1[01])(?:\.\d+)?px", "text smaller than 12px"),
+)
+
+
+def design_error(text):
+    found = ["line %d: %s" % (text.count("\n", 0, m.start()) + 1, what)
+             for rule, what in DESIGN for m in [re.search(rule, text)] if m]
+    if re.search(r"outline\s*:\s*(?:none|0)\b", text) and "focus-visible" not in text:
+        found.append("focus outline removed with no :focus-visible style")
+    return "; ".join(found) or None
+
+
 def check(path):
     """What is wrong with the file, or None."""
     ext = os.path.splitext(path)[1].lower()
-    if ext not in (".py", ".json", ".md", ".toml") + XML or not os.path.isfile(path) or os.path.getsize(path) > MAX_BYTES:
+    if ext not in (".py", ".json", ".md", ".toml") + XML + UI or not os.path.isfile(path) or os.path.getsize(path) > MAX_BYTES:
         return None
     with open(path, "rb") as f:
         raw = f.read(MAX_BYTES)
@@ -135,6 +154,8 @@ def check(path):
         return xml_error(raw)
     if ext == ".toml" and tomllib is None:
         return None
+    if ext in UI:
+        return design_error(raw.decode("utf-8", "ignore"))
     text = raw.decode("utf-8-sig")
     if ext == ".toml":
         return toml_error(text)

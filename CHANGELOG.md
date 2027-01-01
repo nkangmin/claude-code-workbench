@@ -2,6 +2,13 @@
 
 Versions follow the plugin version in `setup/.claude-plugin/plugin.json`. Dates are when the change was pushed.
 
+## 4.3.3
+
+- **Subagents** get the smallest-change rule (coding mode) and compressed replies.
+- **UI edits** are checked for a few design mistakes (alt text, blocked zoom, removed focus outline and more).
+- **After a compaction** the edited project files are listed again.
+- Not measured with `tools/eval_run.py`.
+
 ## 4.3.2 (2027-01-02)
 
 - **Larger labels** on the six mode buttons.

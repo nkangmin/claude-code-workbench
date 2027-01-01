@@ -81,7 +81,7 @@ class Structure(unittest.TestCase):
                     named.add(files[0][0])
         self.assertTrue(all((SETUP / "hooks" / n).is_file() for n in named))
         self.assertEqual(named, {"workbench_dispatch.py", "workbench_read_guard.py", "workbench_fast_check.py",
-                                 "workbench_nudge.py", "workbench_mcp_trim.py"})  # the dispatcher imports the other hooks
+                                 "workbench_nudge.py", "workbench_mcp_trim.py", "workbench_session.py"})  # the dispatcher imports the other hooks
 
     @unittest.skipIf(os.name == "nt", "needs a POSIX shell on PATH")
     def test_plugin_command_falls_back_when_python3_is_missing(self):
