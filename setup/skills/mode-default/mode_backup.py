@@ -34,8 +34,9 @@ external skills (copied from <claude dir>/plugins/marketplaces into skills/, par
 local skills/agents (moved). What the modes added or toggled is kept in workbench-state/managed.json; Default
 (reset-exec) removes managed MCP servers, parks managed external skills and puts plugins back as they were before modes.
 reset-to-default goes further for plugins: all are turned off except @builtin, @inline (the mode bar) and workbench.
-It also parks everything the user added (skills except the mode skills, agents, commands, CLAUDE.md -> CLAUDE.md.off, and
-statusLine/autoCompactWindow in settings.json). workbench-state/default-parked.json lists it, and the plugins it turned
+It also parks everything the user added (skills except the mode skills, agents, commands, and
+statusLine/autoCompactWindow in settings.json). The global CLAUDE.md is never touched; one an older Default set aside (CLAUDE.md.off) still comes back.
+workbench-state/default-parked.json lists it, and the plugins it turned
 off; the next apply-plan puts it back before its own changes. A name that is taken is a conflict: nothing is overwritten,
 the record stays, exit 1. MCP servers the user added stay and are listed in manual_only.
 Plugins a mode installed (installedByMode in managed.json) are uninstalled with --keep-data; undo-plan installs them again.
@@ -953,7 +954,26 @@ def load_managed(store):
         for v in out[key].values():
             if not isinstance(v.get("modes", []), list):
                 v["modes"] = []
+    stray = store.root / ".claude.json"
+    if out["mcp"] and mcp_file(store) != stray:
+        try:  # an older version added servers to a file the app does not read; those records are not ownership
+            for name in json.loads(stray.read_text(encoding="utf-8-sig")).get("mcpServers") or {}:
+                out["mcp"].pop(name, None)
+        except (OSError, ValueError, AttributeError, TypeError):
+            pass
     return out
+
+
+def broken_state(store):
+    """State files that exist but cannot be read; saying "done" over them would be a guess."""
+    found = []
+    for path in (managed_file(store),):
+        if path.exists():
+            try:
+                json.loads(path.read_text(encoding="utf-8-sig"))
+            except (OSError, ValueError):
+                found.append("%s cannot be read: fix or remove it" % path.name)
+    return found
 
 
 def save_managed(store, managed):
@@ -1555,7 +1575,6 @@ def fresh_ops(store, plan, managed):
     names = ["skills/" + n for n in folder_names(store, "skills")
              if not is_mode_skill(n) and n.casefold() != "synced" and n.casefold() not in external]
     names += ["%s/%s" % (f, n) for f in ("agents", "commands") for n in folder_names(store, f, agents=True)]
-    names += ["CLAUDE.md"] if os.path.lexists(store.root / "CLAUDE.md") else []
     ops += [{"name": n, "action": "park"} for n in names if n not in leaving]
     try:
         settings = read_settings(store)
@@ -1738,6 +1757,7 @@ def verify_block(store, before, backup, reverse=False, plugins=None, lang="en", 
         problems += [p for p in leftovers(store, after) if p not in problems]
     elif not reverse:  # outside Default nothing may stay parked
         problems += [p for p in ("%s was not put back" % n for n in sorted(parked_or_empty(store)[0])) if p not in problems]
+    problems += broken_state(store)
     manual = synced_manual(after["syncedOff"], lang) + (user_mcp_manual(store, lang) if fresh else [])
     text += ["%s: %s" % (m["id"], m["instruction"]) for m in manual]
     return {"layers": rows, "text": text, "problems": problems, "manual_only": manual, "ok": not problems}
@@ -1745,13 +1765,15 @@ def verify_block(store, before, backup, reverse=False, plugins=None, lang="en", 
 
 def verify(store, args):
     store.promote()
-    backup = None
+    backup, unreadable = None, []
     try:
         backup = store.load_current()
-    except Bad:
-        pass
+    except Bad as error:
+        unreadable.append(str(error))
     fresh = bool((backup or {}).get("fresh")) or (store.mode() or "").split("\n")[0] == "default"
     block = verify_block(store, (backup or {}).get("snapshotBefore"), backup, lang=lang_of(args), fresh=fresh)
+    block["problems"] += unreadable
+    block["ok"] = not block["problems"]
     block["mode"] = store.mode()
     block["backup"] = (backup or {}).get("createdAt")
     return block, 0 if block["ok"] else 1
@@ -3001,6 +3023,22 @@ COMMANDS = {"status": status, "skills": skills, "push": push, "apply-moves": app
             "render-cards": render_cards, "live-cards": live_cards, "cache-get": cache_get, "cache-put": cache_put, "clear-cache": clear_cache}
 
 
+def rehide(store, command):
+    """Built-in skills and connectors an earlier switch hid follow the new mode, or come back with Default."""
+    picker = Path(__file__).resolve().parents[1] / "mode-pick"
+    record = store.root / "workbench-state" / "switches.json"
+    if not record.is_file() or not (picker / "fast_switch.py").is_file():
+        return
+    sys.path.insert(0, str(picker))
+    import fast_switch
+    known = fast_switch.table()
+    mode = (store.mode() or "").split("\n")[0].strip()
+    off = fast_switch.builtin_off(mode, known) if command == "apply-plan" and mode in fast_switch.pick.taxonomy() else ()
+    fast_switch.settings_switch(store.root, off)
+    if not off:
+        record.unlink(missing_ok=True)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=sorted(COMMANDS))
@@ -3029,7 +3067,10 @@ def main(argv=None):
     if args.command in ("set-mode", "cache-get", "cache-put") and args.value is None:
         ap.error("%s needs a value" % args.command)
     try:
-        out, code = COMMANDS[args.command](Store(args.claude_dir, args.dry_run), args)
+        store = Store(args.claude_dir, args.dry_run)
+        out, code = COMMANDS[args.command](store, args)
+        if code == 0 and not args.dry_run and args.command in ("apply-plan", "reset-exec", "reset-to-default"):
+            rehide(store, args.command)
     except Bad as error:
         out, code = {"error": str(error)}, 2
     except OSError as error:

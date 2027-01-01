@@ -38,11 +38,11 @@ const lit = (tree: unknown) => {
 }
 const icons = (tree: unknown) => JSON.stringify(tree).split('"Svg"').length - 1
 
-test('before any message or session event, six icons draw and Default is selected', async ($, on) => {
+test('before any message or session event, six icons draw and nothing is selected', async ($, on) => {
   const ui = await $.ui.mount(DESKTOP)
   const tree = await ui.drawn()
   expect(icons(tree)).toBe(6)
-  expect(lit(tree)).toEqual(['Default'])
+  expect(lit(tree)).toEqual([])
   await ui.unmount()
 })
 
@@ -93,7 +93,7 @@ test('a mode command that fails puts the selection back', async ($, on) => {
   on('ui.toast', () => ({ value: undefined }) as never)
   const ui = await $.ui.mount(DESKTOP)
   await ui.press({ key: 'data' })
-  expect(lit(await ui.drawn())).toEqual(['Default'])
+  expect(lit(await ui.drawn())).toEqual([])
   await ui.unmount()
 })
 

@@ -161,7 +161,7 @@ const textOf = (tag: string) => TEXT[tag] ?? TEXT.en
 const tr = async ($: any) => textOf(await read($, lang))
 
 const compact = atom({ plugin: 'workbench', key: 'compact' } as const, { ask: 0, later: 0 })
-const active = atom({ plugin: 'workbench', key: 'mode' } as const, 'default')
+const active = atom({ plugin: 'workbench', key: 'mode' } as const, '')
 
 const panel = atom({ plugin: 'workbench', key: 'panel' } as const, {
   items: [] as RemainingItem[],
@@ -176,7 +176,7 @@ const GROUP_COLUMNS = 132
 
 async function configDir($: any) {
   const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
-  return (await $.env.get('CLAUDE_CONFIG_DIR')) ?? `${home}/.claude`
+  return (await $.env.get('CLAUDE_CONFIG_DIR')) || `${home}/.claude`
 }
 
 // Where workbench's skills are: the config folder after install.py, else the folder of the installed plugin.
@@ -298,10 +298,10 @@ async function syncLanguage($: any) {
   if (korean !== (now === 'ko')) await runCli($, '', ['scan-remaining'])
 }
 
-// Reads <config>/mode; a missing file or unknown value is the default mode.
+// Reads <config>/mode; no file or an unknown value means no mode is chosen yet, so no button is lit.
 async function refresh($: any) {
   const dir = await configDir($)
-  let mode = 'default'
+  let mode = ''
   try {
     const text = String(await $.fs.read(`${dir}/mode`))
     const first = text.replace(/^\uFEFF/, '').split('\n')[0].trim().toLowerCase()

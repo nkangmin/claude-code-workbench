@@ -11,7 +11,7 @@ Goal: a screen that looks chosen for this product, and one action is obvious.
 5. Build the empty, loading, error and very long text states.
 6. Look at widths 375, 768 and 1440. Fix and look again, at most 3 rounds, then list what is left.
 Design search: `python3 <library>/vendor/ui-ux-pro-max/scripts/search.py "<product and mood>" --design-system` (also `--domain style|color|typography|ux|chart`).
-Deeper: impeccable:new-work, anthropic-skills:frontend-design, hallmark:hallmark, taste:taste-skill, impeccable:craft-floor.
+Deeper: impeccable:new-work, anthropic-skills:frontend-design, hallmark:hallmark, taste:taste-skill, impeccable:craft-floor, knowledge-work:user-research, knowledge-work:research-synthesis, knowledge-work:ux-copy.
 
 ## refine
 Goal: the same design, visibly better at the thing that was wrong.
@@ -29,7 +29,7 @@ Goal: a ranked list of problems with evidence.
 4. Each finding: where, who is blocked, severity, fix. Separate rule failures from opinions.
 5. Fix or redo? Score ten principles 0-3 with `<library>/design-audit/rubric.md`: the worst instance counts, the lower score when unsure. Save `{"designExists": true, "scores": {"1": 2, ...}, "evidence": {"1": "...", ...}}` with all ten keys and run `python3 <library>/design-audit/verdict.py CARD.json`. Use its answer as printed; never rescore to change it.
 6. REFINE: keep what scored 3, fix 3-5 things in order. REDESIGN: name what stays (at least brand colors and logo), what goes, and how users move over.
-Deeper: impeccable:audit, impeccable:critique, addyosmani:accessibility-engineering, omc:design-audit, omc:visual-qa
+Deeper: impeccable:audit, impeccable:critique, addyosmani:accessibility-engineering, omc:design-audit, omc:visual-qa, knowledge-work:accessibility-review, knowledge-work:design-critique
 
 ## match
 Goal: the screen matches the reference image, with no must-fix difference left.
@@ -46,7 +46,7 @@ Goal: tokens and components that remove repeated decisions.
 2. Three layers: raw value, meaning, component. Components use meaning names only.
 3. Include states: hover, focus, disabled, error, loading, dark mode if it exists.
 4. Write DESIGN.md from what exists, then move one screen to it and compare before the rest.
-Deeper: impeccable:extract, impeccable:document, ui-ux-pro-max:SKILL, ecc:design-system
+Deeper: impeccable:extract, impeccable:document, ui-ux-pro-max:SKILL, ecc:design-system, knowledge-work:design-system, knowledge-work:design-handoff
 
 ## graphic
 Goal: one message readable at its real size.

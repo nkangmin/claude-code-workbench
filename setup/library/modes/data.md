@@ -11,6 +11,7 @@ Goal: a cleaned copy whose every difference from the source is explained.
 5. `data_profile.py --compare SOURCE OUTPUT --key KEY --sum COLS`. Explain each difference in rows, blanks, duplicates and sums.
 6. Compare 5 rows by hand: the largest value, the smallest, one with a blank, two at random.
 Identifiers with leading zeros, phone numbers and codes are text. Money is Decimal. Do not fill a blank with a guess.
+Deeper: knowledge-work:explore-data, scientific-skills:exploratory-data-analysis, scientific-skills:polars
 
 ## analyze
 Goal: each number can be recomputed by someone else.
@@ -20,7 +21,7 @@ Goal: each number can be recomputed by someone else.
 4. Cross-check each headline number a second way (other grouping, other tool, or a sample by hand).
 5. Explain a surprising number before reporting it: what limits it, what else it could be measuring.
 6. Separate confirmed values from estimates and never add them together.
-Deeper: pstack:principle-explain-the-number, pstack:benchmark-checklist, caveman:caveman-evidence-review, omc:data-analysis, ecc:metric-reconciliation
+Deeper: pstack:principle-explain-the-number, pstack:benchmark-checklist, caveman:caveman-evidence-review, omc:data-analysis, ecc:metric-reconciliation, knowledge-work:analyze, knowledge-work:statistical-analysis, knowledge-work:data-context-extractor, scientific-skills:statistical-analysis, scientific-skills:statistical-power, scientific-skills:experimental-design, scientific-skills:statsmodels, scientific-skills:scikit-learn, scientific-skills:shap
 
 ## merge
 Goal: joined data with no silent loss or duplication.
@@ -37,7 +38,7 @@ Goal: one chart answers one question.
 3. Use color for one meaning and never as the only signal.
 4. Compare the plotted numbers with the script's output, then look at the rendered chart.
 5. Many variables to explore: build one HTML page with filters from playground:data-explorer.
-Deeper: playground:data-explorer, ui-ux-pro-max:SKILL (its search script, `--domain chart`), omc:graph-design, ecc:dashboard-builder
+Deeper: playground:data-explorer, ui-ux-pro-max:SKILL (its search script, `--domain chart`), omc:graph-design, ecc:dashboard-builder, knowledge-work:data-visualization, knowledge-work:create-viz, knowledge-work:build-dashboard, scientific-skills:scientific-visualization, scientific-skills:matplotlib, scientific-skills:seaborn
 
 ## query
 Goal: a correct, read-only query.
@@ -45,6 +46,7 @@ Goal: a correct, read-only query.
 2. Read-only connection, LIMIT while exploring. Any write or schema change is L3: plan and ask first.
 3. Check join fan-out, NULL handling, time zone and the edges of date ranges.
 4. Check the result against a count or sum taken by a simpler query.
+Deeper: knowledge-work:sql-queries, knowledge-work:write-query
 
 ## trust
 Goal: know whether a comparison, score, survey or benchmark can carry a decision. Read only.
@@ -65,7 +67,7 @@ Goal: the result matches the source, and the source is untouched.
 5. Put in a bad row (wrong type, duplicate key, blank key). It must be flagged, not absorbed. A check not run, or run before the last change, is UNPROVEN, never passed.
 6. Money, legal or published numbers: a fresh `reviewer` gets the script, the source profile and the output, not your conclusion.
 Report: each number with unit, date of the data, source file, filter and N.
-Deeper: omc:verify
+Deeper: omc:verify, knowledge-work:validate-data
 
 ## simplify
 Goal: fewer steps and columns, same numbers.

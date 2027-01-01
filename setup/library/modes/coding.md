@@ -8,7 +8,7 @@ Goal: the reported failure is gone, its cause is fixed once, and a test would ca
 4. Write the failing test, watch it fail, fix, watch it pass with the same command as step 1.
 5. Run `diff_audit.py`, then the nearest test file, then the full suite once.
 Two fixes that share one assumption failed: write the assumption down and test it directly before a third.
-Deeper: superpowers:systematic-debugging, pstack:principle-fix-root-causes, pstack:principle-attack-the-premise, mattpocock:diagnosing-bugs, compound:ce-debug.
+Deeper: superpowers:systematic-debugging, pstack:principle-fix-root-causes, pstack:principle-attack-the-premise, mattpocock:diagnosing-bugs, compound:ce-debug, knowledge-work:debug, knowledge-work:incident-response.
 
 ## feature
 Goal: the smallest complete change that meets a stated contract.
@@ -17,7 +17,7 @@ Goal: the smallest complete change that meets a stated contract.
 3. Name the data shape before the logic. Make wrong states impossible where the language allows it.
 4. Build in slices that each end in a check. Test first for branches, parsing, money, security and concurrency.
 5. Cover callers, fixtures, config and docs the change breaks. Leave unrelated code alone.
-Deeper: ponytail:ponytail, superpowers:test-driven-development, addyosmani:incremental-implementation, anthropic-plugins:feature-dev, pstack:architect, ecc:orch-pipeline, wshobson:team-composition-patterns
+Deeper: ponytail:ponytail, superpowers:test-driven-development, addyosmani:incremental-implementation, anthropic-plugins:feature-dev, pstack:architect, ecc:orch-pipeline, wshobson:team-composition-patterns, knowledge-work:testing-strategy
 Screen work in code: impeccable:harden for empty, error and long-text states, impeccable:audit for accessibility.
 
 ## refactor
@@ -27,7 +27,7 @@ Goal: same behavior, less to read.
 3. One kind of change per step, tests after each. A bug found on the way is a separate change.
 4. Move every caller, then delete the old path in the same change. No leftover compatibility layer.
 5. Report lines before and after, and the test result before and after.
-Deeper: ponytail:ponytail-audit, caveman:safe-refactor, compound:ce-simplify-code, anthropic-plugins:code-simplifier, mattpocock:improve-codebase-architecture.
+Deeper: ponytail:ponytail-audit, caveman:safe-refactor, compound:ce-simplify-code, anthropic-plugins:code-simplifier, mattpocock:improve-codebase-architecture, knowledge-work:tech-debt.
 
 ## review
 Goal: real defects with a way to trigger each, nothing invented.
@@ -37,7 +37,7 @@ Goal: real defects with a way to trigger each, nothing invented.
 4. Severity = damage x likelihood. Critical: data loss, break-in, outage. High: a main function broken, or any hole an outsider can reach. Medium: partial, or has a way around. Low: cosmetic.
 5. Several reviewers: same place and problem is one finding with the higher severity; same place, different problem stays two; opposite advice is shown with both reasons.
 6. Check findings against the code before reporting. No findings is a valid result.
-Deeper: anthropic-plugins:code-reviewer, anthropic-plugins:silent-failure-hunter, anthropic-plugins:pr-test-analyzer, addyosmani:code-review-and-quality, pstack:interrogate., wshobson:multi-reviewer-patterns
+Deeper: anthropic-plugins:code-reviewer, anthropic-plugins:silent-failure-hunter, anthropic-plugins:pr-test-analyzer, addyosmani:code-review-and-quality, pstack:interrogate., wshobson:multi-reviewer-patterns, knowledge-work:code-review, anthropic-plugins:code-review
 
 ## security
 Goal: an attacker-controlled input is traced from entry to effect.
@@ -59,7 +59,7 @@ Goal: a plan someone else could carry out without asking.
 2. Compare two designs in a few lines when the choice is hard to reverse. Name the cost of each.
 3. Parts: owner, files, verify command, depends on. No file in two parallel parts.
 4. Order parts so each ends in a check. Put the riskiest unknown first as a throwaway prototype.
-Deeper: superpowers:writing-plans, spec-kit:plan-template, openspec:proposal, mattpocock:to-tickets, pstack:blast-radius, omc:agent-topology
+Deeper: superpowers:writing-plans, spec-kit:plan-template, openspec:proposal, mattpocock:to-tickets, pstack:blast-radius, omc:agent-topology, knowledge-work:architecture, knowledge-work:system-design
 
 ## team
 Goal: each agent earns its cost, or one agent does it.
@@ -84,7 +84,7 @@ Goal: evidence from the running thing, not "it should work".
 5. `diff_audit.py` must show no weakened test, swallowed error or stray debug line.
 6. Important result: give a fresh `reviewer` only the diff and the done test, not your reasoning.
 Report: works, does not work, or partly works, then the commands and results, then what was not run.
-Deeper: superpowers:verification-before-completion, pstack:principle-prove-it-works, pstack:create-verification-skill, anthropic-skills:webapp-testing, omc:verify
+Deeper: superpowers:verification-before-completion, pstack:principle-prove-it-works, pstack:create-verification-skill, anthropic-skills:webapp-testing, omc:verify, knowledge-work:deploy-checklist, anthropic-plugins:commit, anthropic-plugins:commit-push-pr, anthropic-plugins:clean_gone
 A PR only when asked: branch, tests, PR, a fresh review (ponytail:ponytail-review), fix, leave the merge to the user.
 
 ## simplify

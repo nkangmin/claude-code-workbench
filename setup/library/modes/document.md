@@ -11,7 +11,7 @@ Goal: a reader can decide or act after the first paragraph.
 5. Write section by section. One idea per paragraph, plain words, a term explained once at first use, one name per thing. Claims a reader can check: "builds in 40 s", not "fast". Source or "estimate" stands in the same sentence.
 6. Read as a stranger. Delete each sentence whose removal loses nothing.
 7. `doc_lint.py --style PATH`, then check each number against its source.
-Deeper: pstack:technical-writing, mattpocock:writing-shape, mattpocock:writing-beats, anthropic-skills:internal-comms, omc:doc-delivery, ecc:article-writing, omc:technical-writing
+Deeper: pstack:technical-writing, mattpocock:writing-shape, mattpocock:writing-beats, anthropic-skills:internal-comms, omc:doc-delivery, ecc:article-writing, omc:technical-writing, knowledge-work:documentation, knowledge-work:stakeholder-update, scientific-skills:scientific-writing, scientific-skills:markdown-mermaid-writing
 
 ## edit
 Goal: better text, same facts and same voice.
@@ -28,7 +28,7 @@ Goal: problems that would mislead or stop the reader.
 3. Look for: missing decision, missing owner or date, contradiction, a claim stronger than its evidence, an unanswered obvious question.
 4. Report by severity with the exact place and a replacement sentence.
 5. Important document: two fresh readers. One gets only the document and says what it means and what is missing; one gets it with the sources and says what is wrong.
-Deeper: compound:ce-doc-review, playground:document-critique, ecc:santa-method
+Deeper: compound:ce-doc-review, playground:document-critique, ecc:santa-method, scientific-skills:peer-review
 
 ## summarize
 Goal: short and still true.
@@ -36,13 +36,14 @@ Goal: short and still true.
 2. Work from the source in ranges, never from memory of it. Never upgrade "may" to "will".
 3. Put a page or heading reference on each point. Say what was left out.
 4. Check backwards: each sentence of the summary must be found in the source.
+Deeper: knowledge-work:digest, knowledge-work:knowledge-synthesis
 
 ## spec
 Goal: two people would build the same thing from it.
 1. Ask what the user wants to be different afterwards, one question at a time, with a recommended answer. Stop when answers no longer change the plan.
 2. Write: problem, goal with a number, users and situations, behavior with examples, out of scope, risks, open questions.
 3. Each requirement is testable. Replace "fast", "easy" and "appropriate" with a number or an example.
-Deeper: mattpocock:grilling, superpowers:brainstorming, spec-kit:spec-template, openspec:spec, addyosmani:spec-driven-development.
+Deeper: mattpocock:grilling, superpowers:brainstorming, spec-kit:spec-template, openspec:spec, addyosmani:spec-driven-development, knowledge-work:write-spec.
 
 ## slides
 Goal: each slide makes one point.

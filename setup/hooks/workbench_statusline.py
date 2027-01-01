@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Status line: the six work-mode pills, the active one lit, plus the selected sub-task. Terminal CLI only.
-Reads <config>/mode (absent = default) and <config>/workbench-state/active-task.json ({"mode", "path": [...]}).
+Reads <config>/mode (absent = nothing chosen, no pill lit) and <config>/workbench-state/active-task.json ({"mode", "path": [...]}).
 Each run touches workbench-state/statusline-seen, so it can be checked whether the app calls the status line.
 Labels follow workbench-state/lang.json. Calls nothing."""
 import json
@@ -29,8 +29,8 @@ def read_mode(folder):
         with open(os.path.join(folder, "mode"), encoding="utf-8-sig", errors="ignore") as f:
             mode = f.read(200).split("\n")[0].strip().lower()
     except OSError:
-        return "default"
-    return mode if mode in [p[0] for p in PILLS] else "default"
+        return ""
+    return mode if mode in [p[0] for p in PILLS] else ""
 
 
 def breadcrumb(folder, mode):

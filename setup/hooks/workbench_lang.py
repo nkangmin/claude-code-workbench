@@ -131,14 +131,18 @@ def learn(prompt):
     if not text or text.startswith(("/", "<")) or os.environ.get("WORKBENCH_LANG"):
         return
     tag = current()
-    if load(store()).get("from") == "system":
+    if load(store()).get("from") == "system":  # once; from here on everything stays in this language
         seen = written_in(text)
         save(tag if not seen or seen == tag or (seen == "zh" and tag == "zh-tw") or (seen == "ru" and tag == "uk") else seen, "first message")
 
 
 def of(text):
-    """The language to answer this message in: its script, else the stored language when that is written in Latin letters, else English."""
-    seen, tag = written_in(text), current()
+    """The language to answer in. Once the user settled it (first message, Claude setting or `set`), always that one.
+    While it is only a guess from the system: the message's script, else a Latin-letter guess, else English."""
+    tag = current()
+    if os.environ.get("WORKBENCH_LANG") or load(store()).get("from") in ("first message", "user", "claude setting"):
+        return tag
+    seen = written_in(text)
     if seen:
         return tag if (seen, tag) in (("zh", "zh-tw"), ("ru", "uk")) else seen
     return "en" if tag in [s[0] for s in SCRIPTS] + ["zh-tw", "uk"] else tag

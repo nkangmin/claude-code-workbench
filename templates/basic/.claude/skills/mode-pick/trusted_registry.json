@@ -617,6 +617,7 @@
 "sequential-thinking": {
 "type": "MCP",
 "url": "https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking",
+"config": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-sequential-thinking@2.2.2"]},
 "repo": "modelcontextprotocol/servers",
 "stars": 93069,
 "official": true,

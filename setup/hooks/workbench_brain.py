@@ -48,6 +48,11 @@ HOME = {"ko": "# 워크벤치 두뇌\n\n모드마다 작업 스타일, 흐름, �
         "en": "# Workbench brain\n\nStyle, flows and memory pile up per mode. You can edit any file yourself.\n\n%s\n"}
 STYLE_HEAD = {"ko": "# 작업 스타일: %s\n\n", "en": "# Working style: %s\n\n"}
 LOG_WORDS = {"ko": ("프로젝트", "바꾼 파일", "결과"), "en": ("Project", "Changed", "Result")}
+import workbench_brain_words as words_by_language  # noqa: E402
+
+for _table, _more in ((NAMES, words_by_language.NAMES), (ASK, words_by_language.ASK), (HOME, words_by_language.HOME),
+                      (STYLE_HEAD, words_by_language.STYLE_HEAD), (LOG_WORDS, words_by_language.LOG_WORDS)):
+    _table.update(_more)
 TOTAL, STYLE_COMMON, STYLE_MODE, TITLES, INLINE = 1900, 350, 500, 400, 600  # bytes put in front of the model
 ASK_AGAIN = 14 * 86400
 MOST_NOTES, MOST_SIZE = 2000, 200000
@@ -592,7 +597,7 @@ def cli(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("what", choices=("ask", "init", "move", "save", "find", "show", "context", "status", "forget"))
     ap.add_argument("rest", nargs="*")
-    ap.add_argument("--lang", help="ko, en or another language; default: the stored one")
+    ap.add_argument("--lang", help="a language code; default: the stored one")
     ap.add_argument("--mode", choices=("default", "common") + MODES)
     ap.add_argument("--kind", choices=("style", "flow", "memory"), default="memory")
     ap.add_argument("--title", default="")
@@ -601,7 +606,8 @@ def cli(argv):
     ap.add_argument("--logs", action="store_true")
     args = ap.parse_intermixed_args(argv)
     import workbench_lang
-    args.lang, args.mode = workbench_lang.table(workbench_lang.normal(args.lang) or workbench_lang.current()), args.mode and folder_of(args.mode)
+    args.lang, args.mode = (workbench_lang.normal(args.lang) or workbench_lang.current()), args.mode and folder_of(args.mode)
+    args.lang = args.lang if args.lang in NAMES else "en"
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")

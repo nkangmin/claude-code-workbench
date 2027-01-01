@@ -2,9 +2,28 @@
 
 Versions follow the plugin version in `setup/.claude-plugin/plugin.json`. Dates are when the change was pushed.
 
+## 4.3.5
+
+Fixed (audit of the six modes: steps that said done but were not):
+- `apply --dry-run` changes nothing and keeps the offer.
+- A record left by the old wrong-file bug no longer lets a reset delete the user's own MCP server.
+- Default, mode-reset and a switch by words bring back the built-in skills and connectors an earlier switch hid.
+- `verify` fails on an unreadable record; `toggle` refuses a parked skill and keeps the user's own override value.
+- The offer lists the MCP servers and skill copies it will remove; `--keep` names not found are reported.
+- A server that needs an unset variable is not added; no sign-in step for an item that failed.
+- Recipes print real paths; mode skills use `python3`.
+- Fixed: a mode switch saved MCP servers (context7) in `~/.claude/.claude.json`, which the app never reads, and reported success.
+- Fixed: sequential-thinking was offered as a tick box but only gave a link; it is now installed (`npx`, version 2.2.2).
+
+- **Default leaves the global `CLAUDE.md` alone.** It is no longer set aside as `CLAUDE.md.off`. (The 4.3.4 notes listed this, but the code ships here.)
+- **First run:** no mode button is lit until you pick one.
+- **Second brain in your language:** folder and file names for all 12 button languages. A brain that exists keeps its names.
+- **One language:** the language found at the first message (or set by you) is used for every later message.
+- **Library:** 253 more documents for data, research, document, coding and design work, from knowledge-work-plugins, claude-scientific-skills, Deep-Research-skills and claude-plugins-official, word for word with their licenses. Read on demand. Scripts, hooks and MCP servers are not copied; one PubMed reference that trips the publish secret scan is left out.
+- Not measured with `tools/eval_run.py`.
+
 ## 4.3.4
 
-- **Default leaves the global `CLAUDE.md` alone.** It is no longer set aside as `CLAUDE.md.off`.
 - **Removed** 14 upstream texts the workbench never pointed to: caveman `cavecrew`, `caveman-explore`, `caveman-review`, `caveman-commit`, `investigate-first`, `lean-build`, `migration`, `surgical-patch`, `verify-and-stop`; pstack `automate-me`, `correct`, `recall`, `reframe`, `comment-sicko`.
 - **Docs** no longer say caveman-style replies are unused. Not measured.
 

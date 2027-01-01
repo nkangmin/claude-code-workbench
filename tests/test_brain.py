@@ -41,6 +41,28 @@ class Base(unittest.TestCase):
         return out
 
 
+class Languages(Base):
+    def test_every_button_language_gets_its_own_folder_names(self):
+        import workbench_brain as brain
+        import workbench_lang
+        for tag in workbench_lang.LABELS:
+            for table in (brain.NAMES, brain.ASK, brain.HOME, brain.STYLE_HEAD, brain.LOG_WORDS):
+                self.assertIn(tag, table)
+            names = brain.NAMES[tag]
+            self.assertEqual(set(names), set(brain.NAMES["en"]), tag)
+            self.assertEqual(len({names[k] for k in ("common",) + brain.MODES}), len(brain.MODES) + 1, tag)
+            self.assertIn("%s", brain.ASK[tag]["here"][0])
+            self.assertIn("%s", brain.ASK[tag]["vault"][1])
+
+    def test_a_japanese_brain_is_japanese_and_keeps_its_names(self):
+        self.run_py("init", str(self.home / "Documents"), "--lang", "ja")
+        root = self.home / "Documents" / "ワークベンチ頭脳"
+        self.assertEqual(sorted(p.name for p in root.iterdir() if p.is_dir()), sorted("標準 コード 文書 調査 データ デザイン".split()))
+        self.assertTrue((root / "ホーム.md").is_file())
+        self.run_py("save", "--mode", "document", "--kind", "style", "--text", "短く", "--lang", "es")
+        self.assertIn("短く", (root / "文書" / "スタイル.md").read_text("utf-8"))
+
+
 class Folder(Base):
     def test_question_offers_places_that_exist_and_later(self):
         (self.home / "Library" / "CloudStorage" / "GoogleDrive-a@b.c" / "내 드라이브").mkdir(parents=True)

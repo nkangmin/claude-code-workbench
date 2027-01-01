@@ -19,12 +19,12 @@ MODES = ("coding", "document", "research", "data", "design")
 LONG = 20000  # bytes; a longer text shows its headings first
 SOURCE_MODES = {
     "coding": ("ponytail", "caveman", "pstack", "anthropic-plugins", "karpathy", "superpowers", "mattpocock", "addyosmani",
-               "compound", "security-audit", "autoresearch", "spec-kit", "openspec", "omc", "ecc", "wshobson", "harness"),
+               "compound", "security-audit", "autoresearch", "spec-kit", "openspec", "omc", "ecc", "wshobson", "harness", "knowledge-work"),
     "document": ("compound", "pstack", "mattpocock", "i-have-adhd", "anthropic-skills", "spec-kit", "openspec", "superpowers",
-                 "playground", "caveman", "omc", "ecc", "wshobson", "harness"),
-    "research": ("mattpocock", "autoresearch", "addyosmani", "pstack", "compound", "playground", "caveman", "omc", "ecc", "wshobson", "harness"),
-    "data": ("pstack", "caveman", "playground", "compound", "autoresearch", "ui-ux-pro-max", "omc", "ecc", "wshobson", "harness"),
-    "design": ("impeccable", "hallmark", "taste", "ui-ux-pro-max", "anthropic-skills", "playground", "addyosmani", "omc", "ecc", "wshobson", "harness"),
+                 "playground", "caveman", "omc", "ecc", "wshobson", "harness", "knowledge-work", "scientific-skills"),
+    "research": ("mattpocock", "autoresearch", "addyosmani", "pstack", "compound", "playground", "caveman", "omc", "ecc", "wshobson", "harness", "knowledge-work", "scientific-skills", "deep-research"),
+    "data": ("pstack", "caveman", "playground", "compound", "autoresearch", "ui-ux-pro-max", "omc", "ecc", "wshobson", "harness", "knowledge-work", "scientific-skills"),
+    "design": ("impeccable", "hallmark", "taste", "ui-ux-pro-max", "anthropic-skills", "playground", "addyosmani", "omc", "ecc", "wshobson", "harness", "knowledge-work"),
 }
 RULE = ("Reference text. The user's words and workbench rules win over it: ask before anything that deletes, deploys, "
         "sends, pays or installs; leave source files unchanged; skip a step whose tool is not here.")
@@ -89,6 +89,10 @@ def near(path):
             if p != path and not p.name.startswith(("LICENSE", "NOTICE"))]
 
 
+def located(text):
+    return text.replace("<library>", HERE.as_posix())
+
+
 def scripts(text):
     """Full paths of the helper scripts that a recipe names, so nobody has to search for them."""
     root, found = HERE.parent, []
@@ -120,7 +124,7 @@ def show(ids, lines=None, everything=False):
         more = near(path)
         out.append("%s\n%s%s" % (head, text, "\nMore: " + ", ".join(more[:15]) + (" ... %d in all" % len(more) if len(more) > 15 else "")
                                  if more and not lines else ""))
-    return "\n\n".join(out), missing
+    return located("\n\n".join(out)), missing
 
 
 def tokens(text):

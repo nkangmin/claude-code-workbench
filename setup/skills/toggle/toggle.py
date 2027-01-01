@@ -81,7 +81,9 @@ def plugin_skills(root):
 def state(root):
     """What this tool turned off, and the steps that `undo` walks back."""
     data = fast_switch.pick.read_json(root / "workbench-state" / "toggles.json")
-    clean = {"skills": [], "deny": [], "plugins": [], "last": None}
+    clean = {"skills": [], "deny": [], "plugins": [], "last": None, "before": {}}
+    if isinstance(data.get("before"), dict):
+        clean["before"] = data["before"]
     for key in ("skills", "deny", "plugins"):
         if isinstance(data.get(key), list):
             clean[key] = [v for v in data[key] if isinstance(v, str)]
@@ -245,13 +247,21 @@ def change(do, items, root, settings, record, mode):
         if not isinstance(table, dict):
             raise Refused("settings.json has an unusual skillOverrides block; left alone")
         is_off = table.get(name) == "off"
+        if do == "on" and (root / "skills-off" / name).is_dir() and not (root / "skills" / name).is_dir():
+            refused.append({"name": label, "reason": "a mode parked this skill in skills-off; switch to a work mode that uses it"})
+            continue
         (already if is_off is (do == "off") else changed).append(label)
         if do == "off":
+            if not is_off and name in table:
+                record["before"][name] = table[name]
             table[name] = "off"
             if not is_off or name in mode.get("skills", []):
                 record["skills"] = sorted(set(record["skills"]) | {name})
         elif is_off:
-            del table[name]
+            if name in record["before"]:
+                table[name] = record["before"].pop(name)
+            else:
+                del table[name]
         for box in ([mode] if do == "off" else [record, mode]):
             if isinstance(box.get("skills"), list):
                 box["skills"] = [n for n in box["skills"] if n != name]

@@ -82,6 +82,12 @@ class Stored(unittest.TestCase):
         self.assertEqual(lang.current(), "es")
         self.assertEqual(lang.main(["set", "??"]), 2)
 
+    def test_the_settled_language_is_kept_for_every_message(self):
+        with mock.patch.object(lang, "system", return_value="en"):
+            lang.learn("please tidy the sales data")
+            lang.learn("매출 정리해줘")
+            self.assertEqual((lang.current(), lang.of("매출 정리해줘")), ("en", "en"))
+
     def test_questions_english_korean_and_to_translate(self):
         pick = SKILLS / "mode-pick" / "pick.py"
         english = self.run_py(pick, "stage1", "data", WORKBENCH_LANG="en")

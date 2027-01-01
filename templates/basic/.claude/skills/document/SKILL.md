@@ -15,4 +15,4 @@ Local preset (built into `MB plan-mode`; a hint for the plan input):
 
 Helper: `python doc_lint.py PATH...` (this skill's folder; `--glossary`, `--max-chars`, `--style` for stock phrases).
 Team: `scout` gathers terms and facts, `implementer` drafts long parts, `reviewer` checks claims against sources (opus for executive or legal text). Agent not installed: use `general-purpose` with an explicit model (haiku reads, sonnet writes, opus judges).
-Steps per kind of work: `python ../../library/recipe.py list document` (installed with install.py: `~/.claude/workbench-library/`).
+Steps per kind of work: `python3 ../../library/recipe.py list document` (Windows `py`; installed with install.py: `python3 ~/.claude/workbench-library/recipe.py list document`).

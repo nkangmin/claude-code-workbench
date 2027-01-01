@@ -15,6 +15,7 @@ record), `--clear-cache` (only when asked).
    move or turn off, plus `orphans` and `conflicts` (kept as they are).
 2. Ask "Reset?". With `--dry-run` stop after step 1.
 3. `MB reset-exec [flags]`: records a backup first (nothing changes if that fails), clears the mode, moves, turns
-   off user-scope plugins. Nothing is installed or re-enabled; hand-made changes stay.
-4. Report: `moved`, `plugins`, `failed`, `conflicts`, `orphans`, `manual_only` (for the user to click).
+   off user-scope plugins, removes the MCP servers and skill copies the modes added, turns back on the plugins a mode
+   turned off, and shows built-in skills and connectors again. Hand-made changes stay.
+4. Report: `moved`, `plugins`, `mcp`, `externalSkills`, `restored`, `failed`, `conflicts`, `orphans`, `manual_only` (for the user to click).
    A cleared cache is not restored. Changes apply in a new session.

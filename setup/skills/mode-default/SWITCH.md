@@ -16,7 +16,7 @@ Four layers change: plugins (user scope and `@synced`; `workbench` is never turn
 local skills/agents (moved). Default turns off every plugin except `@builtin`, `@inline` and `workbench`, and uninstalls those a mode installed. `workbench-state/managed.json` records what the modes added; MCP configs passed in
 `--file` wait in `workbench-state/mcp-pending.json`, never in the plan or the output.
 
-After Default, skills, agents, commands, `CLAUDE.md` and two settings are parked (`workbench-state/default-parked.json`).
+After Default, skills, agents, commands and two settings are parked (`workbench-state/default-parked.json`).
 The plan lists them under `restore`; `MB apply-plan` puts all of them back first (report `restored`), then applies the plan.
 A taken name is a conflict: nothing is overwritten and the record stays. Plugins Default turned off come back on too, unless this mode
 turns them off. Until then the agents and `/handoff` are off: use a `general-purpose` subagent with an explicit model
@@ -34,7 +34,7 @@ turns them off. Until then the agents and `/handoff` are off: use a `general-pur
 2. `MB render-cards --plan PLANFILE` and show the cards; for a browser view add `--html` (and `--open`).
 3. Ask once "Apply this plan?" (Apply all, Partly, Cancel; Partly = remove entries from the file). `--dry-run` stops
    here after `MB apply-plan --plan PLANFILE --dry-run`. Cancel changes nothing
-   except `MB clear-pending` (run it on Cancel).
+   except `MB clear-pending` (run it on Cancel and after a dry run).
 4. `MB apply-plan --plan PLANFILE`: backup first (if that fails nothing changes), then moves, plugin toggles with one
    retry, a check, and the mode text.
 5. Report `verify.text` (Before -> After per layer), `failed`, `conflicts` and `verify.problems` as they are, and list

@@ -462,12 +462,15 @@ def match(mode, names, project=None, allow=(), claude_dir="~/.claude", exclude=(
         entry = item(found["type"], name, tasks, found["what"], False,
                      {"source": found["url"], "stars": found["stars"], "checked": registry["checked"],
                       "login": {"env": [], "how": found["login"]} if found["login"] else None}, found["official"])
-        entry.update(third_party=not found["official"], installable=False,
+        config = found.get("config")  # a recorded package of the maker: installed like any MCP server
+        entry.update(third_party=not found["official"], installable=bool(config),
                      selected=(found["official"] or name in allow) and name not in exclude and not here)
         if here:
             entry.update(already_local=True, login=None, login_badge="이미 있음")
         out[classes[found["type"]]].append(entry)
-        if entry["selected"]:
+        if entry["selected"] and config:
+            plan["mcp"].append({"name": name, "config": config, "description": entry["what"][:120]})
+        elif entry["selected"]:
             plan.setdefault("manual", []).append(
                 {"name": name, "instruction": "직접 설치: %s (설치 방법은 저장소 안내를 따르세요)" % found["url"]})
 

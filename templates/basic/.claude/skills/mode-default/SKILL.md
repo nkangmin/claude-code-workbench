@@ -10,7 +10,7 @@ user's language. The only flag passed on is `--dry-run`; ignore other argument t
 
 Default is a fresh install: every plugin is turned off (claude.ai `@synced` ones too) except `@builtin`, the
 `@inline` mode bar and `workbench`. Skills (except the mode skills), agents and commands move to `skills-off/`,
-`agents-off/` and `commands-off/`, `CLAUDE.md` becomes `CLAUDE.md.off`, and `statusLine` and `autoCompactWindow` leave
+`agents-off/` and `commands-off/`, the global `CLAUDE.md` is never touched, and `statusLine` and `autoCompactWindow` leave
 `settings.json`. None of these is deleted: `workbench-state/default-parked.json` lists them and the next work mode puts them back
 (it then parks local skills it does not call for in `skills-off/` again).
 MCP servers and untouched skill copies the modes added are removed; the user's own servers stay and are listed in `manual_only`. Plugins a mode itself installed are uninstalled (their data is kept;
@@ -32,13 +32,13 @@ MCP servers and untouched skill copies the modes added are removed; the user's o
    parked the mode is `default` and a second run finishes the rest, else the mode text stays as before (a bad history
    file has to be fixed or removed by the user).
    Then remove what you can: for each item of `default-remaining.json` (the `items` of this run; without it,
-   `remaining` from `reset-to-default`) whose action type is `cli_remove`, run `MB remove-item <kind> <id>`. With
+   `remaining` from `reset-to-default`) whose action type is `cli_remove` and that is not in `manual_only` (the user's own MCP servers stay), run `MB remove-item <kind> <id>`. With
    `remainingProblem` or `ok: false`, say the list may be incomplete.
    Show the result in one card with `mcp__visualize__show_widget` (call its `read_me` first), not as chat text. No
    checkboxes. Without that tool, list both parts in chat.
    - **Step 1: what was removed.** Every name in the `removed` lists of `verify`'s layers, in `parked`, in `plugins`
      (already-off ones too) and from `remove-item`, each once, with one short line in the user's language from the
-     plugin's marketplace.json entry or the parked file's frontmatter in the `-off` folder (say what `CLAUDE.md` and each
+     plugin's marketplace.json entry or the parked file's frontmatter in the `-off` folder (say what each
      setting are). One button, "Done" in the user's language, always enabled; it switches the card to step 2.
    - **Step 2: what you have to remove.** Only things that are not on this PC: the items still left that you cannot
      remove, and account plugins, skills and connectors: anything the user signed in to (Notion, Hugging Face, Google Drive)

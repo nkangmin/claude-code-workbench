@@ -11,7 +11,8 @@ AskUserQuestion unchanged. Typed "Other" text is `--text`. Sub-tasks (`PICK stag
 
 ### 2. Offer
 `FAST offer MODE "Category" ... --project FOLDER --servers A,B,C`. The servers are the X of every `mcp__X__` tool you can see or
-load in this session, names only. Say in at most 4 lines what goes off and on (`turn_off`, `turn_on`; built-in skills as a count with 3
+load in this session, names only; for an app connector whose X is an id (UUID), pass the connector's name instead, and tell the user any
+`connectors_unknown` stay on. `keep_not_found` in the apply result: say those names were not found. Say in at most 4 lines what goes off and on (`turn_off`, `turn_on`; built-in skills as a count with 3
 names) and that hidden connectors stay linked to the account. Then pass `ask` to AskUserQuestion unchanged: 8 verified items at most, never
 padded. The pick is the approval for the whole switch; say so. A question about the brain folder may come with it: its answer (the label, or the typed folder path) goes to `--brain`. `web_search` not null: step 4 of `PICK_FULL.md`, its rules apply.
 

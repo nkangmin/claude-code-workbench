@@ -40,12 +40,11 @@ class StatusLineTest(Base):
         self.assertEqual((run.returncode, run.stderr), (0, b""))
         return run.stdout.decode("utf-8")
 
-    def test_six_pills_default_lit_without_a_mode_file(self):
+    def test_six_pills_none_lit_without_a_mode_file(self):
         out = self.shown()
         for label in ("Default", "Coding", "Document", "Data", "Research", "Design"):
             self.assertIn(label, out)
-        self.assertIn("● \u2302 Default", out)
-        self.assertEqual(out.count("●"), 1)
+        self.assertNotIn("●", out)
         self.assertTrue((self.state / "statusline-seen").is_file())
 
     def test_active_mode_and_breadcrumb(self):
@@ -79,7 +78,7 @@ class StatusLineTest(Base):
     def test_bad_state_still_renders(self):
         self.put(self.root / "mode", "nonsense")
         self.put(self.state / "active-task.json", "{broken")
-        self.assertIn("● \u2302 Default", self.shown())
+        self.assertNotIn("●", self.shown())  # nothing chosen: no pill lit
         self.assertEqual(line.breadcrumb(str(self.root), "default"), [])
 
 

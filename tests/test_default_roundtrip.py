@@ -103,8 +103,9 @@ class DefaultRoundtrip(unittest.TestCase):
 
     def assert_fresh(self):
         tree = self.tree()
-        on = {n for n in tree if n.startswith(("skills/", "agents/", "commands/")) or n == "CLAUDE.md"}
+        on = {n for n in tree if n.startswith(("skills/", "agents/", "commands/")) }
         self.assertEqual(on, KEPT)
+        self.assertEqual(tree["CLAUDE.md"], FILES["CLAUDE.md"])
         self.assertEqual(self.settings(), {k: v for k, v in SETTINGS.items() if k not in ("statusLine", "autoCompactWindow")})
         return tree
 
@@ -118,7 +119,7 @@ class DefaultRoundtrip(unittest.TestCase):
         expected = {}
         for name, data in FILES.items():
             top = name.split("/")[0]
-            place = name if name in KEPT else "CLAUDE.md.off" if name == "CLAUDE.md" else name.replace(top, top + "-off", 1)
+            place = name if name in KEPT or name == "CLAUDE.md" else name.replace(top, top + "-off", 1)
             expected[place] = data
         self.assertEqual(tree, expected)
 
@@ -185,25 +186,6 @@ class DefaultRoundtrip(unittest.TestCase):
                 self.assert_back()
                 path = self.root / "mode"
                 self.assertEqual(path.read_bytes().strip() if path.exists() else None, mode and mode.strip())
-
-    def test_a_new_claude_md_is_a_conflict_and_both_copies_stay(self):
-        self.default()
-        self.put("CLAUDE.md", b"newer\r\n")
-        for _ in range(2):  # the record is kept, so it is reported every time
-            self.switch(conflicts=["CLAUDE.md"])
-            self.assertEqual((self.read("CLAUDE.md"), self.read("CLAUDE.md.off")), (b"newer\r\n", FILES["CLAUDE.md"]))
-            code, ver = self.mb("verify")
-            self.assertEqual((code, ver["ok"]), (1, False), ver)
-        (self.root / "CLAUDE.md").unlink()
-        self.switch()
-        self.assert_back()
-
-    def test_an_older_claude_md_off_is_not_overwritten(self):
-        self.put("CLAUDE.md.off", b"older")
-        self.default(conflicts=["CLAUDE.md"])
-        self.assertEqual((self.read("CLAUDE.md"), self.read("CLAUDE.md.off")), (FILES["CLAUDE.md"], b"older"))
-        self.switch()
-        self.assert_back(dict(FILES, **{"CLAUDE.md.off": b"older"}))
 
     def test_settings_the_user_set_after_default_survive(self):
         for value in ({"type": "command", "command": "새 줄"}, None):  # null is a value too

@@ -195,10 +195,10 @@ class Router(unittest.TestCase):
         self.assertIn("render-cards", note)
         self.assertIn("apply-plan", note)
         self.assertEqual(len(note.splitlines()), 1)
-        self.assertIn("plan-mode research --lang en", self.fresh("switch to research mode"))
+        self.assertIn("plan-mode research --lang ko", self.fresh("switch to research mode"))
         self.assertIn("plan-mode research", self.fresh("조사 모드로 바꿔줘"))
         self.assertIn("plan-mode design --lang ko", self.fresh("디자인 모드로 바꿔줘"))
-        self.assertIn("plan-mode design --lang en", self.fresh("switch to design mode"))
+        self.assertIn("plan-mode design --lang ko", self.fresh("switch to design mode"))
         self.assertIn("reset-to-default", self.fresh("디자인 모드 초기화"))
         self.assertNotIn("/design skill", self.fresh("design the architecture"))
         for prompt in ("방금 모드 바꾼 거 취소", "모드 되돌려줘", "undo mode", "모드 초기화", "reset mode"):
@@ -211,7 +211,7 @@ class Router(unittest.TestCase):
             self.assertIn("--live --lang", note, prompt)
             self.assertNotIn("--html", note, prompt)
         self.assertIn("--live --lang ko --html --open", self.fresh("카탈로그 열어줘"))
-        self.assertIn("--live --lang en", self.fresh("show my plugins"))
+        self.assertIn("--live --lang ko", self.fresh("show my plugins"))
         for prompt in ("오늘 작업 메모 남겨줘", "인수인계해줘", "save session notes for tomorrow"):
             self.assertIn("/handoff", self.fresh(prompt), prompt)
         for prompt in ("스킬 하나 만들어줘 파일 정리용", "모드 설명해줘", "what is a mode"):

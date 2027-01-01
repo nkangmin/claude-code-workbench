@@ -43,11 +43,26 @@ class Switch(unittest.TestCase):
     def run_switch(self, *args):
         out = subprocess.run([sys.executable, str(SKILL / "fast_switch.py"), *args, "--claude-dir", str(self.root)],
                              capture_output=True, env=self.env, cwd=self.proj, timeout=60)
-        self.assertEqual(out.returncode, 0, out.stderr.decode()[-800:])
+        self.assertEqual(out.returncode, 0, (out.stderr + out.stdout).decode()[-800:])
         return json.loads(out.stdout)
 
     def settings(self):
         return json.loads((self.root / "settings.json").read_text())
+
+    def test_a_dry_run_apply_changes_nothing(self):
+        offer = self.run_switch("offer", "coding", "build", "--lang", "ko")
+        pick = offer["ask"]["questions"][0]["options"][0]["label"]
+
+        def snapshot():
+            return {str(p): p.read_bytes() for base in (self.root, self.home, self.proj.parent / "fake")
+                    for p in base.rglob("*") if p.is_file() and "app" not in p.parts and p.name not in ("calls.log", "lang.json")}
+
+        before = snapshot()
+        done = self.run_switch("apply", "--pick", pick, "--dry-run")
+        self.assertTrue(done["dry_run"])
+        after = snapshot()
+        self.assertEqual(sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k)), [])
+        self.assertTrue(self.run_switch("apply")["ok"])  # the offer is still there
 
     def test_offer_apply_restore(self):
         offer = self.run_switch("offer", "data", "stats", "--lang", "ko", "--servers", "Notion,Figma,ccd_connectors,Weird")
@@ -78,6 +93,16 @@ class Switch(unittest.TestCase):
         self.assertIsNone(self.run_switch("apply", "--brain", "나중에")["brain"])
         again = self.run_switch("offer", "data", "stats", "--lang", "ko")
         self.assertNotIn("두뇌 위치", [q["header"] for q in (again["ask"] or {"questions": []})["questions"]])
+
+    def test_the_default_folder_is_not_forced_on_the_claude_command(self):
+        """CLAUDE_CONFIG_DIR=~/.claude would save MCP servers in ~/.claude/.claude.json, which the app never reads."""
+        code = ("import os, sys; sys.path.insert(0, %r); import fast_switch; fast_switch.main(['restore']); "
+                "print(repr(os.environ.get('CLAUDE_CONFIG_DIR')))" % str(SKILL))
+        env = dict(self.env)
+        env.pop("CLAUDE_CONFIG_DIR", None)
+        (self.home / ".claude").mkdir()
+        done = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.stdout.strip().splitlines()[-1], "None", done.stdout + done.stderr)
 
     def test_every_listed_mode_is_known(self):
         table = json.loads((SKILL / "switches.json").read_text(encoding="utf-8"))

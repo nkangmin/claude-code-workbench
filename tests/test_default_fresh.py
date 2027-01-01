@@ -23,7 +23,7 @@ LINE = {"type": "command", "command": "my-line"}
 MODE_SKILLS = ("mode-default", "기본", "mode-pick", "mode-reset", "coding", "코딩", "document", "문서", "data", "데이터",
                "research", "리서치", "design", "디자인")
 PARKED = {"skills/plain-one", "skills/handoff", "skills/odd-thing", "agents/architect.md", "agents/reviewer.md",
-          "commands/ship.md", "CLAUDE.md", "settings/statusLine", "settings/autoCompactWindow"}
+          "commands/ship.md", "settings/statusLine", "settings/autoCompactWindow"}
 
 
 class DefaultFresh(unittest.TestCase):
@@ -89,7 +89,7 @@ class DefaultFresh(unittest.TestCase):
         out = self.default()
         self.assertEqual((set(out["parked"]), out["conflicts"], out["verify"]["ok"]), (PARKED, [], True), out)
         self.assertEqual({p.name for p in (self.root / "skills").iterdir()}, set(MODE_SKILLS) | {"synced", ".hidden"})
-        for name in ("agents-off/reviewer.md", "commands-off/ship.md", "CLAUDE.md.off", "skills-off/handoff/SKILL.md"):
+        for name in ("agents-off/reviewer.md", "commands-off/ship.md", "CLAUDE.md", "skills-off/handoff/SKILL.md"):
             self.assertTrue((self.root / name).is_file(), name)
         self.assertEqual(self.settings(), {k: v for k, v in self.start.items() if k not in ("statusLine", "autoCompactWindow")})
         self.assertEqual(self.servers(), {"mine": self.mine})
@@ -127,29 +127,39 @@ class DefaultFresh(unittest.TestCase):
 
     def test_taken_names_are_conflicts_and_nothing_is_overwritten(self):
         self.default()
-        self.put("CLAUDE.md", "newer")
+        self.put("commands/ship.md", "newer")
         self.put("agents/reviewer.md", "newer")
         out = self.default(code=1)  # a second Default keeps the first record and both copies
-        self.assertEqual({c["name"] for c in out["conflicts"]}, {"CLAUDE.md", "agents/reviewer.md"}, out)
+        self.assertEqual({c["name"] for c in out["conflicts"]}, {"commands/ship.md", "agents/reviewer.md"}, out)
         self.assertEqual((out["verify"]["ok"], self.mb("verify")[0]), (False, 1))
         self.assertEqual(set(self.record()), PARKED)
         out = self.apply("coding", extra=False)[2]
-        self.assertEqual({c["name"] for c in out["conflicts"]}, {"CLAUDE.md", "agents/reviewer.md"}, out)
+        self.assertEqual({c["name"] for c in out["conflicts"]}, {"commands/ship.md", "agents/reviewer.md"}, out)
         self.assertFalse(out["verify"]["ok"])
-        self.assertEqual(set(self.record()), {"CLAUDE.md", "agents/reviewer.md"})
-        for on, off in (("CLAUDE.md", "CLAUDE.md.off"), ("agents/reviewer.md", "agents-off/reviewer.md")):
+        self.assertEqual(set(self.record()), {"commands/ship.md", "agents/reviewer.md"})
+        for on, off in (("commands/ship.md", "commands-off/ship.md"), ("agents/reviewer.md", "agents-off/reviewer.md")):
             self.assertEqual((self.read(on), self.read(off)), ("newer", "mine: " + on))
-        for name in ("CLAUDE.md", "agents/reviewer.md"):
+        for name in ("commands/ship.md", "agents/reviewer.md"):
             (self.root / name).unlink()
         self.assertEqual(self.apply("coding", extra=False)[2]["conflicts"], [])  # the kept record finishes the restore
         self.assert_restored()
 
+    def test_global_claude_md_stays_and_an_older_parked_one_comes_back(self):
+        self.default()
+        self.assertEqual(self.read("CLAUDE.md"), "mine: CLAUDE.md")
+        self.assertFalse((self.root / "CLAUDE.md.off").exists())
+        (self.root / "CLAUDE.md").rename(self.root / "CLAUDE.md.off")  # as a Default before 4.3.4 left it
+        record = dict(self.record(), **{"CLAUDE.md": {}})
+        self.write_json(self.root / "workbench-state" / "default-parked.json", {"version": 1, "items": record})
+        self.assertEqual(self.apply("coding", extra=False)[1], 0)
+        self.assertEqual(self.read("CLAUDE.md"), "mine: CLAUDE.md")
+
     def test_an_unrelated_off_file_is_never_taken_over(self):
-        self.put("CLAUDE.md.off", "older")
+        self.put("commands-off/ship.md", "older")
         out = self.default(code=1)
-        self.assertEqual([c["name"] for c in out["conflicts"]], ["CLAUDE.md"], out)
-        self.assertNotIn("CLAUDE.md", self.record())
-        self.assertEqual((self.read("CLAUDE.md"), self.read("CLAUDE.md.off")), ("mine: CLAUDE.md", "older"))
+        self.assertEqual([c["name"] for c in out["conflicts"]], ["commands/ship.md"], out)
+        self.assertNotIn("commands/ship.md", self.record())
+        self.assertEqual((self.read("commands/ship.md"), self.read("commands-off/ship.md")), ("mine: commands/ship.md", "older"))
         self.assertEqual(self.read("mode"), "default\n")
 
     def test_a_setting_changed_after_default_is_kept(self):
@@ -189,7 +199,7 @@ class DefaultFresh(unittest.TestCase):
         rename = os.rename
 
         def locked(source, target):
-            if Path(source).name in ("odd-thing", "CLAUDE.md"):
+            if Path(source).name in ("odd-thing", "ship.md"):
                 raise PermissionError("in use")
             rename(source, target)
         os.rename = locked
@@ -197,8 +207,8 @@ class DefaultFresh(unittest.TestCase):
             out = self.default(code=1)
         finally:
             os.rename = rename
-        self.assertEqual({f["name"] for f in out["failed"]}, {"skills/odd-thing", "CLAUDE.md"}, out)
-        self.assertTrue({"skills/odd-thing is still on", "CLAUDE.md is still on"} <= set(out["verify"]["problems"]))
+        self.assertEqual({f["name"] for f in out["failed"]}, {"skills/odd-thing", "commands/ship.md"}, out)
+        self.assertTrue({"skills/odd-thing is still on", "commands/ship.md is still on"} <= set(out["verify"]["problems"]))
         self.assertEqual(self.mb("verify")[0], 1)
         self.default()
         self.assertEqual(set(self.record()), PARKED)
@@ -365,14 +375,14 @@ class DefaultFresh(unittest.TestCase):
 
     def test_a_repeated_default_that_changes_nothing_adds_no_backup(self):
         self.default()
-        self.put("CLAUDE.md", "newer")
+        self.put("commands/ship.md", "newer")
         backups = lambda: [(p.name, p.read_bytes()) for p in [self.root / "mode-backup.json",
                                                               *sorted((self.root / "mode-backup.history").glob("*.json"))]]
         first = backups()
         for _ in range(2):
-            self.assertEqual([c["name"] for c in self.default(code=1)["conflicts"]], ["CLAUDE.md"])
+            self.assertEqual([c["name"] for c in self.default(code=1)["conflicts"]], ["commands/ship.md"])
             self.assertEqual(backups(), first)
-        (self.root / "CLAUDE.md").unlink()
+        (self.root / "commands/ship.md").unlink()
         self.assertTrue(self.default()["baseline"])
         self.assertEqual(backups(), first)
 
@@ -434,14 +444,15 @@ class DefaultFresh(unittest.TestCase):
         code, text = self.install("--apply")
         self.assertIn("nothing to change", text)
         self.assertEqual((code, (self.tree(), self.settings())), (0, before))
-        for name in ("CLAUDE.md", "agents/reviewer.md", "skills/handoff"):
+        self.assertTrue((self.root / "CLAUDE.md").is_file())  # Default never sets the global instructions aside
+        for name in ("agents/reviewer.md", "skills/handoff"):
             self.assertFalse((self.root / name).exists(), name)
         self.assertNotIn("autoCompactWindow", self.settings())
         self.assertEqual(self.apply("coding", extra=False)[1], 0)
         self.assertEqual(self.install("--check")[0], 0)
         self.default()
         self.assertEqual(self.install("--uninstall")[0], 0)
-        self.assertEqual(self.read("CLAUDE.md.off"), "mine: CLAUDE.md")
+        self.assertEqual(self.read("commands-off/ship.md"), "mine: commands/ship.md")
         self.assertFalse((self.root / "agents-off" / "reviewer.md").exists())
         self.assertNotIn("agents/reviewer.md", self.record())
         self.assertIn("commands/ship.md", self.record())

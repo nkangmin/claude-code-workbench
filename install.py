@@ -35,7 +35,7 @@ HOOKS = ["workbench_guard.py", "workbench_trim_tests.py",
          "workbench_state.py", "workbench_edit_guard.py", "workbench_orchestrate_guard.py", "workbench_router.py",
          "workbench_dispatch.py", "workbench_index.py", "workbench_modes.py",
          "workbench_ownership.py", "workbench_originals.py", "workbench_flow.py", "workbench_mcp_trim.py",
-         "workbench_usage.py", "workbench_notes.py", "workbench_brain.py", "workbench_lang.py"]
+         "workbench_usage.py", "workbench_notes.py", "workbench_brain.py", "workbench_brain_words.py", "workbench_lang.py"]
 # one process per event: the dispatcher runs these sub-hooks in order (they stay installed; it imports them)
 DISPATCH = {"pre-bash": [HOOKS[0], HOOKS[19], HOOKS[1]], "pre-edit": [HOOKS[12], HOOKS[19], HOOKS[13], HOOKS[23]], "post-bash": [HOOKS[19]],
             "user-prompt": [HOOKS[6], HOOKS[7], HOOKS[19], HOOKS[14], HOOKS[24], HOOKS[22]], "stop": [HOOKS[24]], "session-start": [HOOKS[8], HOOKS[24], HOOKS[3]]}

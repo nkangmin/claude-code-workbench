@@ -63,6 +63,13 @@ class Matcher(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return json.loads(done.stdout.decode("utf-8")), json.loads(out.read_text(encoding="utf-8"))
 
+    def test_a_web_server_with_a_config_is_installed_not_just_linked(self):
+        result, extra = self.run_match("debug")
+        entry = next(e for e in result["mcp"] if e["name"] == "sequential-thinking")
+        self.assertTrue(entry["installable"])
+        self.assertIn("sequential-thinking", [m["name"] for m in extra["mcp"]])
+        self.assertNotIn("sequential-thinking", [m["name"] for m in extra["manual"]])
+
     def test_first_party_only_without_allow(self):
         result, extra = self.run_match("build", "review")
         self.assertEqual(set(extra), {"install", "mcp", "skills", "manual"})
