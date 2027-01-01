@@ -64,7 +64,7 @@ from pathlib import Path
 TTL = 7 * 24 * 3600
 # never moved by a mode switch; skills the installer added are protected too
 PROTECTED = {"coding", "document", "research", "data", "mode-reset", "handoff", "find-skills",
-             "team", "kit-init", "orchestrate", "safe-ask", "start", "fix", "check", "idea", "hf-models",
+             "team", "kit-init", "orchestrate", "safe-ask", "start", "fix", "check", "idea", "hf-models", "toggle",
              "기본", "mode-default", "코딩", "문서", "데이터", "리서치", "mode-pick", "design", "디자인"}
 # what Default leaves on: only the skills that switch modes
 MODE_SKILLS = {"mode-default", "기본", "mode-pick", "mode-reset", "coding", "코딩", "document", "문서", "data", "데이터",
@@ -571,6 +571,8 @@ AGENT_POLICY = {
     "research": {"on": (), "off": ("implementer", "debugger", "architect")},
     "design": {"on": ("implementer",), "off": ("debugger", "architect")},
 }
+# plugins whose texts or functions this kit now carries (setup/library): a work mode turns the separate copy off
+MERGED = frozenset(("ponytail", "caveman", "context-mode", "pstack", "impeccable", "playground"))
 GENERAL = "git handoff memory planning plan review commit search helper"
 PLUGIN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}(@[A-Za-z0-9][A-Za-z0-9._-]{0,80})?")
 OFFICIAL_MARKETPLACES = ("claude-plugins-official", "anthropic-agent-skills", "claude-code-plugins")
@@ -582,6 +584,7 @@ REASONS_KO = {
     "serves other modes only": "다른 모드에서만 쓰여서 끕니다",
     "unclear, kept": "용도가 불분명해서 그대로 둡니다",
     "agent policy": "이 모드의 에이전트 설정에 따릅니다",
+    "merged into workbench": "워크벤치에 합쳐진 플러그인이라 따로 켤 필요가 없습니다",
     "stays off": "지금은 필요 없어서 꺼 둡니다",
     "not for this mode": "이 모드에 맞지 않아 skills-off 폴더로 옮깁니다",
     "official listing": "공식 목록에 있는 플러그인입니다",
@@ -1807,6 +1810,8 @@ def judge(mode, ident, desc, on, protected, ref, enabled_kind="local", kind="ski
             if ident in policy["on"]:
                 return ("keep", "agent policy") if on else ("enable", "agent policy")
             return ("disable", "agent policy") if on else ("keep", "agent policy")
+    if kind == "plugin" and ident.split("@")[0].casefold() in MERGED:
+        return ("disable", "merged into workbench") if on else ("keep", "stays off")
     text = ident + " " + desc
     own = hits(text, PRESETS[mode])
     other = max(hits(text, PRESETS[m]) for m in WORK_MODES if m != mode)
@@ -1935,7 +1940,7 @@ def plan_core(store, mode, lang, project_dir, extra, pending=None):
              for pid, have in state.items()}  # Default turned it off, so it counts as on
     for pid, have in sorted(state.items()):
         decision, reason = judge(mode, pid, have["description"], have["enabled"], plugin_protected(pid),
-                                 referenced(pid.split("@")[0], ptext))
+                                 referenced(pid.split("@")[0], ptext), kind="plugin")
         entry = {"kind": "plugin", "id": pid, "name": pid, "description": have["description"][:120], "reason": reason}
         if decision != "keep" and not switchable(pid, have):
             plan["manual_only"].append(dict(entry, instruction=TEXT[lang]["scope"]))
@@ -1982,8 +1987,21 @@ def plan_core(store, mode, lang, project_dir, extra, pending=None):
     return plan
 
 
+def chosen_lang(code=None):
+    """(language tag, "ko" or "en" for the built-in texts): the given one, else what workbench_lang.py stored."""
+    import importlib.util
+    path = Path(__file__).resolve().parents[2] / "hooks" / "workbench_lang.py"
+    if not path.is_file():
+        return code or "en", "ko" if str(code).lower().startswith("ko") else "en"
+    spec = importlib.util.spec_from_file_location("workbench_lang", path)
+    lang = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lang)
+    tag = lang.normal(code) or lang.current()
+    return tag, lang.table(tag)
+
+
 def lang_of(args):
-    return args.lang if args.lang in ("ko", "en") else "en"
+    return chosen_lang(args.lang)[1]
 
 
 def plan_mode(store, args):
@@ -2565,7 +2583,7 @@ LEFT_ERRORS = {
 
 
 def left_lang(args):
-    return "en" if args.lang == "en" else "ko"
+    return lang_of(args)
 
 
 def remaining_file(store):
@@ -2957,7 +2975,7 @@ def render_cards(store, args):
 def live_cards(store, args):
     """Cards of the real on/off state (same scanner as tools/catalog_view.py --live); read-only."""
     catalog_render = load_render()
-    lang = args.lang if args.lang in ("ko", "en") else "ko"
+    lang = lang_of(args)
     try:
         items = catalog_render.live_items(store.root)
     except AttributeError as error:

@@ -83,7 +83,7 @@ def forget_orch(data):
         path = os.path.join(state_dir(), "orch-%s.json" % state_key(data.get("session_id")))
         with open(path, encoding="utf-8") as f:
             old = json.load(f)
-        keep = {k: old[k] for k in ("approved", "arm_offset", "denied_offset", "pending") if isinstance(old, dict) and old.get(k)} \
+        keep = {k: old[k] for k in ("approved", "approved_scopes", "arm_offset", "denied_offset", "pending", "pending_scopes") if isinstance(old, dict) and old.get(k)} \
             if isinstance(old, dict) else {}
         if keep:
             from workbench_state import write_json_atomic

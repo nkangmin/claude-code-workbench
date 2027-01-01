@@ -7,7 +7,7 @@ Two triggers, denied with a short directive that names the three ways out, and k
   C  a code file outside the "Owned files" list of PLAN.md (only when PLAN.md has such a list; it is lifted by
      adding the file to that list, so L1 work with no list is never touched)
 In default mode (no mode file) only A applies; B and C are off.
-Ways out of A and B: a PLAN.md exists (project folder or git root); the user approved (state); the transcript shows a
+Ways out of A and B: a PLAN.md exists (project folder or git root); the user approved (state, only for the risk words that were asked about); the transcript shows a
 chief-orchestrator/architect subagent call at a byte offset after the last deny (or after the router's
 arm_offset for a new L3 prompt); or the edit is by a subagent (agent_id) in a session where one ran.
 PLAN.md, PROGRESS.md, SESSION_NOTES.md and test files are exempt. Any error allows the edit. Turn off with WORKBENCH_DISABLED_HOOKS=orchestrate.
@@ -100,17 +100,28 @@ def tokens(rel):
     return out
 
 
-def risky(rel):
+def risk_scope(rel):
+    """The high-risk words of a path, as a set; empty when the path is not risky. A yes covers only these words."""
     low = rel.lower()
-    if any(low == name or low.endswith("/" + name) for name in RISK_FILES):
-        return True
-    if tokens(rel) & (RISK - WEAK):
-        return True
     parts = low.split("/")
-    if any(p in WEAK for p in parts[:-1]):
-        return True
+    out = {name for name in RISK_FILES if parts[-1] == name} | (tokens(rel) & (RISK - WEAK))
+    out.update(p for p in parts[:-1] if p in WEAK)
     stem, _, ext = parts[-1].rpartition(".")
-    return bool(stem) and stem in WEAK and ext in CODE
+    if stem in WEAK and ext in CODE:
+        out.add(stem)
+    return out
+
+
+def risky(rel):
+    return bool(risk_scope(rel))
+
+
+def approved_scopes(state):
+    """What the user (or a plan, or an orchestrator run) has already covered: risk words, "B" or "*" for all."""
+    if not state.get("approved"):
+        return set()
+    scopes = state.get("approved_scopes")
+    return {str(s) for s in scopes} if isinstance(scopes, list) and scopes else {"*"}
 
 
 FRESH_PLAN = ("PLAN.md was just written after the stop. Show the plan to the user in plain language and wait for "
@@ -229,7 +240,9 @@ def check(data):
         return None
     with locked(sp):
         state = load(sp)
-        if state.get("approved"):
+        scope = risk_scope(rel)
+        given = approved_scopes(state)
+        if "*" in given:
             return None
         denied = state.get("denied") if isinstance(state.get("denied"), list) else []
         files = state.get("turn_files") if isinstance(state.get("turn_files"), list) else []
@@ -239,11 +252,11 @@ def check(data):
         tp = data.get("transcript_path")
         marks = [state[k] for k in ("denied_offset", "arm_offset") if isinstance(state.get(k), int)]
         mark = max(marks, default=-1)
-        big = strict and len(files) >= 3 and ext in CODE
+        big = strict and len(files) >= 3 and ext in CODE and not given  # any yes covers the size question
         if big and data.get("agent_id") and orchestrated(parent_transcript(tp), state.get("arm_offset", -1)
                                                          if isinstance(state.get("arm_offset"), int) else -1, DISPATCH_B):
             big = False  # an implementer the orchestrator dispatched cannot ask the user
-        hits = (["A"] if risky(rel) else []) + (["B"] if big else [])
+        hits = (["A"] if scope and not scope <= given else []) + (["B"] if big else [])
         kind = hits[0] if hits else None
         state["turn_files"] = files
         if kind:
@@ -267,13 +280,16 @@ def check(data):
                 if fresh:
                     state["plan_shown_at"] = max(plans)
                     state["plan_sigs"] = sigs
+                state["pending_scopes"] = ["*"]  # the user reads the whole plan
                 state["pending"] = True  # so the user's next "yes" approves it; denied_at stays, or the plan would age out
                 write_json_atomic(sp, state)
                 return FRESH_PLAN
             if plans or ran:
-                state["approved"] = True
+                state.update(approved=True, approved_scopes=["*"])
                 kind = None
             else:
+                asked = state.get("pending_scopes") if isinstance(state.get("pending_scopes"), list) else []
+                state["pending_scopes"] = sorted(set(asked) | (scope if kind == "A" else {"B"}))
                 state.update(denied=denied + ([kind] if kind not in denied else []), pending=True, denied_at=time.time())
                 if not data.get("agent_id"):
                     state["denied_offset"] = transcript_size(tp)

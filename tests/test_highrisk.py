@@ -168,8 +168,8 @@ class GuardParsing(unittest.TestCase):
                                 ("kubectl drain n1", "draining a node")):
             self.assertEqual(workbench_guard.check(command), reason)
             text = workbench_guard.explain(reason)
-            self.assertIn(workbench_guard.WHY[reason][1], text)
-            self.assertIn(workbench_guard.WHY[reason][3], text)
+            self.assertIn(workbench_guard.WHY[reason][0], text)
+            self.assertIn(workbench_guard.WHY[reason][2], text)
 
     def test_older_rules_answer_first(self):
         self.assertEqual(workbench_guard.check("sudo terraform destroy"), "sudo")

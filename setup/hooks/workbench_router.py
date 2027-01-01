@@ -184,11 +184,11 @@ def arm(folder, key, data, keep_approved=False):
     except (OSError, KeyError, TypeError):
         size = 0
     state = {"arm_offset": size, "armed_at": time.time(), "turn_files": []}
-    if keep_approved:
-        state["approved"] = True
     from workbench_state import locked
     path = os.path.join(folder, "orch-%s.json" % key)
     with locked(path):
+        if keep_approved:
+            state.update(approved=True, approved_scopes=load(path).get("approved_scopes") or ["*"])
         save(path, state)
 
 
@@ -204,8 +204,11 @@ def reset_turn(folder, key, prompt):
         # "응" belongs to the switch only and must not also approve the orchestrate deny.
         if yes and isinstance(load(os.path.join(folder, "router-%s.json" % key)).get("pending_mode"), str):
             yes = False
-        if yes:
-            state["approved"] = True
+        if yes:  # the yes covers what was asked about, not every later risky file
+            old = state.get("approved_scopes") if state.get("approved") else []
+            asked = state.get("pending_scopes")
+            state.update(approved=True, approved_scopes=sorted(set(old or []) | set(asked if isinstance(asked, list) and asked else ["*"])))
+        state.pop("pending_scopes", None)
         state.update(turn_files=[], pending=False, last_user_prompt_at=time.time())
         save(path, state)
     return yes
@@ -236,6 +239,17 @@ VISUAL = re.compile(r"열어|열기|화면|브라우저|눈으로|html|\bopen\b|
 HANDOFF = re.compile(
     r"작업\s*메모.{0,8}(?:남겨|저장|써|적어)|인수\s*인계|핸드\s*오프|\bhand-?off\b"
     r"|\b(?:save|write|leave)\s+(?:my\s+|the\s+)?(?:session|work)\s+notes\b|session\s+notes\s+for\s+tomorrow", I)
+USAGE = re.compile(
+    r"토큰\s*(?:사용량|소비량|얼마)|토큰.{0,8}(?:얼마나|어디에?)\s*(?:썼|쓰|사용)|사용량\s*(?:보여|알려|확인|얼마|리포트|보고)"
+    r"|\btoken\s+(?:usage|use|report)\b|\bhow\s+many\s+tokens\b", I)
+LIMIT = re.compile(r"토큰.{0,12}(?:한도|예산|상한|제한)|(?:한도|예산|상한).{0,12}토큰|\btoken\s+(?:budget|limit)\b", I)
+OLD_NOTES = re.compile(
+    r"(?:지난|이전|예전|옛날?|과거)\s*(?:세션\s*|작업\s*)?(?:노트|메모|기록).{0,16}(?:보여|찾아|목록|꺼내|읽어|봐)|\b(?:old|past|previous)\s+(?:session\s+)?notes\b", I)
+BRAIN = re.compile(
+    r"(?:제?\s*2의?\s*)?(?:두뇌|브레인).{0,14}(?:만들|보여|열어|어디|위치|옮겨|바꿔|상태|설정|정리|찾아|연결)|\b(?:second|my)\s+brain\b", I)
+REMEMBER = re.compile(r"(?:기억해|외워)\s*(?:줘|둬|두|놔|주세요)|기억(?:에|으로)\s*(?:저장|남겨)|(?:앞으로(?:는|도)?|다음부터(?:는)?|항상|늘)\s.{2,80}(?:줘|주세요|해라|하지\s*마)[\s.!]*$"
+                      r"|^\s*(?:please\s+)?remember\s+(?:that|this|to)\b|\bfrom\s+now\s+on\b", I)
+LANGUAGE = re.compile(r"(?:워크벤치|버튼|모드\s*바).{0,10}(?:언어|(?:영어|한국어|일본어|중국어)로)|\b(?:workbench|buttons?|mode\s*bar)\b.{0,20}\blanguage\b|\blanguage\s+of\s+(?:the\s+)?(?:workbench|buttons?|mode\s*bar)\b", I)
 HANGUL = re.compile(r"[가-힣]")
 
 
@@ -258,7 +272,8 @@ def q(path):
 
 
 def lang_of(text):
-    return "ko" if HANGUL.search(text) else "en"
+    from workbench_lang import of
+    return of(text)
 
 
 def py_cmd():
@@ -300,6 +315,23 @@ def command_note(text):
             return ""
         extra = " --html --open" if VISUAL.search(text) else ""
         return "Router: catalog request. Run `%s %s --live --lang %s%s` and show the result." % (py_cmd(), q(cr), lang, extra)
+    here = os.path.dirname(os.path.abspath(__file__))
+    if (LIMIT.search(text) or USAGE.search(text)) and not code_task:
+        tool = "%s %s" % (py_cmd(), q(os.path.join(here, "workbench_usage.py")))
+        if LIMIT.search(text):
+            return ("Router: token limit. `%s budget AMOUNT --per day|session --lang %s` sets it (500k, 50만, off; no AMOUNT shows it). "
+                    "It warns at 80%% and 100%%, it does not stop work." % (tool, lang))
+        return "Router: token usage. Run `%s report --days 7 --lang %s` and show the tables as they are, then the largest item in one line." % (tool, lang)
+    if OLD_NOTES.search(text) and not code_task:
+        return ("Router: earlier session notes. Use `%s %s list`, `search WORD` or `show NAME`; answer with what they say and the date."
+                % (py_cmd(), q(os.path.join(here, "workbench_notes.py"))))
+    if BRAIN.search(text) and not CODE_TOKEN.search(text):
+        return ("Router: second brain. BRAIN = `%s %s`. None yet: `BRAIN ask --lang %s`, pass `question` to AskUserQuestion, then `BRAIN init FOLDER --lang %s` with the "
+                "folder behind the chosen label or the typed path. Else `status`, `find WORDS`, `show ID`, `move FOLDER`, `forget ID`; the user decides what is forgotten."
+                % (py_cmd(), q(os.path.join(here, "workbench_brain.py")), lang, lang))
+    if LANGUAGE.search(text) and not CODE_TOKEN.search(text):
+        return ("Router: language of the buttons and questions. `%s %s set CODE` (ja, es ...; `auto` looks it up again); the buttons follow after this answer."
+                % (py_cmd(), q(os.path.join(here, "workbench_lang.py"))))
     if HANDOFF.search(text):
         return "Router: session notes request. Follow the /handoff skill workflow."
     return ""
@@ -337,7 +369,8 @@ def mode_note(folder, key, prompt):
         seen = state.get("nudged") if isinstance(state.get("nudged"), list) else []
         if target in seen:
             return None
-        save(path, {"nudged": seen + [target], "pending_mode": target})
+        state.update(nudged=seen + [target], pending_mode=target)
+        save(path, state)
     return SWITCH.format(m=target, c=current)
 
 
@@ -375,6 +408,40 @@ def size_note(prompt, mode="default"):
             % (parts, does, who, decides, escalation_model("reviewer")))
 
 
+def flow_note(prompt, folder, key):
+    """The team and the playbook for this kind of work (workbench_flow), once per kind, level and context window.
+
+    Silent for questions, unknown work and one-step code changes outside the coding mode: those cost 0 bytes."""
+    from workbench_flow import follow_up, library, note, plan
+    book = library()
+    if not key or not book:
+        return ""
+    command = "%s %s" % (py_cmd(), q(book))
+    path = os.path.join(folder, "router-%s.json" % key)
+    mode = current_mode()
+    from workbench_state import locked
+    with locked(path):
+        state = load(path)
+        seen = state.get("flow") if isinstance(state.get("flow"), list) else []
+        last = state.get("domain") if state.get("domain") in MODES else ""
+        result = plan(prompt, mode)
+        after = follow_up(prompt) if not result or prompt.strip().endswith(("?", "？")) or len(prompt) < 25 else ""
+        if after and (last or mode in MODES):
+            ident = "%s:%s" % (last or mode, after)
+            text = "Flow: %s on the last result. Steps: `%s show %s`." % (ident, command, ident)
+        elif result:
+            if result["level"] == "L1" and result["domain"] == "coding" and mode != "coding":
+                return ""
+            ident, text = "%s/%s" % (result["playbooks"][0], result["level"]), note(result, command)
+            state["domain"] = result["domain"]
+        else:
+            return ""
+        known = ident in seen
+        state["flow"] = seen if known else (seen + [ident])[-40:]
+        save(path, state)
+    return "" if known else text
+
+
 def route(prompt, folder, key):
     notes = []
     for pattern, note in ROUTES:
@@ -385,8 +452,16 @@ def route(prompt, folder, key):
             break
     if not notes:
         sized = size_note(prompt, current_mode())
-        if sized:
-            notes.append(sized)
+        try:
+            flow = flow_note(prompt, folder, key)
+        except Exception:  # without the library or the engine the plain size note still works
+            flow = ""
+        if flow or sized:
+            notes.append(flow or sized)
+    if REMEMBER.search(prompt) and current_mode() != "default":
+        here = os.path.dirname(os.path.abspath(__file__))
+        notes.append("This will hold later too: also store it with `%s %s save --mode %s --kind style|memory --text '...'` (`--mode common` when it is for all work)."
+                     % (py_cmd(), q(os.path.join(here, "workbench_brain.py")), current_mode()))
     extra = None if asking(prompt) else mode_note(folder, key, prompt)  # a question needs no other mode
     if extra:
         notes.append(extra)
@@ -408,6 +483,8 @@ def main():
         pend = pending_note(folder, key, text)  # also drops pending_mode on slash commands
         if text.startswith(("/", "<")):
             return 0
+        from workbench_lang import learn
+        learn(text)
         l3 = bool(L3.search(text)) and not asking(text)
         if key and l3:
             arm(folder, key, data, approved)

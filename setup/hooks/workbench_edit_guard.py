@@ -185,11 +185,14 @@ def main():
     except Exception:  # only reachable past the early return for "no scope": fail closed
         why = ("the path could not be checked against the edit scope", "경로를 수정 범위와 비교할 수 없습니다")
     if why:
-        print(json.dumps({"hookSpecificOutput": {
-            "hookEventName": "PreToolUse", "permissionDecision": "deny",
-            "permissionDecisionReason": "Workbench edit guard: %s. Do not work around it with a shell command; "
-                                        "tell the user if the scope is wrong.\n%s. 셸 명령으로 우회하지 말고, "
-                                        "범위가 잘못되었으면 사용자에게 알리세요." % why}}))
+        try:
+            from workbench_lang import current
+            korean = current() == "ko"
+        except Exception:  # the deny must come out in any case
+            korean = False
+        text = ("Workbench edit guard: %s. 셸 명령으로 우회하지 말고, 범위가 잘못되었으면 사용자에게 알리세요." % why[1] if korean else
+                "Workbench edit guard: %s. Do not work around it with a shell command; tell the user if the scope is wrong." % why[0])
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": text}}))
     return 0
 
 

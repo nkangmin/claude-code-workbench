@@ -93,6 +93,19 @@ KO = {
 - 로고와 브랜드 색을 지어내지 않고, 라이선스가 확인된 글꼴과 이미지만 쓴다.
 - 보고 전에 확인한다: python {tool} PATH (SVG, CSS, 토큰 JSON, 기본 접근성).""",
 }
+# The owner's working instructions in short form; the full text is library/instructions.ko.md (`playbook.py show rules`).
+GUIDE = """Working numbers{more}:
+- Start: goal, end criterion (a number or yes/no) and check, one line each. Over 10 alike items: finish and check one first.
+- No whole file over 300 lines. Output over 100 lines: {stash}. Count and sum with a script.
+- Fix: reproduce first, same command after; try a good input, a bad one, the action twice. Failed twice the same way: stop, say what is ruled out. Same mistake twice: test, then input limit, then script; a new rule line last.
+- Answer: result first, no preamble or recap. Report done, not done or partly; before and after numbers; what was not done or checked."""
+GUIDE_MODE = {
+    "document": "- First one line: who reads it and what they decide. First 3 sentences: conclusion, key number, action. Headings alone tell the story.",
+    "research": "- Facts that change come from official pages, checked now. No source: call it a guess.",
+    "data": "- Before/after table: rows, blanks, duplicates, key sums. Trace 5 source rows (max, min, a blank). Each number: unit, date, source, formula. Estimates never add to facts.",
+    "design": "- One main button a screen, one message a slide. Look at 375, 768, 1440. Body 16px+, contrast 4.5:1+. Also empty, loading, error, very long text. At most 3 rounds.",
+}
+GUIDE_TITLE = re.compile(r"(?m)^#+ *일하는 방식")  # this text is already in a CLAUDE.md: do not say it twice
 # Text of the EN blocks that CLAUDE.md already says to install.py users; only plugin users get it.
 PLUGIN_ONLY = (", always pass the model", "; pass paths and line ranges, never history")
 from workbench_modes import AGENTS, DEFAULT, TOOLS  # noqa: E402
@@ -165,7 +178,39 @@ def mode_rules(mode, table=EN, plugin=False):
     path = path.replace("\\", "/")
     if " " in path:  # a quoted ~ is not expanded by the shell, $HOME is
         path = '"%s"' % ("$HOME" + path[1:] if path.startswith("~") else path)
+    if os.name != "nt":
+        block = block.replace("python {tool}", "python3 {tool}")  # macOS has no plain "python"
     return block.replace("{tool}", path)
+
+
+def library(name):
+    """Shell-ready path of a library file: library/ in the plugin, workbench-library/ after install.py; "" if absent."""
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for folder in ("library", "workbench-library"):
+        path = os.path.join(here, folder, name)
+        if os.path.isfile(path):
+            path, home = path.replace("\\", "/"), os.path.expanduser("~").replace("\\", "/")
+            if path.startswith(home + "/"):
+                path = "$HOME" + path[len(home):]
+            return '%s "%s"' % ("python" if os.name == "nt" else "python3", path)
+    return ""
+
+
+def guide(mode, folder=None):
+    """The working numbers, unless the user's or the project's CLAUDE.md already holds them."""
+    texts = [read("CLAUDE.md")]
+    for name in ("CLAUDE.md", "CLAUDE.local.md", os.path.join(".claude", "CLAUDE.md")):
+        try:
+            with open(os.path.join(folder or os.getcwd(), name), encoding="utf-8", errors="ignore") as f:
+                texts.append(f.read(200000))
+        except OSError:
+            pass
+    book, stash = library("playbook.py"), library("stash.py")
+    if any(GUIDE_TITLE.search(t) for t in texts) or not book:
+        return ""
+    text = GUIDE.replace("{more}", " (full text: `%s show rules`)" % book).replace(
+        "{stash}", "`CMD 2>&1 | %s put NAME`" % stash if stash else "save it to a file, show counts, errors, last 20 lines")
+    return "\n".join(filter(None, (text, GUIDE_MODE.get(mode, ""))))
 
 
 def hook_input():
@@ -191,10 +236,10 @@ def forget_reads(data):
                     with open(path, encoding="utf-8") as f:
                         old = json.load(f)
                     if isinstance(old, dict):
-                        keep = {"approved": True} if old.get("approved") else {
+                        keep = {k: old[k] for k in ("approved", "approved_scopes") if old.get(k)} if old.get("approved") else {
                             k: old[k] for k in ("arm_offset", "denied_offset") if isinstance(old.get(k), int)}
                         if not old.get("approved") and old.get("pending"):
-                            keep["pending"] = True
+                            keep.update({k: old[k] for k in ("pending", "pending_scopes") if old.get(k)})
                         if keep:
                             from workbench_state import write_json_atomic
                             write_json_atomic(path, keep)
@@ -202,6 +247,16 @@ def forget_reads(data):
                 os.remove(path)
         except (OSError, ValueError):
             pass
+    try:  # the playbook notes left the context with the rest, so the router may say them again
+        path = os.path.join(state_dir(), "router-%s.json" % name)
+        if name and not clear and os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                old = json.load(f)
+            if old.pop("flow", None):
+                from workbench_state import write_json_atomic
+                write_json_atomic(path, old)
+    except (OSError, ValueError, AttributeError):
+        pass
     if "all" not in disabled():
         gc(state_dir())
 
@@ -216,6 +271,11 @@ RULES = CORE + "\n" + EN["coding"]  # what a plugin user gets in coding mode
 def main():
     data = hook_input()
     forget_reads(data)
+    try:  # found once, for the buttons and the questions
+        from workbench_lang import current
+        current()
+    except Exception:
+        pass
     if {"session", "all"} & disabled():
         return 0
     parts, block, mode = [], installed_block(), active_mode()
@@ -223,6 +283,8 @@ def main():
         parts.append("\n".join(filter(None, (CORE, mode_rules(mode, plugin=True)))))
     elif block and MARKER in block and mode != DEFAULT:
         parts.append(mode_rules(mode, KO if re.search("[\uac00-\ud7a3]", block) else EN))
+    if parts:  # not after Default or beside an old CLAUDE.md that holds every rule
+        parts.append(guide(mode, os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd")))
     if coach_on():
         parts.append(COACH)
     # after a compaction workbench_compact.py adds the pitfalls, so they are not added twice
@@ -231,7 +293,7 @@ def main():
         if notes:
             parts.append(notes)
     if parts:
-        sys.stdout.buffer.write(("\n".join(parts) + "\n").encode("utf-8"))
+        sys.stdout.buffer.write(("\n".join(filter(None, parts)) + "\n").encode("utf-8"))
     return 0
 
 

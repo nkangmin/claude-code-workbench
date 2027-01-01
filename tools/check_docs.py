@@ -52,7 +52,7 @@ def unknown_flags(root=ROOT):
     if not claude:
         return None
     help_text = "".join(subprocess.run([claude, *args, "--help"], capture_output=True, text=True).stdout
-                        for args in ([], ["mcp", "add"], ["mcp"]))
+                        for args in ([], ["mcp", "add"], ["mcp"], ["plugin", "install"]))
     known = set(FLAG.findall(help_text))
     return ["%s (in %s)" % (f, p) for f, p in sorted(doc_flags(root).items()) if f not in known]
 

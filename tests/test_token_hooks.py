@@ -262,7 +262,7 @@ class OpaqueBlob(unittest.TestCase):
             return text.encode("utf-8")[:19000]
 
         source = Path(guard.__file__).read_bytes()[:15000]
-        readme = (HOOKS.parent.parent / "README.ko.md").read_bytes()[:19000]
+        readme = (HOOKS.parent.parent / "docs" / "ko" / "23-reference.md").read_bytes()[:19000]
         for name, data in (("ko.txt", words(0xAC00, 0xD7A4, 3)), ("cjk.txt", words(0x4E00, 0x9FFF, 2)),
                            ("readme.rst", readme), ("code.txt", source), ("a.py", source)):
             self.assertIsNone(self.why(name, data), name)

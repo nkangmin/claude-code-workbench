@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 import type { RemainingItem } from '../types'
 
-// id, label, skill that switches to it, glow color, icon shapes (16x16, stroked)
+// id, English label (TEXT has the other languages), skill that switches to it, glow color, icon shapes (16x16, stroked)
 const MODES = [
   ['default', 'Default', 'mode-default', '#cbd5e1',
     '<circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2"/>'],
@@ -34,41 +34,120 @@ const TRACK = '#8e8e931f'
 const SELECTED = '#8e8e9359'
 const CLEAR = '#00000000'
 
-type Lang = 'ko' | 'en'
-
-const TEXT = {
-  ko: {
-    title: '직접 해제가 필요한 항목', close: '닫기', check: '제거 확인', checking: '확인 중…',
-    still: '아직 남아 있습니다.', open: '직접 끄기', off: '끄기', remove: '제거', confirm: '확인', working: '처리 중…',
-    failed: '실패',
-    notRun: (s: string) => `/${s} 를 실행하지 못했습니다. 입력창에 직접 입력해 주세요.`,
-    type: (c: string) => `/${c} 를 입력창에 직접 입력해 주세요.`,
-    kinds: { plugin: '플러그인', mcp: 'MCP', skill: '스킬', connector: '커넥터' },
-  },
+// The buttons and the panel in the languages of workbench_lang.py; any other language gets English.
+// `modes`: the six button words in the order of MODES, "_" stands for a space.
+const TEXT: Record<string, any> = {
   en: {
-    title: 'Turn these off yourself', close: 'Close', check: 'Check removal', checking: 'Checking…',
-    still: 'Still there.', open: 'Open settings', off: 'Turn off', remove: 'Remove', confirm: 'Confirm', working: 'Working…',
-    failed: 'Failed',
-    notRun: (s: string) => `Could not run /${s}. Type it in the input box.`,
-    type: (c: string) => `Type /${c} in the input box.`,
+    modes: 'Default Coding Document Data Research Design',
+    title: 'Turn these off yourself', close: 'Close', check: 'Check removal', checking: 'Checking…', still: 'Still there.',
+    open: 'Open settings', off: 'Turn off', remove: 'Remove', confirm: 'Confirm', working: 'Working…',
+    failed: 'Failed', notRun: 'Could not run /%s. Type it in the input box.', type: 'Type /%s in the input box.',
     kinds: { plugin: 'Plugin', mcp: 'MCP', skill: 'Skill', connector: 'Connector' },
   },
+  ko: {
+    modes: '기본 코딩 문서 데이터 리서치 디자인',
+    title: '직접 해제가 필요한 항목', close: '닫기', check: '제거 확인', checking: '확인 중…', still: '아직 남아 있습니다.',
+    open: '직접 끄기', off: '끄기', remove: '제거', confirm: '확인', working: '처리 중…',
+    failed: '실패', notRun: '/%s 를 실행하지 못했습니다. 입력창에 직접 입력해 주세요.', type: '/%s 를 입력창에 직접 입력해 주세요.',
+    kinds: { plugin: '플러그인', mcp: 'MCP', skill: '스킬', connector: '커넥터' },
+  },
+  ja: {
+    modes: '標準 コード 文書 データ 調査 デザイン',
+    title: 'ご自身でオフにする項目', close: '閉じる', check: '削除を確認', checking: '確認中…', still: 'まだ残っています。',
+    open: '設定を開く', off: 'オフにする', remove: '削除', confirm: '確認', working: '処理中…',
+    failed: '失敗', notRun: '/%s を実行できませんでした。入力欄に直接入力してください。', type: '入力欄に /%s と入力してください。',
+    kinds: { plugin: 'プラグイン', mcp: 'MCP', skill: 'スキル', connector: 'コネクタ' },
+  },
+  zh: {
+    modes: '默认 编程 文档 数据 调研 设计',
+    title: '需要您自己关闭的项目', close: '关闭', check: '检查是否已移除', checking: '检查中…', still: '仍然存在。',
+    open: '打开设置', off: '停用', remove: '移除', confirm: '确认', working: '处理中…',
+    failed: '失败', notRun: '无法运行 /%s。请在输入框中直接输入。', type: '请在输入框中输入 /%s。',
+    kinds: { plugin: '插件', mcp: 'MCP', skill: '技能', connector: '连接器' },
+  },
+  'zh-tw': {
+    modes: '預設 程式 文件 資料 研究 設計',
+    title: '需要您自行關閉的項目', close: '關閉', check: '檢查是否已移除', checking: '檢查中…', still: '仍然存在。',
+    open: '開啟設定', off: '停用', remove: '移除', confirm: '確認', working: '處理中…',
+    failed: '失敗', notRun: '無法執行 /%s。請在輸入框中直接輸入。', type: '請在輸入框中輸入 /%s。',
+    kinds: { plugin: '外掛程式', mcp: 'MCP', skill: '技能', connector: '連接器' },
+  },
+  es: {
+    modes: 'General Código Documentos Datos Investigación Diseño',
+    title: 'Desactívalos tú mismo', close: 'Cerrar', check: 'Comprobar', checking: 'Comprobando…', still: 'Sigue ahí.',
+    open: 'Abrir ajustes', off: 'Desactivar', remove: 'Quitar', confirm: 'Confirmar', working: 'Procesando…',
+    failed: 'Error', notRun: 'No se pudo ejecutar /%s. Escríbelo en el cuadro de texto.', type: 'Escribe /%s en el cuadro de texto.',
+    kinds: { plugin: 'Plugin', mcp: 'MCP', skill: 'Skill', connector: 'Conector' },
+  },
+  fr: {
+    modes: 'Standard Code Documents Données Recherche Design',
+    title: 'À désactiver vous-même', close: 'Fermer', check: 'Vérifier', checking: 'Vérification…', still: 'Toujours présent.',
+    open: 'Ouvrir les réglages', off: 'Désactiver', remove: 'Retirer', confirm: 'Confirmer', working: 'En cours…',
+    failed: 'Échec', notRun: 'Impossible de lancer /%s. Saisissez-le dans la zone de texte.', type: 'Saisissez /%s dans la zone de texte.',
+    kinds: { plugin: 'Plugin', mcp: 'MCP', skill: 'Skill', connector: 'Connecteur' },
+  },
+  de: {
+    modes: 'Standard Code Dokumente Daten Recherche Design',
+    title: 'Bitte selbst ausschalten', close: 'Schließen', check: 'Entfernung prüfen', checking: 'Wird geprüft…', still: 'Noch vorhanden.',
+    open: 'Einstellungen öffnen', off: 'Ausschalten', remove: 'Entfernen', confirm: 'Bestätigen', working: 'Läuft…',
+    failed: 'Fehlgeschlagen', notRun: '/%s konnte nicht gestartet werden. Bitte ins Eingabefeld tippen.', type: 'Bitte /%s ins Eingabefeld tippen.',
+    kinds: { plugin: 'Plugin', mcp: 'MCP', skill: 'Skill', connector: 'Konnektor' },
+  },
+  pt: {
+    modes: 'Padrão Código Documentos Dados Pesquisa Design',
+    title: 'Desative estes itens você mesmo', close: 'Fechar', check: 'Verificar remoção', checking: 'Verificando…', still: 'Ainda está lá.',
+    open: 'Abrir configurações', off: 'Desativar', remove: 'Remover', confirm: 'Confirmar', working: 'Processando…',
+    failed: 'Falhou', notRun: 'Não foi possível executar /%s. Digite na caixa de texto.', type: 'Digite /%s na caixa de texto.',
+    kinds: { plugin: 'Plugin', mcp: 'MCP', skill: 'Skill', connector: 'Conector' },
+  },
+  ru: {
+    modes: 'Обычный Код Документы Данные Поиск Дизайн',
+    title: 'Отключите это сами', close: 'Закрыть', check: 'Проверить удаление', checking: 'Проверка…', still: 'Всё ещё на месте.',
+    open: 'Открыть настройки', off: 'Отключить', remove: 'Удалить', confirm: 'Подтвердить', working: 'Выполняется…',
+    failed: 'Ошибка', notRun: 'Не удалось выполнить /%s. Введите команду в поле ввода.', type: 'Введите /%s в поле ввода.',
+    kinds: { plugin: 'Плагин', mcp: 'MCP', skill: 'Навык', connector: 'Коннектор' },
+  },
+  vi: {
+    modes: 'Mặc_định Lập_trình Tài_liệu Dữ_liệu Nghiên_cứu Thiết_kế',
+    title: 'Các mục bạn cần tự tắt', close: 'Đóng', check: 'Kiểm tra đã gỡ', checking: 'Đang kiểm tra…', still: 'Vẫn còn.',
+    open: 'Mở cài đặt', off: 'Tắt', remove: 'Gỡ bỏ', confirm: 'Xác nhận', working: 'Đang xử lý…',
+    failed: 'Thất bại', notRun: 'Không chạy được /%s. Hãy gõ vào ô nhập.', type: 'Hãy gõ /%s vào ô nhập.',
+    kinds: { plugin: 'Plugin', mcp: 'MCP', skill: 'Kỹ năng', connector: 'Trình kết nối' },
+  },
+  id: {
+    modes: 'Standar Kode Dokumen Data Riset Desain',
+    title: 'Matikan sendiri item ini', close: 'Tutup', check: 'Periksa penghapusan', checking: 'Memeriksa…', still: 'Masih ada.',
+    open: 'Buka setelan', off: 'Matikan', remove: 'Hapus', confirm: 'Konfirmasi', working: 'Memproses…',
+    failed: 'Gagal', notRun: 'Tidak dapat menjalankan /%s. Ketik di kotak input.', type: 'Ketik /%s di kotak input.',
+    kinds: { plugin: 'Plugin', mcp: 'MCP', skill: 'Skill', connector: 'Konektor' },
+  },
 }
 
-// '' when the text says nothing about the language: a slash command, a tag, a number.
-function languageOf(text: string): Lang | '' {
+const SCRIPTS: [string, RegExp][] = [
+  ['ko', /[가-힣]/], ['ja', /[\u3040-\u30ff]/], ['zh', /[\u4e00-\u9fff]/], ['ru', /[\u0400-\u04ff]/],
+]
+
+// '' when the text says nothing about the language: a slash command, Latin letters, a number.
+export function languageOf(text: string): string {
   const words = text.replace(/<([\w-]+)[^>]*>[\s\S]*?<\/\1>/g, ' ').replace(/```[\s\S]*?```/g, ' ').trim()
   if (!words || words.startsWith('/')) return ''
-  if (/[가-힣]/.test(words)) return 'ko'
-  return /[A-Za-z]{2}/.test(words) ? 'en' : ''
+  return SCRIPTS.find(([, letters]) => letters.test(words))?.[0] ?? ''
 }
 
-// the language of the first message of the session; '' until one says
+// ko-KR, ko_KR.UTF-8 -> ko; zh-Hant-TW -> zh-tw; '' when it is no language code
+export function tagOf(code: unknown): string {
+  const text = String(code ?? '').trim().toLowerCase().replace(/_/g, '-')
+  const main = /^([a-z]{2,3})(?=$|[-.@])/.exec(text)?.[1] ?? ''
+  return main === 'zh' && /-(tw|hk|mo|hant)\b/.test(text) ? 'zh-tw' : main
+}
+
+// the language everything is drawn in; '' until something says (then English)
 const lang = atom({ plugin: 'workbench-modebar', key: 'lang' } as const, '')
 // the language the descriptions were last rewritten in, so that happens once
 const written = atom({ plugin: 'workbench-modebar', key: 'written' } as const, '')
 
-const tr = async ($: any) => TEXT[((await read($, lang)) || 'ko') as Lang]
+const textOf = (tag: string) => TEXT[tag] ?? TEXT.en
+const tr = async ($: any) => textOf(await read($, lang))
 
 const active = atom({ plugin: 'workbench-modebar', key: 'mode' } as const, 'default')
 
@@ -88,6 +167,31 @@ async function configDir($: any) {
   return (await $.env.get('CLAUDE_CONFIG_DIR')) ?? `${home}/.claude`
 }
 
+// Where workbench's skills are: the config folder after install.py, else the folder of the installed plugin.
+async function workbenchDir($: any): Promise<string> {
+  const dir = await configDir($)
+  try {
+    const data = JSON.parse(String(await $.fs.read(`${dir}/plugins/installed_plugins.json`)))
+    for (const [id, installs] of Object.entries(data.plugins ?? {}))
+      if (id.startsWith('workbench@')) {
+        const path = (installs as any[])?.find(i => typeof i?.installPath === 'string')?.installPath
+        if (path) return path
+      }
+  } catch {
+    // not installed as a plugin
+  }
+  return dir
+}
+
+// A plugin's commands carry its name; install.py's do not.
+async function runCommand($: any, command: string) {
+  try {
+    await $.command.run({ command })
+  } catch {
+    await $.command.run({ command: `workbench:${command}` })
+  }
+}
+
 // Reads <config>/workbench-state/default-remaining.json. The content is data only.
 async function loadItems($: any) {
   const dir = await configDir($)
@@ -96,7 +200,7 @@ async function loadItems($: any) {
     const text = String(await $.fs.read(`${dir}/workbench-state/default-remaining.json`))
     const data = JSON.parse(text.replace(/^\uFEFF/, ''))
     items = (data.items as any[]).filter(
-      i => i && typeof i.id === 'string' && typeof i.name === 'string' && Object.hasOwn(TEXT.ko.kinds, i.kind),
+      i => i && typeof i.id === 'string' && typeof i.name === 'string' && Object.hasOwn(TEXT.en.kinds, i.kind),
     )
   } catch {
     // no file, or not the expected JSON
@@ -127,8 +231,8 @@ async function runCli($: any, key: string, args: string[]) {
   let problem = ''
   try {
     const python = (await $.env.get('OS')) === 'Windows_NT' ? 'python' : 'python3'
-    const script = `${await configDir($)}/skills/mode-default/mode_backup.py`
-    const result = await $.process.run([python, script, ...args, '--lang', (await read($, lang)) || 'ko', ...(await connectorArgs($))], {
+    const script = `${await workbenchDir($)}/skills/mode-default/mode_backup.py`
+    const result = await $.process.run([python, script, ...args, '--lang', (await read($, lang)) || 'en', ...(await connectorArgs($))], {
       timeoutMs: 180000,
       env: { PYTHONUTF8: '1' },
     })
@@ -157,22 +261,26 @@ async function runCli($: any, key: string, args: string[]) {
   }))
 }
 
-// Sets the language from the session's first message, then has descriptions in the other one rewritten.
+// The language: what workbench stored (workbench-state/lang.json, written at session start), else the system's, else English.
+// Descriptions written in another language are then written again.
 async function syncLanguage($: any) {
-  if (!(await read($, lang))) {
+  let found = ''
+  try {
+    found = tagOf(JSON.parse(String(await $.fs.read(`${await configDir($)}/workbench-state/lang.json`)).replace(/^\uFEFF/, '')).lang)
+  } catch {
+    // not stored yet
+  }
+  if (!found && !(await read($, lang))) {
     try {
-      const rows = await $.session.messages()
-      const found = Array.isArray(rows)
-        ? rows.filter((m: any) => m.role === 'user').map((m: any) => languageOf(String(m.text))).find(Boolean)
-        : undefined
-      if (found) await update($, lang, () => found)
+      found = tagOf(Intl.DateTimeFormat().resolvedOptions().locale)
     } catch {
-      // no transcript to read yet
+      // no locale to ask
     }
   }
-  const now = await read($, lang)
+  if (found) await update($, lang, () => found)
+  const now = (await read($, lang)) || 'en'
   const items = (await read($, panel)).items
-  if (!now || !items.length || (await read($, written)) === now) return
+  if (!items.length || (await read($, written)) === now) return
   const korean = items.some(i => /[가-힣]/.test(i.description ?? ''))
   await update($, written, () => now)
   if (korean !== (now === 'ko')) await runCli($, '', ['scan-remaining'])
@@ -201,8 +309,9 @@ export const register: Register = on => {
   })
 
   on('prompt.submit', async ($, e, next) => {
-    const found = e.command ? '' : languageOf(String(e.text))
-    if (found && !(await read($, lang))) await update($, lang, () => found)
+    // only a fallback: the router stores the language of the first message, turn.complete reads it
+    const found = e.command || (await read($, lang)) ? '' : languageOf(String(e.text))
+    if (found) await update($, lang, () => found)
     return next(e)
   })
 
@@ -213,7 +322,7 @@ export const register: Register = on => {
 
   // A typed /mode-default or /기본 brings a closed panel back.
   on('command.run', async ($, e, next) => {
-    if (e.command === 'mode-default' || e.command === '기본') await reopen($)
+    if (['mode-default', 'workbench:mode-default', '기본'].includes(e.command)) await reopen($)
     return next(e)
   })
 
@@ -221,7 +330,8 @@ export const register: Register = on => {
     if (e.props.hasSurvey) return next(e)
     const mode = await read($, active)
     const view = await read($, panel)
-    const t = TEXT[((await read($, lang)) || 'ko') as Lang]
+    const t = textOf(await read($, lang))
+    const names = t.modes.split(' ').map((w: string) => w.replace(/_/g, ' '))
     const columns: number = e.props.bodyColumns ?? 0
     const { Box, Button, Text, Link, Svg } = $.ui.resolve(e) as any
 
@@ -231,10 +341,10 @@ export const register: Register = on => {
       await update($, active, () => id)
       if (id === 'default') await reopen($)
       try {
-        await $.command.run({ command: skill })
+        await runCommand($, skill)
       } catch {
         await update($, active, () => before)
-        $.ui.toast(t.notRun(skill))
+        $.ui.toast(t.notRun.replace('%s', skill))
       }
     }
 
@@ -267,7 +377,7 @@ export const register: Register = on => {
                 try {
                   await $.command.run({ command })
                 } catch {
-                  $.ui.toast(t.type(command))
+                  $.ui.toast(t.type.replace('%s', command))
                 }
               }}
             />
@@ -306,28 +416,31 @@ export const register: Register = on => {
     const bar = (
       <Box flexDirection="row" alignItems="center" gap="sm" width="100%">
         <Box flexDirection="row" alignItems="center" flexShrink={0} borderStyle="round" borderColor={CLEAR} backgroundColor={TRACK} {...groupSize}>
-          {MODES.map(([id, label, skill, color, shapes]) => {
+          {MODES.map(([id, english, skill, color, shapes], n) => {
             const lit = id === mode
+            const label = names[n] ?? english
             // the terminal draws its own buttons
             if (e.surface === 'terminal')
               return <Button key={id} label={label} variant={lit ? 'primary' : undefined} onPress={() => press(id, skill)} />
+            // The icon stands beside the button: some versions refuse anything but text inside one.
             return (
-              <Box key={`cell:${id}`} flexDirection="column" alignItems="stretch" flexGrow={1} flexShrink={1} minWidth={11}>
+              <Box
+                key={`cell:${id}`}
+                flexDirection="row"
+                alignItems="center"
+                justifyContent="center"
+                gap="xs"
+                flexGrow={1}
+                flexShrink={1}
+                minWidth={11}
+                paddingX={1}
+                borderStyle="round"
+                borderColor={CLEAR}
+                backgroundColor={lit ? SELECTED : undefined}
+              >
+                <Svg source={icon(shapes, color, lit)} alt={lit ? `${label} ✓` : label} width={16} height={16} />
                 <Button key={id} plain label={label} onPress={() => press(id, skill)}>
-                  <Box
-                    flexDirection="row"
-                    alignItems="center"
-                    justifyContent="center"
-                    gap="xs"
-                    width="100%"
-                    paddingX={1}
-                    borderStyle="round"
-                    borderColor={CLEAR}
-                    backgroundColor={lit ? SELECTED : undefined}
-                  >
-                    <Svg source={icon(shapes, color, lit)} alt={lit ? `${label} (current)` : label} width={16} height={16} />
-                    <Text weight={lit ? 'semibold' : 'regular'} dimColor={!lit} wrap="truncate-end">{label}</Text>
-                  </Box>
+                  <Text weight={lit ? 'semibold' : 'regular'} dimColor={!lit} wrap="truncate-end">{label}</Text>
                 </Button>
               </Box>
             )

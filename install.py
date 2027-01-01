@@ -34,10 +34,11 @@ HOOKS = ["workbench_guard.py", "workbench_trim_tests.py",
          "workbench_scope.py", "workbench_session.py", "workbench_math.py", "workbench_fast_check.py",
          "workbench_state.py", "workbench_edit_guard.py", "workbench_orchestrate_guard.py", "workbench_router.py",
          "workbench_dispatch.py", "workbench_index.py", "workbench_modes.py",
-         "workbench_ownership.py"]
+         "workbench_ownership.py", "workbench_originals.py", "workbench_flow.py", "workbench_mcp_trim.py",
+         "workbench_usage.py", "workbench_notes.py", "workbench_brain.py", "workbench_lang.py"]
 # one process per event: the dispatcher runs these sub-hooks in order (they stay installed; it imports them)
-DISPATCH = {"pre-bash": [HOOKS[0], HOOKS[1]], "pre-edit": [HOOKS[12], HOOKS[13]],
-            "user-prompt": [HOOKS[6], HOOKS[7], HOOKS[14]], "session-start": [HOOKS[8], HOOKS[3]]}
+DISPATCH = {"pre-bash": [HOOKS[0], HOOKS[19], HOOKS[1]], "pre-edit": [HOOKS[12], HOOKS[19], HOOKS[13], HOOKS[23]], "post-bash": [HOOKS[19]],
+            "user-prompt": [HOOKS[6], HOOKS[7], HOOKS[19], HOOKS[14], HOOKS[24], HOOKS[22]], "stop": [HOOKS[24]], "session-start": [HOOKS[8], HOOKS[24], HOOKS[3]]}
 D = HOOKS[15] + ":"
 # (event, matcher on macOS/Linux, matcher on Windows, file); None = no matcher
 EVENTS = [("PreToolUse", "Bash", "Bash|PowerShell", D + "pre-bash"),
@@ -47,6 +48,12 @@ EVENTS = [("PreToolUse", "Bash", "Bash|PowerShell", D + "pre-bash"),
           # coach mode and, after a compaction, the pitfalls; its rules stay silent because CLAUDE.md already has them
           ("SessionStart", "startup|clear|compact", "startup|clear|compact", D + "session-start"),
           ("PostToolUse", "Edit|Write|MultiEdit", "Edit|Write|MultiEdit", HOOKS[10]),
+          # reports an original data file that a command changed; silent outside data, document, research and design work
+          ("PostToolUse", "Bash", "Bash|PowerShell", D + "post-bash"),
+          # writes long connector results in a shorter form with every value kept
+          ("PostToolUse", "mcp__.*", "mcp__.*", HOOKS[21]),
+          # second brain: adds the finished turn to the day's log; prints nothing
+          ("Stop", None, None, D + "stop"),
           # edit guard (silent unless a lock or scope is set) and beginner autopilot (denies an unplanned risky edit once)
           ("PreToolUse", "Edit|Write|MultiEdit|NotebookEdit", "Edit|Write|MultiEdit|NotebookEdit", D + "pre-edit")]
 STOP = ("Stop", None, None, HOOKS[4])
@@ -54,16 +61,25 @@ STOP = ("Stop", None, None, HOOKS[4])
 TEAM_SOURCE = Path(__file__).resolve().parent / "templates" / "basic" / ".claude"
 TEAM = (["agents/%s.md" % n for n in ("chief-orchestrator", "scout", "architect", "implementer", "debugger",
                                        "reviewer", "web-reader", "guide")]
-        + ["skills/%s/SKILL.md" % n for n in ("orchestrate", "start", "safe-ask", "handoff", "kit-init", "hf-models", "fix", "check", "idea")]
-        + ["skills/start/scan.py"])
+        + ["skills/%s/SKILL.md" % n for n in ("orchestrate", "start", "safe-ask", "handoff", "kit-init", "hf-models", "fix", "check", "idea", "toggle")]
+        + ["skills/start/scan.py", "skills/toggle/toggle.py"])
 # --modes: work-mode switches
 MODES = (["skills/%s/SKILL.md" % n for n in ("coding", "document", "research", "data", "design", "mode-reset",
                                           "기본", "mode-default", "코딩", "문서", "데이터", "리서치", "디자인", "mode-pick")]
-         + ["skills/mode-pick/%s" % n for n in ("PICK.md", "pick.py", "taxonomy.json", "tool_matcher.py", "trusted_registry.json", "auth_check.py")]
+         + ["skills/mode-pick/%s" % n for n in ("PICK.md", "PICK_FULL.md", "pick.py", "fast_switch.py", "switches.json", "taxonomy.json", "tool_matcher.py", "trusted_registry.json", "auth_check.py")]
          + ["skills/mode-default/mode_backup.py", "skills/mode-default/SWITCH.md", "skills/mode-default/catalog.json",
-            "skills/mode-default/catalog_render.py", "skills/coding/code_map.py",
+            "skills/mode-default/catalog_render.py", "skills/coding/code_map.py", "skills/coding/diff_audit.py",
             "skills/document/doc_lint.py", "skills/research/research_ledger.py", "skills/data/data_profile.py",
             "skills/design/design_lint.py"])
+LIBRARY = "library/"  # --modes: playbooks and the word-for-word upstream texts, installed as ~/.claude/workbench-library/
+
+
+def library_files():
+    """Manifest keys of every file in setup/library."""
+    return ["library/" + p.relative_to(SOURCE / "library").as_posix() for p in sorted((SOURCE / "library").rglob("*"))
+            if p.is_file() and "__pycache__" not in p.parts]
+
+
 RETIRED_TEAM = ["agents/searcher.md", "skills/team/SKILL.md"]  # replaced by scout and orchestrate
 # /mode-undo was dropped (Default restores the baseline); its engine files now live in mode-default
 RETIRED = RETIRED_TEAM + ["skills/mode-undo/%s" % n for n in ("SKILL.md", "mode_backup.py", "SWITCH.md", "catalog.json",
@@ -108,7 +124,20 @@ def installed_path(root, key):
         if parts[0] == "skills" and not os.path.lexists(root / "skills" / parts[1]) and (root / "skills-off" / parts[1]).is_dir():
             return root.joinpath("skills-off", *parts[1:])
         return root / key
+    if key.startswith(LIBRARY) and ".." not in key.split("/"):
+        return root / "workbench-library" / key[len(LIBRARY):]
     return root / "hooks" / key if key in HOOKS else None
+
+
+def remove_empty(path, top):
+    """Delete the now empty folders from path up to and including top."""
+    while path == top or top in path.parents:
+        if not path.is_dir() or any(path.iterdir()):
+            return
+        path.rmdir()
+        path = path.parent
+
+
 WINDOWS = os.name == "nt"
 
 
@@ -698,6 +727,10 @@ def check(root, settings, record, md):
                 problems.append("%s is missing" % key)
             elif digest(target) != digest(TEAM_SOURCE / key):
                 problems.append("%s differs from the repo" % key)
+        elif key.startswith(LIBRARY):
+            target, source = installed_path(root, key), SOURCE / key
+            if not target.exists() or not source.exists() or digest(target) != digest(source):
+                problems.append("%s is missing or differs from the repo" % key)
     problems += hook_problems(settings)
     for handler in record["hooks"]:
         if isinstance(handler, dict) and not has_hook(settings, handler):
@@ -732,7 +765,7 @@ def main(argv=None):
     ap.add_argument("--lean", action="store_true")
     ap.add_argument("--stop-gate", action="store_true")
     ap.add_argument("--agents", action="store_true",
-                    help="also install the orchestrator team (agents) and the /orchestrate, /start, /safe-ask, /handoff, /fix, /check, /idea skills")
+                    help="also install the orchestrator team (agents) and the /orchestrate, /start, /safe-ask, /handoff, /fix, /check, /idea, /toggle skills")
     ap.add_argument("--modes", action="store_true", help="also install the work-mode skills (/coding ... /mode-reset)")
     ap.add_argument("--lang", choices=["en", "ko"], default=None)
     ap.add_argument("--claude-dir", default=os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude")
@@ -795,7 +828,9 @@ def main(argv=None):
             path = installed_path(root, name)
             if path and path.exists() and digest(path) == sha:
                 path.unlink()
-                if "/skills/" in "/" + name and not any(path.parent.iterdir()):
+                if name.startswith(LIBRARY):
+                    remove_empty(path.parent, root / "workbench-library")
+                elif "/skills/" in "/" + name and not any(path.parent.iterdir()):
                     path.parent.rmdir()
         apply_moves(root, moves, folder)
         forget_parked(root)
@@ -839,16 +874,23 @@ def main(argv=None):
     files += [(key, TEAM_SOURCE / key) for key in TEAM if team]
     modes = args.modes or any(key in record["files"] for key in MODES)
     files += [(key, TEAM_SOURCE / key) for key in MODES if modes]
+    texts = [(key, SOURCE / key) for key in library_files()] if modes else []
+    files += texts
     for name, source in files:
         target = installed_path(root, name)
         if target.exists() and digest(target) != digest(source) and digest(target) != record["files"].get(name):
             raise SystemExit("%s exists and was not installed by this script; nothing was changed." % target)
         if not target.exists() or digest(target) != digest(source):
             copies.append((source, target))
-            changes.append("copy %s" % (name if "/" in name else "hooks/" + name))
-
+            if not name.startswith(LIBRARY):
+                changes.append("copy %s" % (name if "/" in name else "hooks/" + name))
+    fresh = sum(target.is_relative_to(root / "workbench-library") for _, target in copies)
+    if fresh:
+        changes.append("copy workbench-library (%d files)" % fresh)
 
     retired = [name for name in RETIRED if name in record["files"]]
+    known = {key for key, _ in texts}
+    retired += [name for name in record["files"] if texts and name.startswith(LIBRARY) and name not in known]
     changes += ["remove replaced %s" % name for name in retired]
 
     lang = args.lang
@@ -901,7 +943,9 @@ def main(argv=None):
         path = installed_path(root, name)
         if path.exists() and digest(path) == record["files"][name]:  # an edited copy stays the user's
             path.unlink()
-            if name.startswith("skills/") and not any(path.parent.iterdir()):
+            if name.startswith(LIBRARY):
+                remove_empty(path.parent, root / "workbench-library")
+            elif name.startswith("skills/") and not any(path.parent.iterdir()):
                 path.parent.rmdir()
         del record["files"][name]
     write(settings_path, json.dumps(settings, indent=2, ensure_ascii=False) + "\n")

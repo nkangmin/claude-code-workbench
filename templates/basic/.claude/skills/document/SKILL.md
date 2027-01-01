@@ -13,5 +13,6 @@ Local preset (built into `MB plan-mode`; a hint for the plan input):
 - Off: language servers, build, test, deploy and data-pipeline tools.
 - Agents: `implementer` on; `debugger`, `architect` go to `agents-off/` in the same plan.
 
-Helper: `python doc_lint.py PATH...` (this skill's folder; `--glossary`, `--max-chars`).
+Helper: `python doc_lint.py PATH...` (this skill's folder; `--glossary`, `--max-chars`, `--style` for stock phrases).
 Team: `scout` gathers terms and facts, `implementer` drafts long parts, `reviewer` checks claims against sources (opus for executive or legal text). Agent not installed: use `general-purpose` with an explicit model (haiku reads, sonnet writes, opus judges).
+Steps per kind of work: `python ../../library/playbook.py list document` (installed with install.py: `~/.claude/workbench-library/`).

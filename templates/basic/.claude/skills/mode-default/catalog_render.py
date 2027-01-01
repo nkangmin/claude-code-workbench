@@ -251,8 +251,8 @@ def _lookup(item, iid, catalog):
     return None
 
 
-def describe(item, catalog, lang="ko"):
-    lang = "en" if lang == "en" else "ko"
+def describe(item, catalog, lang="en"):
+    lang = "ko" if lang == "ko" else "en"
     iid = str(item.get("id", ""))
     name = str(item.get("name") or iid)
     entry = _lookup(item, iid, catalog or {})
@@ -307,8 +307,8 @@ def badges(item, lang):
     return out
 
 
-def render_cards(items, lang="ko", catalog=None):
-    lang = "en" if lang == "en" else "ko"
+def render_cards(items, lang="en", catalog=None):
+    lang = "ko" if lang == "ko" else "en"
     catalog = load_catalog() if catalog is None else catalog
     what, say, note_l = LINES[lang]
     out = []
@@ -402,8 +402,8 @@ def _chip(row, label, attrs, pressed):
         row, "true" if pressed else "false", "".join(' data-%s="%s"' % (k, e(v)) for k, v in attrs), e(label))
 
 
-def render_html(items, lang="ko", catalog=None, mode=None):
-    lang = "en" if lang == "en" else "ko"
+def render_html(items, lang="en", catalog=None, mode=None):
+    lang = "ko" if lang == "ko" else "en"
     catalog = load_catalog() if catalog is None else catalog
     what, say, note_l = LINES[lang]
     ui = UI[lang]
@@ -557,7 +557,7 @@ def mode_items(claude_dir, mode, lang):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Render the beginner catalog (live status by default).")
-    ap.add_argument("--lang", choices=("ko", "en"), default="ko")
+    ap.add_argument("--lang", help="ko, en or another language (English text); default: the stored language")
     ap.add_argument("--html", nargs="?", const="", default=None, metavar="OUT")
     ap.add_argument("--open", action="store_true")
     ap.add_argument("--claude-dir", default=os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude")
@@ -566,6 +566,7 @@ def main(argv=None):
     g.add_argument("--demo", action="store_true", help="every catalog entry with sample statuses")
     g.add_argument("--mode", choices=("coding", "document", "research", "data", "design"), help="preview the plan for switching to MODE")
     a = ap.parse_args(argv)
+    a.lang = _mb().chosen_lang(a.lang)[1]
     cdir = Path(os.path.expanduser(a.claude_dir))
     cat = load_catalog()
     active_mode = a.mode or None

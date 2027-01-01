@@ -24,8 +24,8 @@ MCP servers and untouched skill copies the modes added are removed; the user's o
    except `Claude Docs`, whatever its status (a signed-in connector that is switched off is still on the account), as
    `[{"id": ..., "name": ...}]` without a status, to a temp JSON file. Without that tool, write no file and never make up
    entries: the list then has no connectors, so say they were not checked.
-4. `MB reset-to-default --connectors-file <TEMP_JSON> --lang ko` (`--lang en` otherwise; no `--connectors-file` without
-   the file), then `MB verify` with the same `--lang`. In chat give only whether it succeeded, `failed`, `conflicts`
+4. `python3 ../mode-pick/fast_switch.py restore` shows the built-in skills and connectors again that a mode hid. Then
+   `MB reset-to-default --connectors-file <TEMP_JSON>` (no `--connectors-file` without the file), then `MB verify`. In chat give only whether it succeeded, `failed`, `conflicts`
    and `manual_only` (no Before -> After table or counts).
    Exit 1 = not finished: never call it a success. A conflict means the name is taken in the `-off` folder (the item stays
    on, the user decides which copy to keep) or the folder is a link. With `failed`: name what failed; if anything is
@@ -39,7 +39,7 @@ MCP servers and untouched skill copies the modes added are removed; the user's o
    - **Step 1: what was removed.** Every name in the `removed` lists of `verify`'s layers, in `parked`, in `plugins`
      (already-off ones too) and from `remove-item`, each once, with one short line in the user's language from the
      plugin's marketplace.json entry or the parked file's frontmatter in the `-off` folder (say what `CLAUDE.md` and each
-     setting are). One button, "확인 완료" ("Done"), always enabled; it switches the card to step 2.
+     setting are). One button, "Done" in the user's language, always enabled; it switches the card to step 2.
    - **Step 2: what you have to remove.** Only things that are not on this PC: the items still left that you cannot
      remove, and account plugins, skills and connectors: anything the user signed in to (Notion, Hugging Face, Google Drive)
      belongs here, also when the reset turned it off on this PC. Find account plugins with ListPlugins. Each row has name, description and a link to the page where it
@@ -48,4 +48,4 @@ MCP servers and untouched skill copies the modes added are removed; the user's o
    Local skills you can turn off yourself (`skills/synced/` too, with `"skillOverrides": {"<name>": "off"}` in
    `settings.json` after copying it to `backups/`) are not asked about: turn them off and list them in step 1. For
    synced ones the effect is not documented, so also keep them in step 2 and say a new session shows whether they are off.
-5. Follow steps 7 and 8 of `../mode-pick/PICK.md` (handoff notes, new session). Changes apply in a new session.
+5. Follow steps 7 and 8 of `../mode-pick/PICK_FULL.md` (handoff notes, new session). Changes apply in a new session.

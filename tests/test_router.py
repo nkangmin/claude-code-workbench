@@ -345,7 +345,7 @@ class Router(unittest.TestCase):
             self.assertIn("응", note)
         (self.config / "mode").write_text("document\n", encoding="utf-8")
         self.assertIn("/coding skill", self.fresh("이 함수 버그 고쳐 main.py"))
-        self.assertEqual(self.fresh("보고서 써줘"), "")  # already in that mode
+        self.assertNotIn(" skill", self.fresh("보고서 써줘"))  # already in that mode: only the Flow note
 
     def test_mode_nudge_once_per_session_and_mode(self):
         (self.config / "mode").write_text("coding\n", encoding="utf-8")

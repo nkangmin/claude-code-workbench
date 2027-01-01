@@ -14,6 +14,7 @@ Local preset (built into `MB plan-mode`; a hint for the plan input):
 - Off: data-pipeline, research-only and office-spreadsheet tools.
 - Agents: `implementer` on; `debugger`, `architect` go to `agents-off/` in the same plan.
 
-Helper: `python design_lint.py PATH...` (this skill's folder; `--json`) checks SVG syntax and viewBox, CSS, token JSON
+Helper: `python design_lint.py PATH...` (this skill's folder; `--json`, `--taste` for generic-looking patterns) checks SVG syntax and viewBox, CSS, token JSON
 and basic accessibility. It is not a full validator: also look at the result in a browser.
 Team: `scout` reads existing styles and tokens, `implementer` builds, `reviewer` checks accessibility and consistency. Agent not installed: use `general-purpose` with an explicit model (haiku reads, sonnet writes, opus judges).
+Steps per kind of work: `python ../../library/playbook.py list design` (installed with install.py: `~/.claude/workbench-library/`).

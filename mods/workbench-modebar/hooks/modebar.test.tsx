@@ -72,7 +72,7 @@ const ITEMS = [
 ]
 
 // Stands for the engine: the file, the CLI and the commands. Loads the panel once.
-async function setup($: any, on: any, reply = { exitCode: 0, stdout: '{"ok":true}' }, connected = ['gh']) {
+async function setup($: any, on: any, reply = { exitCode: 0, stdout: '{"ok":true}' }, connected = ['gh'], language = 'ko') {
   on('tool.call', () => {
     const out = JSON.stringify({ servers: connected.map(name => ({ id: 'u1', name, kind: 'connector', status: 'connected' })) })
     return { result: out, text: out } as never
@@ -80,6 +80,7 @@ async function setup($: any, on: any, reply = { exitCode: 0, stdout: '{"ok":true
   const world = { items: [...ITEMS], runs: [] as string[][], commands: [] as string[] }
   on('env.get', () => ({ value: '/cfg' }))
   on('fs.read', (_: any, e: any) => {
+    if (String(e.path).endsWith('lang.json')) return { value: JSON.stringify({ lang: language }) }
     if (!String(e.path).endsWith('default-remaining.json')) throw new Error('none')
     return { value: JSON.stringify({ version: 1, items: world.items }) }
   })
@@ -150,10 +151,9 @@ test('a check keeps a row that is still there and drops one that is gone', async
   await ui.unmount()
 })
 
-test('an English first message gives English text, a later Korean one does not change it', async ($, on) => {
+test('stored English gives English text, and a Korean message does not change it', async ($, on) => {
   on('prompt.submit', (_: any, e: any) => ({ text: e.text }) as never)
-  const world = await setup($, on)
-  await $.prompt.submit({ text: 'please tidy this up' } as never)
+  const world = await setup($, on, undefined, undefined, 'en')
   await $.prompt.submit({ text: '안녕' } as never)
   const ui = await $.ui.mount(DESKTOP)
   const drawn = await text(ui)
@@ -213,5 +213,33 @@ test('nothing is written beside the buttons: no task, sign-in notice or pending 
   const drawn = await text(ui)
   for (const s of ['Analysis', '로그인', '인증', '해제 대기']) expect(drawn.includes(s)).toBe(false)
   expect(toasts.length).toBe(0)
+  await ui.unmount()
+})
+
+test('the buttons speak the stored language, and English when there is no translation', async ($, on) => {
+  await state($, on, { 'lang.json': { lang: 'ja' } })
+  const ui = await $.ui.mount(DESKTOP)
+  for (const s of ['標準', 'コード', '文書', 'データ', '調査', 'デザイン']) expect(await text(ui)).toContain(s)
+  await ui.unmount()
+})
+
+test('a language without a translation gets English buttons', async ($, on) => {
+  await state($, on, { 'lang.json': { lang: 'sw' } })
+  const ui = await $.ui.mount(DESKTOP)
+  expect(await text(ui)).toContain('Coding')
+  await ui.unmount()
+})
+
+test('installed as a plugin, a press falls back to the command with the plugin name', async ($, on) => {
+  const ran: string[] = []
+  on('command.run', (_, e) => {
+    ran.push(e.command)
+    if (!e.command.startsWith('workbench:')) throw new Error('unknown command')
+    return { text: '' }
+  })
+  const ui = await $.ui.mount(DESKTOP)
+  await ui.press({ key: 'data' })
+  expect(ran).toEqual(['data', 'workbench:data'])
+  expect(lit(await ui.drawn())).toEqual(['Data'])
   await ui.unmount()
 })

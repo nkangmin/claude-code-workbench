@@ -37,11 +37,11 @@ python3 tools/doctor.py
 
 - 훅: 명령 가드, 읽기·Grep 상한, 테스트·빌드 출력 자르기, 반복 실패 넛지, 편집 가드, 편집 뒤 문법 검사, 컨텍스트 알림, 모호한 요청 확인, 압축 뒤 진행 파일 다시 넣기([hooks.json](../../setup/hooks/hooks.json)).
 - 규칙: 플러그인의 `CLAUDE.md`는 불러지지 않으므로 SessionStart 훅이 공통 규칙과 현재 작업 모드의 규칙을 넣는다.
-- 에이전트 8개([22](22-orchestrator.md)), 스킬 `/workbench:start`, `orchestrate`, `safe-ask`, `handoff`, `kit-init`, `hf-models`, `fix`, `check`, `idea`, 작업 모드 명령 `coding`, `document`, `research`, `data`, `mode-default`, `mode-reset`.
+- 에이전트 8개([22](22-orchestrator.md)), 스킬 `/workbench:start`, `orchestrate`, `safe-ask`, `handoff`, `kit-init`, `hf-models`, `fix`, `check`, `idea`, `toggle`, 작업 모드 명령 `coding`, `document`, `research`, `data`, `mode-default`, `mode-reset`.
 - deny 규칙과 설정은 플러그인이 더하지 못한다(`/start`가 `.env` 보호가 없거나 git이 이미 비밀 파일을 추적하면 알려 준다).
 - **플러그인과 `install.py` 중 하나만 쓴다.** 둘 다 쓰면 훅이 두 번 돈다.
 - Windows: 훅은 bash에서 `python3`, `python`, `py -3` 순으로 시도한다. Git Bash가 없으면 플러그인 훅이 돌지 않으니 `install.py`를 쓴다. 자르기 훅은 Bash 도구만 바꿔 쓰고 PowerShell은 바꾸지 않는다. Windows에서 직접 확인하지는 않았다.
-- 끄기: `WORKBENCH_DISABLED_HOOKS=guard,read,trim,nudge,context,scope,session,compact,fastcheck,editguard,orchestrate,router`(필요한 것만, `all`).
+- 끄기: `WORKBENCH_DISABLED_HOOKS=guard,read,trim,nudge,context,scope,session,compact,fastcheck,editguard,orchestrate,router,originals,mcptrim,usage,notes,brain`(필요한 것만, `all`).
 
 ## Windows
 - 같은 명령을 `python3` 대신 `py`로 실행한다.
@@ -99,10 +99,10 @@ python3 tools/doctor.py
 일부러 저장소에 넣지 않은 것: `~/.claude/CLAUDE.md`의 개인 줄, 테마·알림 설정, 로그인.
 
 ## 훅 끄기
-`WORKBENCH_DISABLED_HOOKS`에 `guard`, `read`, `context`, `trim`, `nudge`, `scope`, `session`, `compact`, `stop`, `fastcheck`, `editguard`, `orchestrate`, `router` 또는 `all`을 넣는다. 예: `settings.json`의 `env`나 셸에서 `WORKBENCH_DISABLED_HOOKS=nudge,stop`. 훅은 설치된 채로 아무것도 하지 않고 끝난다.
+`WORKBENCH_DISABLED_HOOKS`에 `guard`, `read`, `context`, `trim`, `nudge`, `scope`, `session`, `compact`, `stop`, `fastcheck`, `editguard`, `orchestrate`, `originals`, `mcptrim`, `usage`, `notes`, `brain`, `router` 또는 `all`을 넣는다. 예: `settings.json`의 `env`나 셸에서 `WORKBENCH_DISABLED_HOOKS=nudge,stop`. 훅은 설치된 채로 아무것도 하지 않고 끝난다.
 
 ## 이벤트당 프로세스 하나
-`workbench_dispatch.py <event>`(이벤트 `pre-bash`, `pre-edit`, `user-prompt`, `session-start`)는 그 이벤트의 훅을 파이썬 프로세스 하나로 실행한다: pre-bash 2→1, pre-edit 2→1, user-prompt 3→1, session-start 2→1. 한 훅의 오류가 다른 훅을 막지 않는다. 개별 훅 파일은 단독으로도 동작하고 `WORKBENCH_DISABLED_HOOKS`도 같다. 기존 항목과 디스패처 항목이 함께 돌면 훅이 두 번 실행되므로 `tools/doctor.py`가 경고한다. 압축 뒤 진행 파일은 신뢰한 프로젝트에만 넣는다. 기존 설치 위에 `install.py --apply`를 다시 실행하면 옛 훅 항목이 디스패처로 바뀌고, 수정하지 않은 `CLAUDE.md` 규칙 블록도 그 자리에서 갱신된다(`--lang`을 주지 않으면 언어 유지). 직접 고친 블록은 그대로 두고 안내만 한다. 알려진 한계: Bash로 쓰는 파일은 편집 훅을 우회하고, Claude가 직접 쓴 `PLAN.md`도 계획으로 인정된다([22](22-orchestrator.md)).
+`workbench_dispatch.py <event>`(이벤트 `pre-bash`, `pre-edit`, `post-bash`, `user-prompt`, `stop`, `session-start`)는 그 이벤트의 훅을 파이썬 프로세스 하나로 실행한다: pre-bash 2→1, pre-edit 2→1, user-prompt 3→1, session-start 2→1. 한 훅의 오류가 다른 훅을 막지 않는다. 개별 훅 파일은 단독으로도 동작하고 `WORKBENCH_DISABLED_HOOKS`도 같다. 기존 항목과 디스패처 항목이 함께 돌면 훅이 두 번 실행되므로 `tools/doctor.py`가 경고한다. 압축 뒤 진행 파일은 신뢰한 프로젝트에만 넣는다. 기존 설치 위에 `install.py --apply`를 다시 실행하면 옛 훅 항목이 디스패처로 바뀌고, 수정하지 않은 `CLAUDE.md` 규칙 블록도 그 자리에서 갱신된다(`--lang`을 주지 않으면 언어 유지). 직접 고친 블록은 그대로 두고 안내만 한다. 알려진 한계: Bash로 쓰는 파일은 편집 훅을 우회하고, Claude가 직접 쓴 `PLAN.md`도 계획으로 인정된다([22](22-orchestrator.md)).
 
 ## 일부러 넣지 않은 것
 - **샌드박스**(`sandbox.enabled`): Bash에 가장 강한 보호지만, 보통 도구를 막을 수 있고 Linux에서는 추가 패키지가 필요해 기본으로 켜지 않는다. [sandboxing 문서](https://code.claude.com/docs/en/sandboxing)와 [04](04-permissions-sandbox.md) 참고.

@@ -232,7 +232,7 @@ class Wiring(unittest.TestCase):
         with mock.patch.object(install, "WINDOWS", False):
             posix = install.commands(self.dir)
         args = [h["args"][1] for _, _, h in win if h["args"][0].endswith("workbench_dispatch.py")]
-        self.assertEqual(sorted(args), ["pre-bash", "pre-edit", "session-start", "user-prompt"])
+        self.assertEqual(sorted(args), ["post-bash", "pre-bash", "pre-edit", "session-start", "stop", "user-prompt"])
         lines = [h["command"] for _, _, h in posix if "workbench_dispatch.py" in h["command"]]
         self.assertEqual(sorted(c.rsplit(" ", 1)[1] for c in lines), sorted(args))
         self.assertTrue(all(c.startswith('python3 "') and c.split('"')[1].endswith("/hooks/workbench_dispatch.py")
@@ -241,8 +241,8 @@ class Wiring(unittest.TestCase):
             text = json.dumps(commands)
             for name in sum(install.DISPATCH.values(), []):
                 self.assertNotIn(name, text)
-        self.assertEqual(len(win), 7)
-        self.assertEqual(len(posix), 7)
+        self.assertEqual(len(win), 10)
+        self.assertEqual(len(posix), 10)
 
     def test_dispatcher_and_its_hooks_are_installed(self):
         run(self.dir, "--apply")
@@ -277,7 +277,7 @@ class Wiring(unittest.TestCase):
                     run(self.dir, "--apply")
                     after = handlers(self.settings())
                     self.assertFalse([h for h in after if h in old])
-                    self.assertEqual(sum("workbench_dispatch.py" in json.dumps(h) for h in after), 4)
+                    self.assertEqual(sum("workbench_dispatch.py" in json.dumps(h) for h in after), 6)
                     for groups in self.settings()["hooks"].values():
                         self.assertTrue(all(g["hooks"] for g in groups))
                     again = self.settings()

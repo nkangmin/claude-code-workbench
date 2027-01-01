@@ -1,4 +1,4 @@
-"""mode-pick/tool_matcher.py: four classes, badges, allow list, --out shape, and the 8 steps of PICK.md."""
+"""mode-pick/tool_matcher.py: four classes, badges, allow list, --out shape, and the 8 steps of PICK_FULL.md."""
 import json
 import subprocess
 import sys
@@ -180,9 +180,9 @@ class Matcher(unittest.TestCase):
         self.assertEqual((need["need"], need["agent"], need["model"], need["max_lines"], need["ttl_days"]),
                          (4 - result["candidates"], "web-reader", "haiku", 10, 7))
         self.assertTrue(need["cache_key"].startswith("pick-document-"))
-        text = (PICK / "PICK.md").read_text(encoding="utf-8")
-        for needed in ("MB cache-get", "MB cache-put", "감지된 언어: 한국어", "그대로 / 바꾸기 / 추가",
-                       "[로그인 필요|바로 사용 가능]"):
+        text = (PICK / "PICK_FULL.md").read_text(encoding="utf-8")
+        for needed in ("MB cache-get", "MB cache-put", "The language is known", "keep / change / add",
+                       "[sign-in needed|ready to use]"):
             self.assertIn(needed, text)
         self.assertNotIn("without asking", text)
 
@@ -423,12 +423,12 @@ class Discovery(unittest.TestCase):
 
 class PickSteps(unittest.TestCase):
     def test_eight_steps_in_order(self):
-        text = (PICK / "PICK.md").read_text(encoding="utf-8")
+        text = (PICK / "PICK_FULL.md").read_text(encoding="utf-8")
         headings = [line.split(".")[0] for line in text.splitlines() if line.startswith("### ")]
         self.assertEqual(headings, ["### %d" % n for n in range(1, 9)])
         self.assertLess(text.index("Apply this plan?"), text.index("PICK save MODE"))
         for needed in ("SESSION_NOTES.md", "auth_check.py", "claude auth login", "MB verify",
-                       "지금 새 세션을 열어주세요."):
+                       "open a new session now"):
             self.assertIn(needed, text)
 
 

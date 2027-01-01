@@ -22,7 +22,10 @@ ASK = [
     (r"\bgit\s+clean\b[^;&|]*\s(-[a-zA-Z]*f|--force\b)", "git clean -f"),
     (r"\bfind\b[^;&|]*\s-delete\b", "find -delete"),
     (r"\bfind\b[^;&|]*\s-exec(dir)?\s+rm\b", "find -exec rm"),
+    (r"\bfind\b[^;&]*\|\s*xargs(\s+-\S+(\s+(\d+|\{\}|%))?)*\s+(rm|unlink|shred)\b", "find -exec rm"),
+    (r"\bcrontab\b[^;&|]*\s-[a-z]*r\b", "removing scheduled jobs"),
     (r"\bgit\s+checkout\b[^;&|]*\s(--|\.)(\s|$)", "discarding uncommitted changes"),
+    (r"\bgit\s+checkout\s+(HEAD|[\w./-]*[~^])[\w~^]*\s+[^\s;&|-]", "discarding uncommitted changes"),
     (r"\bgit\s+restore\b(?![^;&|]*--staged)", "discarding uncommitted changes"),
     (r"\bgit\s+restore\b[^;&|]*\s(--worktree\b|-[a-zA-Z]*W)", "discarding uncommitted changes"),
     (r"\bgit\s+checkout\b[^;&|]*\s(-f|--force)(?=[\s;&|)]|$)", "discarding uncommitted changes"),
@@ -131,6 +134,14 @@ WHY = {
         "Removes every unused image, container and network on this computer.",
         "이 컴퓨터에서 쓰지 않는 이미지, 컨테이너, 네트워크가 모두 지워집니다.",
         "Show docker system df first.", "docker system df 로 먼저 보여 줘"),
+    "deleting docker volumes": (
+        "Deletes docker volumes; a database kept in one is lost.",
+        "도커 볼륨이 지워져, 그 안에 있던 DB 데이터가 사라집니다.",
+        "Show docker volume ls and what each volume holds first.", "docker volume ls 로 무엇이 들어 있는지 먼저 보여 줘"),
+    "removing scheduled jobs": (
+        "Deletes every scheduled job of this user, without a copy.",
+        "이 사용자의 예약 작업(cron)이 사본 없이 모두 지워집니다.",
+        "Save crontab -l to a file first.", "crontab -l 결과를 먼저 파일로 저장해 줘"),
     "deleting cloud resources": (
         "Deletes real cloud resources or repositories; their data may not come back.",
         "실제 클라우드 자원이나 저장소가 삭제되어 데이터를 되살리지 못할 수 있습니다.",
@@ -161,8 +172,14 @@ WHY = {
 def explain(reason):
     en, ko, ask, ask_ko = WHY.get(reason, ("This can be hard to undo.", "되돌리기 어려울 수 있습니다.",
                                            "Explain this command first.", "이 명령을 먼저 설명해 줘"))
-    return ('Workbench guard: %s. %s (%s) If unsure, choose No and ask Claude: "%s" '
-            '(잘 모르면 No를 누르고 "%s"라고 물어보세요.)' % (reason, en, ko, ask, ask_ko))
+    try:
+        from workbench_lang import current
+        korean = current() == "ko"
+    except Exception:  # a warning must come out in any case
+        korean = False
+    if korean:
+        return 'Workbench guard: %s. %s 잘 모르면 No를 누르고 "%s"라고 물어보세요.' % (reason, ko, ask_ko)
+    return 'Workbench guard: %s. %s If unsure, choose No and ask Claude: "%s"' % (reason, en, ask)
 
 
 # Commands that run text as code. If one appears anywhere, quoted text and
@@ -665,6 +682,12 @@ def secret_read(name, args):
 
 
 # {program: (options that take a value, subcommands that change what is live)}
+
+def verbs_run(args):
+    """True for `npm run NAME`, not for `npm publish` (which has its own reason)."""
+    return bool({"run", "run-script"} & set(args[:3]))
+
+
 DEPLOYS = {
     "fly": ("-a --app -c --config", "deploy"),
     "flyctl": ("-a --app -c --config", "deploy"),
@@ -800,6 +823,19 @@ def tool_reason(name, args):
         if positionals(args, "-H --host --context -c -l --log-level")[:2] == ["system", "prune"] and any(
                 a in ("--all", "--all=true") or re.match(r"-[a-z]*a[a-z]*$", a) for a in args):
             return "docker system prune -a"
+    if name in ("docker", "podman", "docker-compose"):
+        verbs = positionals(args, "-H --host --context -c -l --log-level -f --file -p --project-name --env-file --profile")
+        if verbs[:1] == ["volume"] and verbs[1:2] in (["rm"], ["remove"], ["prune"]):
+            return "deleting docker volumes"
+        if (verbs[:2] == ["compose", "down"] or (name == "docker-compose" and verbs[:1] == ["down"])) and any(
+                a == "--volumes" or re.match(r"-[a-z]*v[a-z]*$", a) for a in args):
+            return "deleting docker volumes"
+        if verbs[:2] == ["system", "prune"] and "--volumes" in args:
+            return "deleting docker volumes"
+    if name in ("npm", "pnpm", "yarn", "bun") and re.match(r"deploy([:_-]|$)", "".join(
+            positionals([a for a in args if a != "run" and a != "run-script"], "-w --workspace --prefix --filter -C --dir")[:1])):
+        if not dry_run(args) and verbs_run(args):
+            return "deploying"
     if name in ("npm", "pnpm", "yarn", "bun") and not dry_run(args):
         verbs = positionals(args, "-w --workspace --prefix --filter -C --dir --registry --userconfig")
         if verbs[:1] == ["workspace"]:

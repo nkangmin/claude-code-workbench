@@ -56,7 +56,7 @@ class EditGuard(unittest.TestCase):
         for tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
             reason = self.run_hook("a.py", tool=tool, WORKBENCH_READONLY="1")
             self.assertIn("read-only", reason)
-            self.assertIn("읽기 전용", reason)
+            self.assertIn("읽기 전용", self.run_hook("a.py", tool=tool, WORKBENCH_READONLY="1", WORKBENCH_LANG="ko"))
         self.assertIsNotNone(self.run_hook("a", raw=b"junk", WORKBENCH_READONLY="1"))
         for off in ("editguard", "all"):
             self.assertIsNone(self.run_hook("a.py", WORKBENCH_READONLY="1", WORKBENCH_DISABLED_HOOKS=off))

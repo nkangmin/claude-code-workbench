@@ -1,6 +1,6 @@
 ---
 name: safe-ask
-description: Use when a change request is broad or vague ("fix everything", "refactor this", "다 고쳐줘", "리팩토링해줘") and names no clear files or finish line. Confirms the scope before any edit.
+description: Use when a change request is broad or vague ("fix everything", "refactor this", in any language) and names no clear files or finish line. Confirms the scope before any edit.
 argument-hint: "[request]"
 ---
 Request: $ARGUMENTS

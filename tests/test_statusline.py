@@ -64,7 +64,11 @@ class StatusLineTest(Base):
     def test_warnings_fit_the_width_and_the_breadcrumb_gives_way(self):
         self.put(self.state / "default-remaining.json", {"items": [{}, {}]})
         self.put(self.state / "auth.json", {"loggedIn": True, "daysLeft": 3, "checkedAt": time.time()})
-        self.assertIn("· 해제 대기 2 · 인증 D-3", self.shown())
+        self.assertIn("· 2 to turn off · sign-in ends in 3d", self.shown())
+        self.put(self.state / "lang.json", {"lang": "ko"})
+        shown = self.shown()
+        self.assertIn("· 해제 대기 2 · 인증 D-3", shown)
+        self.assertIn("문서", shown)
         path = ["Data", "A very long category name", "A very long task"]
         full = line.cells(line.render("data", width=0))
         for width in (full, full + 20, full + 200):

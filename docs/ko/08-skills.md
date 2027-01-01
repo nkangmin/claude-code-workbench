@@ -35,6 +35,7 @@ argument-hint: "[round]"
 - Node가 없으면 SkillDB 플러그인은 찾기와 미리보기만 한다(전체 내용은 유료 키가 필요하고 운영자가 확인되지 않았다). 추천하지 않는다.
 
 **추천 스킬**
+- `/toggle`: 스킬, 플러그인, 커넥터를 이름으로 하나씩 켜고 끄기, 최근 30일 안 쓴 것 찾기, 되돌리기. "커넥터 꺼줘"처럼 말해도 된다. 커넥터는 이 컴퓨터의 클로드에게서 도구를 숨길 뿐이고, 계정 연결은 앱 화면에서만 끊을 수 있다([공식 문서](https://code.claude.com/docs/en/mcp#how-connectors-reach-claude-code)).
 - `/orchestrate`, `/start`, `/safe-ask`: 작업 크기 판단, 첫 안내, 범위 확인(이 키트).
 - `/handoff`: 인계 노트 쓰기(이 키트).
 - `/kit-init`: 확인한 명령으로 짧은 프로젝트 CLAUDE.md(이 키트).

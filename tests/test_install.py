@@ -181,9 +181,10 @@ class Installer(unittest.TestCase):
         hooks = read(self.dir / "settings.json")["hooks"]
         self.assertEqual(hooks["PostToolUseFailure"][0]["matcher"], "Bash")
         self.assertEqual(hooks["SessionStart"][0]["matcher"], "startup|clear|compact")
-        self.assertNotIn("Stop", hooks)
+        self.assertNotIn("workbench_stop.py", json.dumps(hooks))  # only the brain's silent log runs at Stop
         run(self.dir, "--apply", "--stop-gate")
         self.assertNotIn("matcher", read(self.dir / "settings.json")["hooks"]["Stop"][0])
+        self.assertIn("workbench_stop.py", json.dumps(read(self.dir / "settings.json")["hooks"]["Stop"]))
         run(self.dir, "--uninstall")
         self.assertEqual(read(self.dir / "settings.json"), self.original)
 

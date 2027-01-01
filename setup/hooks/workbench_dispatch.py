@@ -3,10 +3,12 @@
 
 Python starts once instead of two or three times. The hook files stay as they are and work alone; this file
 imports each one, gives it the same stdin JSON, captures what it prints and merges the answers:
-  pre-bash       guard, trim      an ask or deny from guard is final (trim does not run)
-  pre-edit       editguard, orchestrate   a deny is final
-  user-prompt    context, scope, router   additionalContext and systemMessage joined with newlines
-  session-start  session, compact (compact only when source is "compact")   plain text, joined
+  pre-bash       guard, originals, trim      an ask or deny from guard is final (trim does not run)
+  pre-edit       editguard, originals, orchestrate, notes   a deny is final
+  post-bash      originals
+  user-prompt    context, scope, originals, router, brain, usage   additionalContext and systemMessage joined with newlines
+  stop           brain (writes its log, prints nothing)
+  session-start  session, brain, compact (compact only when source is "compact")   plain text, joined
 Every hook runs in its own try block: an error or garbage output in one never silences the others. The hooks
 read WORKBENCH_DISABLED_HOOKS themselves, so a disabled name is skipped exactly as when run alone. Always exit 0.
 """
@@ -17,10 +19,14 @@ import os
 import sys
 
 GROUPS = {
-    "pre-bash": [("guard", "workbench_guard"), ("trim", "workbench_trim_tests")],
-    "pre-edit": [("editguard", "workbench_edit_guard"), ("orchestrate", "workbench_orchestrate_guard")],
-    "user-prompt": [("context", "workbench_context"), ("scope", "workbench_scope"), ("router", "workbench_router")],
-    "session-start": [("session", "workbench_session"), ("compact", "workbench_compact")],
+    "pre-bash": [("guard", "workbench_guard"), ("originals", "workbench_originals"), ("trim", "workbench_trim_tests")],
+    "pre-edit": [("editguard", "workbench_edit_guard"), ("originals", "workbench_originals"), ("orchestrate", "workbench_orchestrate_guard"),
+                 ("notes", "workbench_notes")],
+    "user-prompt": [("context", "workbench_context"), ("scope", "workbench_scope"), ("originals", "workbench_originals"), ("router", "workbench_router"),
+                    ("brain", "workbench_brain"), ("usage", "workbench_usage")],
+    "post-bash": [("originals", "workbench_originals")],
+    "stop": [("brain", "workbench_brain")],
+    "session-start": [("session", "workbench_session"), ("brain", "workbench_brain"), ("compact", "workbench_compact")],
 }
 FINAL = ("ask", "deny")
 

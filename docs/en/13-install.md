@@ -37,11 +37,11 @@ In a shell: `claude plugin marketplace add nkangmin/claude-code-workbench`, then
 
 - Hooks: command guard, read and Grep caps, shorter test and build output, repeated-failure nudge, edit guard, syntax check after edits, context note, vague-request check, progress file after compaction ([hooks.json](../../setup/hooks/hooks.json)).
 - Rules: a plugin's `CLAUDE.md` is not loaded, so a SessionStart hook adds the common rules and the block for the current work mode.
-- Eight agents ([22](22-orchestrator.md)) and the skills `/workbench:start`, `orchestrate`, `safe-ask`, `handoff`, `kit-init`, `hf-models`, `fix`, `check`, `idea`, plus the work-mode commands `coding`, `document`, `research`, `data`, `mode-default`, `mode-reset`.
+- Eight agents ([22](22-orchestrator.md)) and the skills `/workbench:start`, `orchestrate`, `safe-ask`, `handoff`, `kit-init`, `hf-models`, `fix`, `check`, `idea`, `toggle`, plus the work-mode commands `coding`, `document`, `research`, `data`, `mode-default`, `mode-reset`.
 - A plugin cannot add deny rules or settings (`/start` warns when `.env` is unprotected or git already tracks a secret file).
 - **Use either the plugin or `install.py`.** With both, hooks run twice.
 - Windows: hooks run in bash and try `python3`, `python`, `py -3`. Without Git Bash the plugin hooks do not run; use `install.py`. The trim hook rewrites only the Bash tool, not PowerShell. Not tried on a Windows machine.
-- Turn off with `WORKBENCH_DISABLED_HOOKS=guard,read,trim,nudge,context,scope,session,compact,fastcheck,editguard,orchestrate,router` (any of them, or `all`).
+- Turn off with `WORKBENCH_DISABLED_HOOKS=guard,read,trim,nudge,context,scope,session,compact,fastcheck,editguard,orchestrate,router,originals,mcptrim,usage,notes,brain` (any of them, or `all`).
 
 ## Windows
 - Run the same commands with `py` instead of `python3`.
@@ -98,10 +98,10 @@ Everything below is what the machine that wrote this kit uses; each step is opti
 Not in the repo on purpose: personal lines in `~/.claude/CLAUDE.md`, theme and notification settings, and sign-ins.
 
 ## Turning hooks off
-Set `WORKBENCH_DISABLED_HOOKS` to a list of `guard`, `read`, `context`, `trim`, `nudge`, `scope`, `session`, `compact`, `stop`, `fastcheck`, `editguard`, `orchestrate`, `router`, or `all`, for example in `settings.json` `env` or your shell: `WORKBENCH_DISABLED_HOOKS=nudge,stop`. The hook stays installed and exits without doing anything.
+Set `WORKBENCH_DISABLED_HOOKS` to a list of `guard`, `read`, `context`, `trim`, `nudge`, `scope`, `session`, `compact`, `stop`, `fastcheck`, `editguard`, `orchestrate`, `originals`, `mcptrim`, `usage`, `notes`, `brain`, `router`, or `all`, for example in `settings.json` `env` or your shell: `WORKBENCH_DISABLED_HOOKS=nudge,stop`. The hook stays installed and exits without doing anything.
 
 ## One process per event
-`workbench_dispatch.py <event>` (events `pre-bash`, `pre-edit`, `user-prompt`, `session-start`) runs the hooks of that event in one Python process: pre-bash 2 to 1, pre-edit 2 to 1, user-prompt 3 to 1, session-start 2 to 1. An error in one hook never silences the others. The individual hook files still work standalone, and `WORKBENCH_DISABLED_HOOKS` works the same. `tools/doctor.py` warns if both the legacy entries and the dispatcher entries run, since each hook would then run twice. The progress file after compaction is added only for trusted projects.  Re-running `install.py --apply` over an older install swaps the old hook entries for the dispatcher and updates an unedited rules block in `CLAUDE.md` in place (language kept unless `--lang` is passed); a hand-edited block is kept with a note. Known limits: Bash writes bypass the edit hooks, and a `PLAN.md` that Claude writes itself counts as a plan ([22](22-orchestrator.md)).
+`workbench_dispatch.py <event>` (events `pre-bash`, `pre-edit`, `post-bash`, `user-prompt`, `stop`, `session-start`) runs the hooks of that event in one Python process: pre-bash 2 to 1, pre-edit 2 to 1, user-prompt 3 to 1, session-start 2 to 1. An error in one hook never silences the others. The individual hook files still work standalone, and `WORKBENCH_DISABLED_HOOKS` works the same. `tools/doctor.py` warns if both the legacy entries and the dispatcher entries run, since each hook would then run twice. The progress file after compaction is added only for trusted projects.  Re-running `install.py --apply` over an older install swaps the old hook entries for the dispatcher and updates an unedited rules block in `CLAUDE.md` in place (language kept unless `--lang` is passed); a hand-edited block is kept with a note. Known limits: Bash writes bypass the edit hooks, and a `PLAN.md` that Claude writes itself counts as a plan ([22](22-orchestrator.md)).
 
 ## Not included on purpose
 - **Sandbox** (`sandbox.enabled`): the strongest protection for Bash, but off by default here because it can block normal tools and needs extra packages on Linux. See the [sandboxing docs](https://code.claude.com/docs/en/sandboxing).

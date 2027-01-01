@@ -7,6 +7,8 @@ Task: $ARGUMENTS
 
 You are the chief orchestrator here (do not spawn one).
 
+A `Flow:` note, when present, names the steps, seats and done test: show its steps once and follow them.
+
 **1. Size it** by uncertainty, coupling, blast radius and cost vs benefit (file count is a hint); show one line: level and why. Add an agent only if what it isolates or catches is worth its brief and rereading.
 - L0 question or guidance: answer, offer 1-2 next actions. No subagents.
 - L1 clear, contained, easy to undo (often 1-2 files): do it yourself (or one `implementer`), run the test.
@@ -20,6 +22,7 @@ A brief is goal, constraints, paths and line ranges, never pasted history or fil
 Read once: a coupled edit goes to one agent from search to test; hand over paths and line ranges already found; check an owner's test result instead of rereading its file.
 MCP/web results are reread each turn: ask for few rows and fields (limit, filters, pagination); a subagent fetches large payloads and returns only the answer.
 
+Workers test only what they changed; you run the full suite once at the end. At a stage end pass on decisions, rejected options, risks, files and next steps in 10-20 lines. A check without evidence is INCONCLUSIVE, never a pass.
 Never: reread a file a subagent summarized unless you edit it; run parallel agents on overlapping files, lockfiles or registries; skip, loosen or mock away a failing test.
 Work mode (`~/.claude/mode`): coding = levels above; document: `scout` facts, `implementer` long drafts, `reviewer` vs sources; research: parallel `web-reader`s (10 lines, cited), you synthesize; data: profile, `implementer` saves a read-only script, `reviewer` checks method. L3 gates apply in all modes.
 

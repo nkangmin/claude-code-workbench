@@ -15,7 +15,7 @@ MAX_AGE = 14 * 86400
 EVERY = 86400
 STAMP = "gc-stamp"
 # reads-*.json and its temporary file (read guard), context-* and rot-* (context hook)
-OWNED = re.compile(r"reads-[\w-]*\.(?:json|tmp)|(?:context|rot)-[\w-]+|(?:orch|router)-[\w-]+(?:\.json)?(?:\.lock)?|mode-plan\.json|tmp[a-z0-9_]{8}\.tmp")
+OWNED = re.compile(r"reads-[\w-]*\.(?:json|tmp)|(?:context|rot)-[\w-]+|(?:orch|router|usage|brain|brainlog)-[\w-]+(?:\.json)?(?:\.lock)?|mode-plan\.json|tmp[a-z0-9_]{8}\.tmp")
 
 
 TRIM_LOG = re.compile(r"workbench-(?:head|tail)?[0-9a-f]{16}\.log")  # workbench_trim_tests.log_path()

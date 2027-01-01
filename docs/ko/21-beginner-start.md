@@ -8,6 +8,9 @@ Claude Code와 Python 3, git이 필요하다. Windows는 [Git for Windows](https
 ```text
 /plugin install workbench@claude-code-workbench
 ```
+```text
+/plugin install workbench-modebar@claude-code-workbench
+```
 그다음 새 세션을 연다.
 
 ## 2. 첫 명령 (2분)

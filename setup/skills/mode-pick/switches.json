@@ -1,0 +1,34 @@
+{
+  "about": "Which built-in skills and connectors belong to which mode. Anything not listed here is left as it is.",
+  "checked": "2027-01-01",
+  "skills": {
+    "code-review": ["coding"], "simplify": ["coding"], "security-review": ["coding"], "init": ["coding"], "run": ["coding"],
+    "verify": ["coding"], "debug": ["coding"], "batch": ["coding"], "claude-api": ["coding"], "plugin-authoring": ["coding"],
+    "fewer-permission-prompts": ["coding"], "keybindings-help": [], "skill-creator": ["coding"], "mcp-builder": ["coding"],
+    "webapp-testing": ["coding", "design"], "dataviz": ["data", "document", "research", "design"],
+    "docx": ["document", "research"], "pptx": ["document", "design"], "pdf": ["document", "research", "data"],
+    "xlsx": ["data", "document"], "docs": ["document", "research"], "google-workspace": ["document", "data"],
+    "doc-coauthoring": ["document"], "internal-comms": ["document"], "deep-research": ["research"],
+    "artifact-emulator": ["design", "document"], "frontend-design": ["design", "coding"], "canvas-design": ["design"],
+    "theme-factory": ["design"], "brand-guidelines": ["design"], "algorithmic-art": ["design"], "slack-gif-creator": ["design"],
+    "web-artifacts-builder": ["design", "coding"], "morning": [], "import-memory": [], "iphone-widget-builder": ["design"],
+    "android-widget-builder": ["design"]
+  },
+  "connectors": {
+    "notion": ["document", "research"], "google_drive": ["document", "data", "research"], "google_docs": ["document", "research"],
+    "google_sheets": ["data", "document"], "claude_docs": ["document", "research"], "gmail": ["document"], "outlook": ["document"],
+    "calendar": ["document"], "slack": ["document"], "teams": ["document"], "microsoft_365": ["document", "data"],
+    "confluence": ["document", "research"], "docusign": ["document"], "gamma": ["document", "design"],
+    "figma": ["design", "coding"], "canva": ["design"], "adobe": ["design"], "miro": ["design"], "webflow": ["design"],
+    "github": ["coding"], "gitlab": ["coding"], "linear": ["coding"], "jira": ["coding"], "atlassian": ["coding", "document"],
+    "asana": ["coding", "document"], "sentry": ["coding"], "vercel": ["coding"], "netlify": ["coding"], "cloudflare": ["coding"],
+    "context7": ["coding"], "supabase": ["coding", "data"], "stripe": ["coding"], "postman": ["coding"],
+    "bigquery": ["data"], "snowflake": ["data"], "databricks": ["data"], "hex": ["data"], "airtable": ["data", "document"],
+    "amplitude": ["data"], "mixpanel": ["data"], "posthog": ["data", "coding"], "hugging_face": ["data", "coding", "research"],
+    "exa": ["research"], "tavily": ["research"], "firecrawl": ["research", "data"], "pubmed": ["research"],
+    "scholar": ["research"], "consensus": ["research"]
+  },
+  "never": ["ccd", "claude_browser", "chrome", "computer", "visualize", "memory", "workbench", "ide", "hearthbot", "scheduled",
+            "remote", "cowork", "plugin_", "artifact"],
+  "merged_plugins": ["ponytail", "caveman", "context-mode", "pstack", "impeccable", "playground"]
+}

@@ -2,10 +2,33 @@
 
 Versions follow the plugin version in `setup/.claude-plugin/plugin.json`. Dates are when the change was pushed.
 
-## Unreleased
+## 4.1.0 (2027-01-01)
 
+- **For everyone, in their language:** English is the default everywhere. The language is found once (Claude's `language` setting, the system language, then the first message) and stored; `workbench_lang.py set CODE` or a plain sentence changes it. Buttons and the removal panel speak twelve languages; questions come in English or Korean, and Claude translates them for other languages. Guard messages no longer mix Korean and English.
+- **Mode buttons as a plugin:** `workbench-modebar` is now in the marketplace. It finds the workbench when that is installed as a plugin, and its buttons run `/workbench:...` commands there.
+- **Mode buttons (fix):** on Claude Code 2.1.332 the buttons were not drawn, because a button there may hold only text. The icon now stands beside the button. `claude plugin test`: 16 of 16 failed before, 16 pass now.
+- **Six brain folders:** the Default mode has its own folder, which also holds what applies in every mode (before: `common`). A brain that already exists in Documents, a vault or a cloud folder is offered first.
+- **New README** for people who do not code; the former one is `docs/en/23-reference.md`.
+- **Second brain per mode:** the mode button asks once where to keep a folder of plain Markdown notes (Documents, a cloud folder, an Obsidian vault or any path). Each mode gets its own style, flows, memory and daily log; the mode's style and note titles are read at the start (at most 1.9 KB), a fitting note when a request matches it. The log is written by a Stop hook without the model. `workbench_brain.py`.
+- **`/toggle`:** turns single skills, plugins and connectors on or off by name, lists what was not used for 30 days, and undoes. Rules the user wrote are never removed; a connector is hidden from Claude, not disconnected. Team playbook: shapes, majority checks and a stop rule, adapted from revfactory/harness. Token effect: not measured.
+- **Library:** `setup/library` holds steps per kind of work for the five work modes and 857 files from 23 public skill projects, word for word with their licenses (`THIRD_PARTY_NOTICES.md`). `playbook.py` finds and shows one at a time. `tools/vendor_library.py` checks the copies.
+- **Playbooks:** `team`, `match` and `trust`; review, audit, edit and verify extended from oh-my-claudecode, ECC and wshobson/agents. The design audit verdict is computed by `setup/library/design-audit/verdict.py`.
+- **Flow:** `workbench_flow.py` reads a request and names size, team, steps and done test in one line per kind of work. Code for payments, sign-in or migrations is always L3.
+- **Originals guard:** data and office files that were there before the session cannot be changed, overwritten or deleted without your words; changes by scripts are reported and can be undone.
+- **Approval scope (fix):** a "yes" to one risky edit opened every other risky path in the session. It now covers only the risk that was asked about.
+- **Mode switch in two commands:** `fast_switch.py offer` and `apply` replace the eight steps; built-in skills and connectors that do not fit are hidden and come back with Default; at most 8 suggestions. The old steps are in `PICK_FULL.md`.
+- **Less text in the conversation:** `stash.py` keeps long output in a file; `workbench_mcp_trim.py` shortens connector JSON without losing a value.
+- **Token use:** `workbench_usage.py report` shows tokens by work mode, agent and day; `budget 500k` warns at 80% and 100%. Modes are recorded from now on, earlier work is listed as unrecorded.
+- **Session notes:** writing over `SESSION_NOTES.md` or `PROGRESS.md` keeps the version before in `.claude/session-notes/`.
+- **Checkers:** `diff_audit.py`, `data_profile.py --compare`, `doc_lint.py --style`, `design_lint.py --taste`.
+- **Rules inside the plugin:** the working rules ship in `setup/library/instructions.ko.md`; a short form is added at session start unless your `CLAUDE.md` already has them.
+- **Command guard:** also asks before `docker volume rm`, `docker compose down -v`, `find ... | xargs rm`, `crontab -r` and `npm run deploy`.
+- The orchestrator prompts grew by about 330 bytes each. Effect on tokens and pass rate: not measured (no `tools/eval_run.py` run).
+- `/check` also tries the change with a wrong input and a repeated action; `/fix` tests the user's suggested cause before using it and suggests a check for repeated mistakes.
 - Review fixes: a plugin with non-inline MCP servers, a repeated name or a marketplace without a recorded Anthropic GitHub source is never auto-applied; ownership lists are combined and `*`/`{a,b}` globs work; more key-like file names are hidden by diagnose.
-Plugin 4.0.0.
+
+## 4.0.0 (branch `control-upgrade`, not released on `main`)
+
 - **Discovery:** the picker also searches the plugin entries of every local marketplace (not their MCP servers or skills), up to 12 more, and takes free text. Lanes: `auto` (official, `./plugins/` folder, no login or secret found), `optin` (only if checked) and `manual` (other marketplaces: command shown, never run). Cards show trust and login badges; unknown connectors get a generic card. Web results are cached only with https URLs and bounded size.
 - **Local skills:** a mode switch parks skills that neither the mode nor the project calls for in `skills-off/` (not protected ones, `synced` or folders without `SKILL.md`); undo restores them.
 - **Plugin skill names:** English only, so Korean aliases no longer collide. They still come with `install.py --modes`.

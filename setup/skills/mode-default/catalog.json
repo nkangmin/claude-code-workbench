@@ -152,6 +152,28 @@
   ]
  },
  {
+  "id": "toggle",
+  "kind": "skill",
+  "icon_badge": "🎚️",
+  "icon_svg": "<svg viewBox=\"0 0 48 48\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"6\" y=\"14\" width=\"36\" height=\"20\" rx=\"10\"/><circle cx=\"32\" cy=\"24\" r=\"6\"/></svg>",
+  "color": "#2f9e9e",
+  "title_ko": "스킬과 커넥터 켜고 끄기",
+  "title_en": "Switch skills and connectors",
+  "summary_ko": "말 한마디로 스킬, 플러그인, 커넥터를 하나씩 켜고 꺼요.",
+  "summary_en": "Turns single skills, plugins and connectors on or off in plain words.",
+  "detail_ko": "이름을 말하면 끄고, 최근 30일 동안 안 쓴 것도 찾아 줘요. 지우지 않아서 언제든 되돌릴 수 있어요.",
+  "detail_en": "Turns off what you name and finds what was not used for 30 days. Nothing is deleted, so you can always go back.",
+  "example_ko": "안 쓰는 커넥터 꺼줘.",
+  "example_en": "Turn off the connectors I do not use.",
+  "modes": [
+   "coding",
+   "document",
+   "research",
+   "data",
+   "design"
+  ]
+ },
+ {
   "id": "safe-ask",
   "kind": "skill",
   "icon_badge": "🛡️",

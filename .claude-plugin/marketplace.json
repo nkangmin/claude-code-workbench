@@ -1,6 +1,6 @@
 {
   "name": "claude-code-workbench",
-  "description": "Hooks, agents and skills from claude-code-workbench. For the working rules and settings too, use install.py instead.",
+  "description": "Workbench: six work-mode buttons for Claude Code, with a second brain per mode, protected originals and risk warnings.",
   "owner": {
     "name": "nkangmin"
   },
@@ -9,6 +9,11 @@
       "name": "workbench",
       "source": "./setup",
       "description": "Beginner-safe, token-saving Claude Code setup: command guard, vague-request guard, read/grep caps, short test output, context notes; six work modes (default, coding, document, research, data, design) with /mode-pick, /mode-default, /design and design_lint.py; chief-orchestrator plus scout/architect/implementer/debugger/reviewer/web-reader/guide agents; /start, /orchestrate, /safe-ask, /handoff, /kit-init, /hf-models, /fix, /check and /idea skills."
+    },
+    {
+      "name": "workbench-modebar",
+      "source": "./mods/workbench-modebar",
+      "description": "The six buttons above the prompt, in your language. Install it together with workbench."
     }
   ]
 }

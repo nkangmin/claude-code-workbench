@@ -23,6 +23,8 @@ SESSION_NOTES.md를 써: 요청과 제약, 내린 결정, 바꾼 파일,
 ```
 새 세션에서: `SESSION_NOTES.md 읽고 다음 단계 진행해.` 이 저장소가 그렇게 관리된다([SESSION_NOTES.md](../maintainers/SESSION_NOTES.md)). [templates/basic](../../templates/basic)의 `/handoff` 스킬이 같은 일을 한다. 설치기의 compact 훅은 압축 뒤 프로젝트 루트의 `SESSION_NOTES.md`, `PLAN.md`, `PROGRESS.md` 끝부분을 다시 넣어 주므로, 한 세션 안에서도 같은 파일이 살아남는다([09](09-memory.md)).
 
+`SESSION_NOTES.md`를 편집 도구로 덮어쓰면 이전 판이 `.claude/session-notes/`에 날짜별로 남는다. `python3 setup/hooks/workbench_notes.py search 낱말`로 찾는다.
+
 **좋은 노트** 대화 기록이 아니라 이유가 붙은 결정. 확인한 것은 정확한 명령과 결과. 명시적인 "검증 안 함" 목록. 처음 보는 사람도 시작할 수 있는 다음 단계. 비밀 없음: 커밋된다.
 
 **한계** 노트는 세션이 알던 만큼만 좋다. 틀린 결론도 같이 넘어간다. 노트는 짧게 쓰고 일이 끝나면 지운다.

@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Read-only data profiler: data_profile.py PATH [--json] [--table NAME] [--delimiter D]."""
+"""Read-only data profiler: data_profile.py PATH [--json] [--table NAME] [--delimiter D].
+
+data_profile.py --compare SOURCE OUTPUT [--key COL[,COL]] [--sum COL[,COL]]   before and after a cleaning step:
+rows, blanks, duplicate rows and keys, exact sums, keys that vanished or appeared, and 5 rows to trace by eye
+(largest, smallest, one with a blank, two more). Exit 0 = nothing differs, 1 = differences to explain, 2 = bad input.
+"""
 import argparse
 import csv
 import hashlib
@@ -317,6 +322,122 @@ def profile_file(path, table=None, delimiter=None, limit=TEXT_COLS):
     return dict({"file": clean(path.name, width=60), "bytes": path.stat().st_size, "format": kind}, **result)
 
 
+class Rows:
+    """Takes the place of Profile for --compare: the same readers, but every row is kept."""
+
+    def __init__(self):
+        self.names, self.data, self.ragged, self.bad, self.rows = [], [], 0, 0, 0
+
+    def column(self, name):
+        if name not in self.names:
+            self.names.append(name)
+
+    def add(self, row):
+        for name in row:
+            self.column(name)
+        self.data.append(row)
+        self.rows += 1
+
+
+def read_rows(path, table=None, delimiter=None):
+    path = Path(path)
+    kind, rows = path.suffix.lower().lstrip("."), Rows()
+    if not path.is_file():
+        raise BadInput("not a file: %s" % path)
+    if kind in ("csv", "tsv"):
+        delimiter = {None: "\t" if kind == "tsv" else ",", "\\t": "\t"}.get(delimiter, delimiter)
+        if len(delimiter) != 1:
+            raise BadInput("--delimiter must be one character")
+        read_delimited(path, delimiter, rows)
+    elif kind in ("jsonl", "ndjson"):
+        read_jsonl(path, rows)
+    elif kind == "json":
+        read_json(path, rows)
+    else:
+        raise BadInput("--compare reads csv, tsv, jsonl, ndjson and json; export a table or sheet to csv first")
+    return rows
+
+
+def blank_cell(value):
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
+def money(value):
+    """Decimal from 1,234.50 or a plain number; None for anything else."""
+    if isinstance(value, str):
+        value = value.strip()
+        if re.fullmatch(r"[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?", value):
+            value = value.replace(",", "")
+    return to_number(value, True)
+
+
+def compare(source, output, keys=(), sums=()):
+    """(table rows, notes, differs) for two Rows objects. Values of secret-looking columns are masked."""
+    table, notes = [], []
+    for side, rows in (("source", source), ("output", output)):
+        for name in list(keys) + [s for s in sums if s not in keys]:
+            if name not in rows.names:
+                raise BadInput("no column %s in the %s; columns: %s" % (name, side, ", ".join(clean(n) for n in rows.names[:20])))
+
+    def line(what, left, right):
+        table.append((what, left, right, left == right))
+
+    line("rows", source.rows, output.rows)
+    shared = [n for n in source.names if n in output.names]
+    gone, new = [n for n in source.names if n not in shared], [n for n in output.names if n not in shared]
+    if gone or new:
+        notes.append("columns only in source: %s; only in output: %s" % (", ".join(map(clean, gone)) or "none", ", ".join(map(clean, new)) or "none"))
+    line("blank cells in shared columns", *(sum(blank_cell(r.get(n)) for r in rows.data for n in shared) for rows in (source, output)))
+    whole = lambda row: tuple(str(row.get(n)) for n in shared)
+    line("duplicate rows", *(rows.rows - len({whole(r) for r in rows.data}) for rows in (source, output)))
+    for name in shared:
+        counts = [sum(blank_cell(r.get(name)) for r in rows.data) for rows in (source, output)]
+        if counts[0] != counts[1]:
+            line("blank: " + clean(name), *counts)
+    key = lambda row: tuple(" ".join(str(row.get(k) if row.get(k) is not None else "").split()) for k in keys)
+    index = {}
+    if keys:
+        seen = [[key(r) for r in rows.data] for rows in (source, output)]
+        line("duplicate keys", *(len(s) - len(set(s)) for s in seen))
+        sets = [set(s) for s in seen]
+        masked = any(SECRET_NAME.search(k) for k in keys)
+        for what, diff in (("keys that vanished", sets[0] - sets[1]), ("keys that appeared", sets[1] - sets[0])):
+            if diff:
+                examples = "" if masked else ": " + "; ".join(clean("/".join(d)) for d in sorted(diff)[:5])
+                notes.append("%s: %d%s" % (what, len(diff), examples))
+        for row in output.data:
+            index.setdefault(key(row), row)
+    for name in sums:
+        numbers = [[money(r.get(name)) for r in rows.data] for rows in (source, output)]
+        line("sum: " + clean(name), *(fmt(sum((n for n in side if n is not None), Decimal(0))) for side in numbers))
+        odd = [sum(n is None and not blank_cell(r.get(name)) for n, r in zip(side, rows.data)) for side, rows in zip(numbers, (source, output))]
+        if any(odd):
+            notes.append("%s: cells that are not numbers and not in the sum: %d in source, %d in output" % (clean(name), *odd))
+    if source.ragged or output.ragged:
+        notes.append("rows with a wrong number of cells: %d in source, %d in output" % (source.ragged, output.ragged))
+    trace = []
+    if keys and source.data:
+        order = [(money(r.get(sums[0])), i) for i, r in enumerate(source.data) if money(r.get(sums[0])) is not None] if sums else []
+        chosen = [max(order)[1], min(order)[1]] if order else []
+        chosen += [i for i, r in enumerate(source.data) if any(blank_cell(r.get(n)) for n in shared)][:1]
+        chosen += [0, source.rows - 1, source.rows // 2, source.rows // 3, 2 * source.rows // 3]
+        for i in list(dict.fromkeys(chosen))[:5]:
+            row, twin = source.data[i], index.get(key(source.data[i]))
+            if twin is None:
+                trace.append("source row %d: no row with this key in the output" % (i + 1))
+                continue
+            changed = [n for n in shared if str(row.get(n)) != str(twin.get(n))]
+            trace.append("source row %d: %s" % (i + 1, "; ".join("%s %s -> %s" % (
+                clean(n), clean(row.get(n), bool(SECRET_NAME.search(n))), clean(twin.get(n), bool(SECRET_NAME.search(n)))) for n in changed[:6]) or "same"))
+    return table, notes, trace, any(not same for *_, same in table) or bool(notes)
+
+
+def compare_text(table, notes, trace):
+    out = ["| check | source | output | |", "| --- | --- | --- | --- |"]
+    out += ["| %s | %s | %s | %s |" % (what, a, b, "" if same else "differs") for what, a, b, same in table]
+    return "\n".join(out + ["note: " + n for n in notes] + trace)
+
+
 def render(result):
     lines = ["%s (%s, %d bytes)" % (result["file"], result["format"], result["bytes"])]
     if "tables" in result:
@@ -355,13 +476,28 @@ def render(result):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Read-only data profiler")
-    parser.add_argument("path")
+    parser.add_argument("path", nargs="?")
+    parser.add_argument("--compare", nargs=2, metavar=("SOURCE", "OUTPUT"))
+    parser.add_argument("--key", default="")
+    parser.add_argument("--sum", default="")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--table")
     parser.add_argument("--delimiter")
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if bool(args.path) == bool(args.compare):
+        parser.error("give a PATH, or --compare SOURCE OUTPUT")
+    if args.compare:
+        names = [[n.strip() for n in text.split(",") if n.strip()] for text in (args.key, args.sum)]
+        try:
+            table, notes, trace, differs = compare(*(read_rows(p, delimiter=args.delimiter) for p in args.compare), *names)
+        except (BadInput, OSError, ValueError, RecursionError, csv.Error) as error:
+            print("error: %s" % "".join(c if c.isprintable() else "?" for c in str(error))[:300], file=sys.stderr)
+            return 2
+        print(json.dumps({"checks": [dict(zip(("check", "source", "output", "same"), t)) for t in table], "notes": notes, "trace": trace},
+                         ensure_ascii=False) if args.json else compare_text(table, notes, trace))
+        return 1 if differs else 0
     try:
         result = profile_file(args.path, args.table, args.delimiter, JSON_COLS if args.json else TEXT_COLS)
     except (BadInput, OSError, ValueError, RecursionError, csv.Error, sqlite3.Error) as error:

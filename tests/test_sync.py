@@ -46,7 +46,7 @@ def files(base):
 
 
 # bytes with LF endings, and the installed rules in characters
-BYTE_BUDGETS = {"agents/chief-orchestrator.md": 3950, "skills/orchestrate/SKILL.md": 3900,
+BYTE_BUDGETS = {"agents/chief-orchestrator.md": 4450, "skills/orchestrate/SKILL.md": 4400,
                 "CLAUDE.en.md": 1700, "CLAUDE.ko.md": 1820}
 EN_BUDGET, KO_BUDGET = 2480, 1360
 
@@ -224,7 +224,7 @@ class RuleParity(unittest.TestCase):
             common = len("\n".join(self.read("CLAUDE.%s.md" % lang)) + "\n")
             for mode in ps.TOOLS:
                 # the helper path depends on where the repo is, so count a fixed, long one (90 characters)
-                block, count = re.subn(r"(?<=python ).*?(?= PATH)", "x" * 90, ps.mode_rules(mode, table))
+                block, count = re.subn(r"python3? .*? PATH", "python " + "x" * 90 + " PATH", ps.mode_rules(mode, table))
                 self.assertEqual(count, 1)
                 self.assertLess(common + len(block) + 1, budget - 10, (lang, mode))
 

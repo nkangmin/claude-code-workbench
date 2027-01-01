@@ -23,6 +23,8 @@ how it was verified, what was not verified, and the next steps in order.
 ```
 Then, in a new session: `Read SESSION_NOTES.md and continue with the next step.` This repository is maintained that way ([SESSION_NOTES.md](../maintainers/SESSION_NOTES.md)). The `/handoff` skill in [templates/basic](../../templates/basic) does the same. The installer's compact hook re-injects the end of `SESSION_NOTES.md`, `PLAN.md` or `PROGRESS.md` after compaction, so the same file also survives inside one session ([09](09-memory.md)).
 
+Writing over `SESSION_NOTES.md` with the edit tools keeps the version before in `.claude/session-notes/`, by date. Find it with `python3 setup/hooks/workbench_notes.py search WORD`.
+
 **What makes a good note** Decisions with their reasons, not a transcript. Exact commands and results for what was checked. An explicit "not verified" list. Next steps a stranger could start on. No secrets: it is committed.
 
 **Limits** A note is only as good as what the session knew; a wrong conclusion gets handed on too. Keep notes short and delete them when the work is done.

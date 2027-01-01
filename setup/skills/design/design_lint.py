@@ -2,6 +2,10 @@
 """Read-only checks for SVG, CSS, HTML and design token JSON files. Never fetches URLs.
 
 Folders: .svg/.css/.html/.htm, and .json only when the name contains "token"; an explicit .json is always checked.
+--taste adds the repeatable signs of a generated look (side stripe, gradient text, purple gradients, tiny or justified
+text, emoji as icons, ...). Most of these rules follow the idea and ids of impeccable's detector (Apache-2.0,
+github.com/pbakaus/impeccable, see THIRD_PARTY_NOTICES.md), written anew for plain text in Python. A hint is not an error:
+a brand that uses one on purpose keeps it, with the reason in the report.
 CSS checks are structural (brackets, strings, comments, declarations), not a full validator.
 Exit codes: 0 clean, 1 findings, 2 bad input.
 """
@@ -204,6 +208,63 @@ def check_json(text):
     return [(1, "tokens: unresolved alias " + a) for a in aliases if tuple(a[1:-1].split(".")) not in paths]
 
 
+def px(number, unit):
+    return float(number) * (16 if unit.lower() in ("rem", "em") else 1)
+
+
+TASTE = (
+    ("side-tab", r"border-(?:left|right|inline-start)\s*:\s*(?:[3-9]|\d\d)px\s+solid\s+(?!transparent)", "a coloured stripe on one side of a card"),
+    ("gradient-text", r"background-clip\s*:\s*text|bg-clip-text", "text filled with a gradient"),
+    ("ai-color-palette", r"linear-gradient\([^)]*(?:#6366f1|#8b5cf6|#7c3aed|#a855f7|#667eea|#764ba2)|\bfrom-(?:purple|violet|indigo)-\d+[^\"']*\bto-(?:pink|blue|purple|violet|indigo|cyan)-\d+", "the stock purple gradient"),
+    ("dark-glow", r"box-shadow\s*:[^;]*\b0\s+0\s+(?:[2-9]\d|\d{3})px[^;]*(?:rgba?\(|#)", "a coloured glow instead of a shadow"),
+    ("bounce-easing", r"cubic-bezier\(\s*[\d.]+\s*,\s*-?[\d.]+\s*,\s*[\d.]+\s*,\s*(?:1\.[1-9]|[2-9])|\banimate-bounce\b", "bouncing motion"),
+    ("pulsing-dot", r"\banimate-(?:pulse|ping)\b", "a pulsing decoration"),
+    ("repeating-stripes-gradient", r"repeating-linear-gradient\(", "a striped background"),
+    ("justified-text", r"text-align\s*:\s*justify|\btext-justify\b", "justified text leaves gaps"),
+    ("extreme-negative-tracking", r"letter-spacing\s*:\s*-(?:0?\.0[5-9]|0?\.[1-9])\d*em", "letters pushed together"),
+    ("marquee", r"<marquee\b|\banimate-marquee\b", "moving text"),
+    ("hover-layout-shift", r":hover\s*\{[^}]*(?<![\w-])(?:width|height|margin|padding|font-size|border-width)\s*:", "the layout moves on hover"),
+    ("focus-removed", r"\boutline-none\b(?![^\"']*focus)", "focus ring removed"),
+    ("z-index", r"z-index\s*:\s*\d{4,}", "a z-index war"),
+    ("emoji-icon", r"<(?:button|a|h[1-4]|li|span|div)[^>]*>\s*[\U0001F300-\U0001FAFF\u2728\u26A1\u2705]", "an emoji used as an icon"),
+    ("theater-slop-phrase", r"(?i)>\s*(?:unlock your potential|elevate your \w+|supercharge your \w+|all-in-one (?:platform|solution)|혁신적인 솔루션|새로운 차원의)", "a stock headline"),
+)
+TASTE = tuple((ident, re.compile(pattern), why) for ident, pattern, why in TASTE)
+TEXT_TAGS = r"(?:^|[},\s])(?:body|p|li|td|article|main)\b[^{}]*\{([^}]*)\}"
+
+
+def taste(path):
+    """[(line, message)] of generated-look hints in one .css, .html or .htm file."""
+    if path.suffix.lower() not in (".css", ".html", ".htm"):
+        return []
+    text = path.read_text(encoding="utf-8-sig", errors="replace")
+    plain = re.sub(r"/\*.*?\*/|<!--.*?-->", lambda m: re.sub(r"[^\n]", " ", m[0]), text, flags=re.S)
+    line = lambda at: plain.count("\n", 0, at) + 1
+    found = []
+    for ident, pattern, why in TASTE:
+        hits = list(pattern.finditer(plain))
+        found += [(line(m.start() + (m[0].startswith("}"))), "taste: %s: %s" % (ident, why)) for m in hits[:3]]
+    for m in re.finditer(r"font-size\s*:\s*([\d.]+)(px|rem|em)\b", plain):
+        if px(*m.groups()) < 12:
+            found.append((line(m.start()), "taste: tiny-text: %s%s is under 12px" % m.groups()))
+    for m in re.finditer(TEXT_TAGS, plain):
+        size = re.search(r"font-size\s*:\s*([\d.]+)(px|rem)\b", m[1])
+        if size and px(*size.groups()) < 16:
+            found.append((line(m.start(1)), "taste: body-size: body text of %s%s is under 16px" % size.groups()))
+        lead = re.search(r"line-height\s*:\s*(0?\.\d+|1(?:\.[0-2]\d*)?)\s*(?:;|$)", m[1])
+        if lead:
+            found.append((line(m.start(1)), "taste: tight-leading: line-height %s for running text" % lead[1]))
+    fonts = {f.strip(" '\"").lower() for m in re.finditer(r"font-family\s*:\s*([^;}]+)", plain) for f in m[1].split(",")[:1]} - {"inherit", "var(--font)"}
+    if len(fonts) > 3:
+        found.append((1, "taste: fonts: %d font families" % len(fonts)))
+    colors = {c.lower() for c in re.findall(r"#[0-9a-fA-F]{6}\b", plain)}
+    if len(colors) > 16 and "--" not in plain:
+        found.append((1, "taste: no-tokens: %d colours and no CSS variables" % len(colors)))
+    if path.suffix.lower() != ".css" and re.search(r"<head\b", plain, re.I) and "viewport" not in plain:
+        found.append((1, "taste: viewport: no viewport meta, phones will shrink the page"))
+    return found
+
+
 CHECKS = {".svg": check_svg, ".css": check_css, ".html": check_html, ".htm": check_html, ".json": check_json}
 
 
@@ -235,6 +296,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("paths", nargs="+")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--taste", action="store_true", help="also report signs of a generated look (css, html)")
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -242,7 +304,8 @@ def main(argv=None):
         files = list(dict.fromkeys(f for raw in args.paths for f in collect(raw)))
         if not files:
             raise ValueError("no design files found")
-        found = [{"path": f.as_posix(), "line": n, "message": m} for f in files for n, m in lint(f)]
+        found = [{"path": f.as_posix(), "line": n, "message": m} for f in files
+                 for n, m in sorted(lint(f) + (taste(f) if args.taste else []), key=lambda item: item[0])]
     except (OSError, ValueError, RecursionError) as error:
         print("design_lint: %s" % error, file=sys.stderr)
         return 2

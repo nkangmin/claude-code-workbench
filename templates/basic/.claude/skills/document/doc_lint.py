@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Read-only checks for .md/.txt/.rst files. Never fetches URLs.
 
+--style adds stock phrases (Korean and English), sentences that run too long, headings that say nothing and
+emphasis used too often. They are hints: a phrase in a quotation or a required form stays.
+
 Heading and link checks run on Markdown only; .txt/.rst get placeholders, glossary and limits.
 Exit codes: 0 clean, 1 findings, 2 bad input.
 """
@@ -160,6 +163,45 @@ def lint(path, glossary, max_chars):
     return stats, sorted(found, key=lambda item: item[0])
 
 
+STOCK = (
+    ("empty opener", re.compile(r"(?:본\s*(?:문서|보고서|글)(?:은|는|에서는)|이번\s*글에서는|결론적으로|종합적으로|전반적으로\s*볼\s*때|이처럼|다음과\s*같(?:이|은)\s*(?:내용|사항))"
+     r"|\b(?:in today's (?:fast-paced|digital)|it(?:'s| is) (?:important|worth) (?:to note|noting)|in conclusion|let's dive|at the end of the day)\b", re.I)),
+    ("vague praise", re.compile(r"혁신적(?:인|으로)|획기적(?:인|으로)|극대화|시너지|원활(?:한|하게|히)|효율적으로\s*(?:개선|관리|운영)|최적의\s*솔루션|다양한\s*(?:측면|관점|분야)"
+     r"|\b(?:seamless(?:ly)?|cutting[- ]edge|game[- ]chang\w+|leverag(?:e|ing)|unlock(?:s|ing)? the|robust solution|delve|best[- ]in[- ]class|world[- ]class)\b", re.I)),
+    ("hedge without a source", re.compile(r"것으로\s*(?:보인다|보입니다|판단된다|판단됩니다|사료된다|사료됩니다|예상된다|예상됩니다)|알려져\s*있(?:다|습니다)|많은\s*(?:전문가|사람)(?:들)?(?:이|은)"
+     r"|\b(?:many experts|studies show|research shows|it is widely (?:known|believed))\b", re.I)),
+    ("stiff wording", re.compile(r"에\s*있어서|(?:을|를)\s*통(?:해|하여)\s*(?:진행|실시|수행)|되어지|함에\s*따라|\b(?:in order to|due to the fact that|with regard to|utili[sz]e)\b", re.I)),
+    ("not X but Y", re.compile(r"단순(?:한|히)\s*[^.\n]{1,25}(?:이|가)\s*아니라|\bnot (?:just|only|merely)\b[^.\n]{1,50}\b(?:but|it's)\b", re.I)),
+)
+EMPTY_HEAD = re.compile(r"^(?:개요|서론|본론|결론|소개|배경|기타|내용|요약|현황|overview|introduction|background|conclusion|summary|misc(?:ellaneous)?|details)$", re.I)
+
+
+def style(path):
+    """[(line, message)] of wording hints in one file."""
+    _, body, _, prose = parse(path)
+    found, rows = [], ["" if line.lstrip().startswith((">", "|")) else line for line in prose]
+    for number, line in enumerate(rows, 1):
+        for name, pattern in STOCK:
+            hit = pattern.search(line)
+            if hit:
+                found.append((number, "style: %s: %s" % (name, hit[0][:40])))
+        for sentence in re.split(r"(?<=[.!?。])\s+", re.sub(r"\]\([^)]*\)|https?://\S+", "", line)):
+            size = len(sentence.split())
+            if size > 40 or (re.search("[가-힣]", sentence) and len(sentence) > 140):
+                found.append((number, "style: sentence of %d words, split it" % size))
+    for number, _, title in headings(body):
+        if EMPTY_HEAD.match(title.strip(" .:0123456789")):
+            found.append((number, "style: heading '%s' says no result" % title[:30]))
+    text = "\n".join(rows)
+    words = max(1, len(text.split()))
+    dashes, bold = text.count("—"), len(re.findall(r"\*\*[^*\n]+\*\*", text))
+    if dashes > 2 and dashes * 150 > words:
+        found.append((1, "style: %d long dashes in %d words" % (dashes, words)))
+    if bold > 5 and bold * 40 > words:
+        found.append((1, "style: %d bold phrases in %d words: nothing stands out" % (bold, words)))
+    return found
+
+
 def load_glossary(path):
     pairs = []
     for line in Path(path).read_text(encoding="utf-8-sig").splitlines():
@@ -179,6 +221,7 @@ def main(argv=None):
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--glossary")
     parser.add_argument("--max-chars", type=int)
+    parser.add_argument("--style", action="store_true", help="also report stock phrases, long sentences and empty headings")
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -197,6 +240,8 @@ def main(argv=None):
             raise ValueError("no .md/.txt/.rst files found")
         glossary = load_glossary(args.glossary) if args.glossary else []
         results = [lint(path, glossary, args.max_chars) for path in dict.fromkeys(files)]
+        if args.style:
+            results = [(s, sorted(items + style(Path(s["path"])), key=lambda item: item[0])) for s, items in results]
     except (OSError, ValueError) as error:
         print("doc_lint: %s" % error, file=sys.stderr)
         return 2

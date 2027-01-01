@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True
@@ -165,9 +166,11 @@ class Guard(unittest.TestCase):
     def test_every_reason_is_explained_in_both_languages(self):
         for _, reason in workbench_guard.ASK:
             self.assertIn(reason, workbench_guard.WHY)
-        message = workbench_guard.explain("force push")
-        for part in ("force push", "commits others pushed", "커밋이 사라질", "choose No", "물어보세요"):
-            self.assertIn(part, message)
+        for tag, parts in (("en", ("force push", "commits others pushed", "choose No")), ("ko", ("force push", "커밋이 사라질", "물어보세요"))):
+            with mock.patch.dict(os.environ, {"WORKBENCH_LANG": tag}):
+                message = workbench_guard.explain("force push")
+            for part in parts:
+                self.assertIn(part, message)
 
     def test_quoted_and_here_string_markers_are_not_heredocs(self):
         for command in ('cat <<<"hello"\nrm -rf ~/project', 'echo "use <<EOF"\nrm -rf ~/project',

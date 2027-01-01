@@ -38,6 +38,7 @@ For any project, `/orchestrate` (size the task and propose agents) `/handoff` (h
 - `/orchestrate`: size the task and propose agents (this kit).
 - `/handoff`: write a handoff note (this kit).
 - `/kit-init`: a short, verified project CLAUDE.md (this kit).
+- `/toggle`: turn single skills, plugins and connectors on or off by name, find what was not used for 30 days, undo. A connector is only hidden from Claude on this computer; the account is disconnected in the app alone ([docs](https://code.claude.com/docs/en/mcp#how-connectors-reach-claude-code)).
 - `/hf-models`: find, compare (up to 5: params, license, gated, downloads, updated) and load Hugging Face models, plus datasets and Spaces when needed; uses a Hugging Face connector or plugin first, else extracts only the needed fields from the public API. Depth follows the level: L1 recommendation (license and size checked), L2 pipeline integration (test with a fake model), L3 commercial or production (design approved before any download). Never asks for HF_TOKEN in chat; states the download size and waits for OK before downloading weights (this kit).
 - plugin-dev (Anthropic): validates plugins, agents and skills.
 - code-review and Claude Security (Anthropic): review and security.

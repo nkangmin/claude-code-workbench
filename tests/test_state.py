@@ -130,7 +130,7 @@ class Cleanup(unittest.TestCase):
         put(folder / "reads-s2.json", time.time())
         put(folder / "context-old")
         run("workbench_session.py", {"session_id": "../s 2"}, config)
-        self.assertEqual(os.listdir(folder), [state.STAMP])
+        self.assertEqual(sorted(os.listdir(folder)), [state.STAMP, "lang.json"])
 
 
 class ClearAndPlan(unittest.TestCase):

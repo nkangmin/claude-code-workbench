@@ -30,6 +30,24 @@ TEXT = {
 }
 
 
+def chosen_lang(code=None):
+    """(language tag, "ko" or "en" for the built-in texts): the given one, else what workbench_lang.py stored."""
+    import importlib.util
+    path = Path(__file__).resolve().parents[2] / "hooks" / "workbench_lang.py"
+    if not path.is_file():
+        return code or "en", "ko" if str(code).lower().startswith("ko") else "en"
+    spec = importlib.util.spec_from_file_location("workbench_lang", path)
+    lang = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lang)
+    tag = lang.normal(code) or lang.current()
+    return tag, lang.table(tag)
+
+
+def spoken(result, tag):
+    """Names the language Claude has to translate the texts into, when it has no built-in texts."""
+    return result if tag in ("ko", "en") or not isinstance(result, dict) else dict(result, translate_to=tag)
+
+
 def taxonomy():
     return json.loads((Path(__file__).with_name("taxonomy.json")).read_text(encoding="utf-8"))
 
@@ -169,11 +187,14 @@ def main(argv=None):
     ap.add_argument("target", nargs="?", help="MODE, or the folder for detect")
     ap.add_argument("names", nargs="*", help="chosen category and sub-task labels")
     ap.add_argument("--recent", action="store_true", help="save: reuse the recent combination")
-    ap.add_argument("--lang", choices=("ko", "en"), default="en")
+    ap.add_argument("--lang", help="ko, en or another language; default: the stored one")
     ap.add_argument("--claude-dir", default=os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude")
     args = ap.parse_intermixed_args(argv)
+    tag, args.lang = chosen_lang(args.lang)
     try:
         result, code = run(args), 0
+        if args.command in ("stage1", "stage2"):
+            result = spoken(result, tag)
     except (ValueError, OSError) as error:
         result, code = {"error": str(error)}, 2
     sys.stdout.buffer.write((json.dumps(result, ensure_ascii=False) + "\n").encode("utf-8"))
