@@ -29,8 +29,6 @@ claude plugin install workbench --marketplace nkangmin/claude-code-workbench
 
 The app and the terminal share the same plugins, so you only do this once. If your terminal does not know `claude`, [install the command](https://code.claude.com/docs/en/setup) first. Already inside a Claude Code session? Type `/plugin install workbench --marketplace nkangmin/claude-code-workbench` there instead.
 
-**Had `workbench-modebar` before?** It is part of `workbench` now. Run `claude plugin marketplace update claude-code-workbench` and `claude plugin update workbench@claude-code-workbench`, then start a new session.
-
 **To remove it:** in the app, **+** next to the prompt box > **Plugins** > **Manage plugins**. Press **Default** first, so that everything a mode changed is put back.
 
 ## Your first five minutes

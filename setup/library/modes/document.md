@@ -1,4 +1,4 @@
-# Document playbooks
+# Document recipes
 
 Word, PDF, slide and spreadsheet originals are never overwritten. Save a new version next to them or in `output/`.
 

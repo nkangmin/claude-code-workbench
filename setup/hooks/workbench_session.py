@@ -93,7 +93,7 @@ KO = {
 - 로고와 브랜드 색을 지어내지 않고, 라이선스가 확인된 글꼴과 이미지만 쓴다.
 - 보고 전에 확인한다: python {tool} PATH (SVG, CSS, 토큰 JSON, 기본 접근성).""",
 }
-# The owner's working instructions in short form; the full text is library/instructions.ko.md (`playbook.py show rules`).
+# The owner's working instructions in short form; the full text is library/instructions.ko.md (`recipe.py show rules`).
 GUIDE = """Working numbers{more}:
 - Start: goal, end criterion (a number or yes/no) and check, one line each. Over 10 alike items: finish and check one first.
 - No whole file over 300 lines. Output over 100 lines: {stash}. Count and sum with a script.
@@ -205,7 +205,7 @@ def guide(mode, folder=None):
                 texts.append(f.read(200000))
         except OSError:
             pass
-    book, stash = library("playbook.py"), library("stash.py")
+    book, stash = library("recipe.py"), library("stash.py")
     if any(GUIDE_TITLE.search(t) for t in texts) or not book:
         return ""
     text = GUIDE.replace("{more}", " (full text: `%s show rules`)" % book).replace(
@@ -247,7 +247,7 @@ def forget_reads(data):
                 os.remove(path)
         except (OSError, ValueError):
             pass
-    try:  # the playbook notes left the context with the rest, so the router may say them again
+    try:  # the recipe notes left the context with the rest, so the router may say them again
         path = os.path.join(state_dir(), "router-%s.json" % name)
         if name and not clear and os.path.isfile(path):
             with open(path, encoding="utf-8") as f:

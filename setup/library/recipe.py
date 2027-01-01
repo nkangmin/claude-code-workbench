@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Open one playbook at a time, so the library costs no tokens until it is used.
+"""Open one recipe at a time, so the library costs no tokens until it is used.
 
-  playbook.py show data:clean [more ids]     a workbench playbook, or an upstream text such as ponytail:ponytail
-  playbook.py show superpowers:writing-plans --lines 40-90      a range of a long text (--all prints everything)
-  playbook.py find coding "flaky test"       the best matches, one line each
-  playbook.py list data                      the playbooks of one mode (without a mode: modes and sources)
+  recipe.py show data:clean [more ids]     a workbench recipe, or an upstream text such as ponytail:ponytail
+  recipe.py show superpowers:writing-plans --lines 40-90      a range of a long text (--all prints everything)
+  recipe.py find coding "flaky test"       the best matches, one line each
+  recipe.py list data                      the recipes of one mode (without a mode: modes and sources)
 
 Read-only and offline. Upstream texts are word for word; license and commit are in sources.json.
 """
@@ -90,7 +90,7 @@ def near(path):
 
 
 def scripts(text):
-    """Full paths of the helper scripts that a playbook names, so nobody has to search for them."""
+    """Full paths of the helper scripts that a recipe names, so nobody has to search for them."""
     root, found = HERE.parent, []
     for name in sorted(set(re.findall(r"`([a-z_]+\.py)\b", text))):
         found += ([p for p in (HERE / name, root / "hooks" / name) if p.is_file()] + sorted(root.glob("skills/*/" + name)))[:1]
@@ -163,7 +163,7 @@ def main(argv=None):
         if text:
             print(text)
         for ident in missing:
-            print("no playbook named %s; try: playbook.py list MODE, or find MODE \"words\"" % ident, file=sys.stderr)
+            print("no recipe named %s; try: recipe.py list MODE, or find MODE \"words\"" % ident, file=sys.stderr)
         return 1 if missing else 0
     if args.what == "find":
         rows = find(args.mode, args.query)

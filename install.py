@@ -71,7 +71,7 @@ MODES = (["skills/%s/SKILL.md" % n for n in ("coding", "document", "research", "
             "skills/mode-default/catalog_render.py", "skills/coding/code_map.py", "skills/coding/diff_audit.py",
             "skills/document/doc_lint.py", "skills/research/research_ledger.py", "skills/data/data_profile.py",
             "skills/design/design_lint.py"])
-LIBRARY = "library/"  # --modes: playbooks and the word-for-word upstream texts, installed as ~/.claude/workbench-library/
+LIBRARY = "library/"  # --modes: recipes and the word-for-word upstream texts, installed as ~/.claude/workbench-library/
 
 
 def library_files():
@@ -414,130 +414,6 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-# The kit's earlier name. Only this migration still knows it.
-OLD = "playbook"
-OLD_MANIFEST = OLD + "-manifest.json"
-OLD_BEGIN, OLD_END = "<!-- %s:begin -->" % OLD, "<!-- %s:end -->" % OLD
-
-
-def renamed(text):
-    for old, new in ((OLD, "workbench"), (OLD.upper(), "WORKBENCH"), (OLD.title(), "Workbench")):
-        text = text.replace(old, new)
-    return text
-
-
-def renamed_marks(text):
-    """In the user's CLAUDE.md only markers and identifiers change (name_x, name:x, name-x), never their sentences."""
-    return re.sub(r"(?i)%s(?=[_:-])" % OLD, lambda m: renamed(m.group(0)), text)
-
-
-def migrate(root, settings, record, md):
-    """Move an install made under the old name, in memory. Returns (md, file moves, changes).
-    moves are (old path, new path or None to delete); nothing on disk is touched here."""
-    moves, changes, notes = [], [], []
-    hooks = {OLD + name[len("workbench"):] for name in HOOKS}
-    files = {}
-    for key, sha in record.get("files", {}).items():
-        if not (key.startswith(OLD + "_") and key.endswith(".py")):
-            files[key] = sha
-            continue
-        hooks.add(key)
-        path = root / "hooks" / key
-        if renamed(key) in HOOKS:  # the new copy is ours too, even if an earlier run stopped half way
-            files.setdefault(renamed(key), digest(SOURCE / "hooks" / renamed(key)))
-        if not path.is_file():
-            continue
-        if renamed(key) in HOOKS:  # replaced by the new copy; an edited one stays for the user
-            if digest(path) == sha:
-                moves.append((path, None))
-                changes.append("remove hooks/%s (installed again as %s)" % (key, renamed(key)))
-            else:
-                notes.append("hooks/%s was edited, so it was left in place; nothing runs it now" % key)
-        else:  # no longer shipped, but yours to keep: same content under the new name
-            target = root / "hooks" / renamed(key)
-            content = renamed(path.read_bytes().decode("utf-8")).encode("utf-8")
-            if target.exists() and target.read_bytes() != content:  # someone else's file has the new name
-                hooks.discard(key)
-                files[key] = sha
-                notes.append("hooks/%s exists, so hooks/%s was left as it is" % (renamed(key), key))
-            else:
-                moves.append((path, target))
-                files[renamed(key)] = hashlib.sha256(content).hexdigest()
-                changes.append("rename hooks/%s to %s" % (key, renamed(key)))
-    record["files"] = files
-
-    folders = ["$HOME/.claude", "~/.claude"] if root == Path("~/.claude").expanduser().resolve() else []
-    folders += [str(root), root.as_posix()]
-    ref = re.compile(r"((?:%s)[\\/]hooks[\\/])(%s)" % (
-        "|".join(map(re.escape, folders)), "|".join(map(re.escape, sorted(hooks)))))
-
-    def move(node):
-        if isinstance(node, str):
-            return ref.sub(lambda m: m.group(1) + renamed(m.group(2)), node)
-        if isinstance(node, list):
-            return [move(item) for item in node]
-        if isinstance(node, dict):
-            return {key: move(value) for key, value in node.items()}
-        return node
-
-    for name in ("hooks", "statusLine"):
-        if name in settings and move(settings[name]) != settings[name]:
-            settings[name] = move(settings[name])
-            changes.append("point settings.json %s at the renamed hooks" % name)
-    env = settings.get("env")
-    if isinstance(env, dict):
-        for key in [k for k in env if k.startswith(OLD.upper() + "_")]:
-            if renamed(key) not in env:
-                env[renamed(key)] = env.pop(key)
-                changes.append("rename settings.json env %s to %s" % (key, renamed(key)))
-    record["hooks"] = move(record.get("hooks", []))
-    record["values"] = [[[renamed(part) for part in path], move(value)] for path, value in record.get("values", [])]
-
-    block = re.search(r"^%s[ \t]*\r?$.*?^%s[ \t]*\r?$" % (re.escape(OLD_BEGIN), re.escape(OLD_END)), md, re.M | re.S)
-    if block:
-        md = md[:block.start()] + renamed_marks(block.group(0)) + md[block.end():]
-        changes.append("rename the rules block in CLAUDE.md (your edits are kept)")
-    if record.get("md"):
-        record["md"] = renamed_marks(record["md"])
-
-    for suffix in ("-state", "-evals"):
-        old, new = root / (OLD + suffix), root / ("workbench" + suffix)
-        if not old.is_dir():
-            continue
-        if not new.exists():
-            moves.append((old, new))
-            changes.append("rename %s/ to %s/" % (old.name, new.name))
-            continue
-        for child in sorted(old.iterdir()):
-            if (new / child.name).exists():
-                notes.append("%s/%s is in both folders; the old one was left" % (old.name, child.name))
-            else:
-                moves.append((child, new / child.name))
-                changes.append("move %s/%s to %s/" % (old.name, child.name, new.name))
-    if (root / OLD_MANIFEST).exists():
-        changes.append("replace %s with %s" % (OLD_MANIFEST, MANIFEST))
-    for key in sorted(k for k in os.environ if k.startswith(OLD.upper() + "_")):
-        notes.append("your shell sets %s; rename it to %s or it no longer applies" % (key, renamed(key)))
-    for note in notes:
-        print("Note: " + note)
-    return md, moves, changes
-
-
-def apply_moves(root, moves, folder):
-    """Do the file moves of a migration; hook files are copied into the backup folder first."""
-    for old, new in moves:
-        if old.parent == root / "hooks":
-            (folder / "hooks").mkdir(exist_ok=True)
-            shutil.copy2(old, folder / "hooks" / old.name)
-            if new is not None:
-                new.write_bytes(renamed(old.read_bytes().decode("utf-8")).encode("utf-8"))
-            old.unlink()
-        else:
-            old.rename(new)
-            if old.parent != root and not any(old.parent.iterdir()):
-                old.parent.rmdir()
-
-
 def backup(root):
     base = root / "backups" / ("workbench-" + time.strftime("%Y%m%d-%H%M%S"))
     folder, number = base, 1
@@ -545,7 +421,7 @@ def backup(root):
         number += 1
         folder = base.with_name("%s-%d" % (base.name, number))
     folder.mkdir(parents=True)
-    for name in ("settings.json", "CLAUDE.md", "CLAUDE.md.off", MANIFEST, OLD_MANIFEST):
+    for name in ("settings.json", "CLAUDE.md", "CLAUDE.md.off", MANIFEST):
         if (root / name).exists():
             shutil.copy2(root / name, folder / name)
     # claude.ai sync folders can be removed by the lean profile
@@ -555,7 +431,7 @@ def backup(root):
     return folder
 
 
-OUR_SCRIPT = re.compile(r"[\\/]hooks[\\/]((?:%s|workbench)_\w+\.py)" % OLD)
+OUR_SCRIPT = re.compile(r"[\\/]hooks[\\/](workbench_\w+\.py)")
 
 
 def leftover_script(root, handler):
@@ -570,8 +446,7 @@ def leftover_script(root, handler):
         bases += ["$HOME/.claude", "~/.claude"]
     for match in OUR_SCRIPT.finditer(text):
         name = match.group(1)
-        ours = renamed(name) in HOOKS or name == OLD + "_statusline.py"
-        if ours and any(text[:match.start()].lower().endswith(b.lower()) for b in bases):
+        if name in HOOKS and any(text[:match.start()].lower().endswith(b.lower()) for b in bases):
             return name
     return None
 
@@ -581,7 +456,7 @@ def plugin_guard(root, settings):
     enabled = settings.get("enabledPlugins")
     installed = load_json(root / "plugins" / "installed_plugins.json", {}).get("plugins", {})
     for key, on in (enabled.items() if isinstance(enabled, dict) else []):
-        if on is not True or not key.startswith(("workbench@", "starter-kit@")):
+        if on is not True or not key.startswith("workbench@"):
             continue
         for entry in installed.get(key, []):
             hooks = Path(entry.get("installPath", "")) / "hooks"
@@ -589,9 +464,8 @@ def plugin_guard(root, settings):
                 text = (hooks / "hooks.json").read_text(encoding="utf-8")
             except OSError:
                 continue
-            for name in (OLD, "workbench"):
-                if "%s_dispatch.py" % name in text and "pre-bash" in text and (hooks / (name + "_guard.py")).is_file():
-                    return hooks
+            if "workbench_dispatch.py" in text and "pre-bash" in text and (hooks / "workbench_guard.py").is_file():
+                return hooks
     return None
 
 
@@ -602,7 +476,7 @@ def clean_legacy(root, apply):
     settings = load_json(settings_path, {})
     if not plugin_guard(root, settings):
         print("No enabled workbench plugin with its own guard was found, so these hooks may be your only protection."
-              " Nothing was changed. To move an old install to the new names: python3 install.py --apply")
+              " Nothing was changed.")
         return 1
     removed, events = [], settings.get("hooks") if isinstance(settings.get("hooks"), dict) else {}
     for event, groups in list(events.items()):
@@ -624,10 +498,7 @@ def clean_legacy(root, apply):
             del events[event]
     if "hooks" in settings and not events:
         del settings["hooks"]
-    if leftover_script(root, settings.get("statusLine")):
-        removed.append("statusLine: %s" % leftover_script(root, settings.pop("statusLine")))
-    names = [renamed(n) for n in HOOKS] + HOOKS + [OLD + n[len("workbench"):] for n in HOOKS] + [OLD + "_statusline.py"]
-    files = sorted({root / "hooks" / n for n in names if (root / "hooks" / n).is_file()})
+    files = sorted({root / "hooks" / n for n in HOOKS if (root / "hooks" / n).is_file()})
     print("Target: %s" % root)
     for item in removed:
         print("  - remove settings.json %s" % item)
@@ -639,7 +510,7 @@ def clean_legacy(root, apply):
     if not apply:
         print("Dry run: nothing was written. Add --apply to clean up.")
         return 0
-    manifests = [p for p in (root / MANIFEST, root / OLD_MANIFEST) if p.exists()]
+    manifests = [p for p in (root / MANIFEST,) if p.exists()]
     need_writable(settings_path, *manifests)
     folder = backup(root)
     print("Backup: %s" % folder)
@@ -653,7 +524,6 @@ def clean_legacy(root, apply):
         record["files"] = {k: v for k, v in record.get("files", {}).items() if k not in gone}
         record["hooks"] = [h for h in record.get("hooks", []) if not leftover_script(
             root, {"command": h} if isinstance(h, str) else h)]
-        record["values"] = [v for v in record.get("values", []) if v[0] != ["statusLine"]]
         write(manifest, json.dumps(record, indent=2, ensure_ascii=False) + "\n")
     print("Cleaned. The plugin's hooks still run. Restart Claude Code.")
     return 0
@@ -784,27 +654,17 @@ def main(argv=None):
         statusline(root, True, uninstall=True)
     settings_path, md_path, manifest_path = root / "settings.json", rules_path(root), root / MANIFEST
     settings = load_json(settings_path, {})
-    old_manifest = root / OLD_MANIFEST
-    legacy = old_manifest.exists()
-    installed = manifest_path.exists() or legacy
+    installed = manifest_path.exists()
     empty = {"values": [], "items": [], "hooks": [], "files": {}, "md": None}
-    record = load_json(manifest_path if manifest_path.exists() else old_manifest, empty)
-    if legacy and manifest_path.exists():
-        for key, sha in load_json(old_manifest, empty)["files"].items():
-            if key.startswith(OLD + "_"):
-                record["files"].setdefault(key, sha)
+    record = load_json(manifest_path, empty)
     md = original_md = read_md(md_path)
 
     if args.check:
-        problems = check(root, settings, record, md) if manifest_path.exists() else ["not installed"]
-        if legacy:
-            problems = ["installed under the old name %r; run: python3 install.py --apply" % OLD]
+        problems = check(root, settings, record, md) if installed else ["not installed"]
         print("Target: %s" % root)
         for problem in problems or ["matches this repo"]:
             print("  - " + problem)
         return 1 if problems else 0
-
-    md, moves, moved = migrate(root, settings, record, md)
 
     if args.uninstall:
         if not installed:
@@ -832,11 +692,8 @@ def main(argv=None):
                     remove_empty(path.parent, root / "workbench-library")
                 elif "/skills/" in "/" + name and not any(path.parent.iterdir()):
                     path.parent.rmdir()
-        apply_moves(root, moves, folder)
         forget_parked(root)
         manifest_path.unlink(missing_ok=True)
-        if legacy:
-            old_manifest.unlink()
         if any((root / name).exists() and any((root / name).iterdir()) for name in ("skills-off", "agents-off", "mode-backup.history")) \
                 or (root / "mode-backup.json").exists():
             print("Mode switches left records (mode-backup*) or turned-off items in skills-off/ or agents-off/. Move them back"
@@ -864,7 +721,7 @@ def main(argv=None):
                 record["md"], record["md_sep"], record["new_md"] = old, "", False
                 adopted.append("rules")
                 break
-    changes = moved + merge(settings, args.lean, root, record, args.stop_gate)
+    changes = merge(settings, args.lean, root, record, args.stop_gate)
     if adopted:
         changes.append("re-adopt %d existing installed items (install manifest was missing)" % len(adopted))
 
@@ -952,9 +809,6 @@ def main(argv=None):
     if new_md != original_md:
         write(md_path, new_md)
     write(manifest_path, json.dumps(record, indent=2, ensure_ascii=False) + "\n")
-    apply_moves(root, moves, folder)
-    if legacy:
-        old_manifest.unlink()
     print("Installed. Start a new session to use it.")
     return 0
 

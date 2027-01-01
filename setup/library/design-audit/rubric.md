@@ -1,6 +1,6 @@
 # Ten principles, 0 to 3
 
-Changed from claude-mem's design-is skill (Apache-2.0) by way of oh-my-claudecode (MIT): principle and anchors joined, scoring rules moved to the design:audit playbook, and a missing dark mode no longer scores 0 by itself. Principles after Dieter Rams.
+Changed from claude-mem's design-is skill (Apache-2.0) by way of oh-my-claudecode (MIT): principle and anchors joined, scoring rules moved to the design:audit recipe, and a missing dark mode no longer scores 0 by itself. Principles after Dieter Rams.
 Anchors describe web screens. For a slide, document or print, use the nearest equivalent, say so in the evidence, and read #9 as file size and the reader's effort.
 Any 0 means REDESIGN. Principles 2, 4 and 6 carry the design; when the only 0 is elsewhere and the total is 20 or more, verdict.py adds a note, so say that one principle decided it.
 

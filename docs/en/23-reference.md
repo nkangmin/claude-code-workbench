@@ -139,9 +139,9 @@ The first mode button asks where to keep the brain folder: Documents, a cloud fo
 ## The library
 [setup/library](../../setup/library) holds steps per kind of work and the original texts of public skills. They are read one at a time when needed, so they add nothing to a normal conversation. Sources and licenses: [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).
 ```bash
-python3 setup/library/playbook.py list data
-python3 setup/library/playbook.py find document "review a report"
-python3 setup/library/playbook.py show data:clean
+python3 setup/library/recipe.py list data
+python3 setup/library/recipe.py find document "review a report"
+python3 setup/library/recipe.py show data:clean
 ```
 
 ## What is in the box

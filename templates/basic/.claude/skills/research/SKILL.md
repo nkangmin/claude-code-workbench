@@ -15,4 +15,4 @@ Local preset (built into `MB plan-mode`; a hint for the plan input):
 
 Helper: `python research_ledger.py REPORT` (this skill's folder; `--max-age-days`).
 Team: up to 4 `web-reader`s on separate questions, `scout` for the local cross-check, you synthesize, `reviewer` (opus for high-stakes decisions) looks for unsupported leaps and missing counter-evidence. Agent not installed: use `general-purpose` with an explicit model (haiku reads, sonnet writes, opus judges).
-Steps per kind of work: `python ../../library/playbook.py list research` (installed with install.py: `~/.claude/workbench-library/`).
+Steps per kind of work: `python ../../library/recipe.py list research` (installed with install.py: `~/.claude/workbench-library/`).

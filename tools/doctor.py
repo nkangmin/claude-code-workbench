@@ -63,7 +63,7 @@ def handlers(settings):
 def hook_names(handler):
     args = handler.get("args")
     text = " ".join(map(str, [handler.get("command", "")] + (args if isinstance(args, list) else [])))
-    return [name for name in install.HOOKS if name in text or install.OLD + name[len("workbench"):] in text]
+    return [name for name in install.HOOKS if name in text]
 
 
 def dispatch_event(handler):
@@ -98,14 +98,7 @@ def check_hooks(report, root, settings, layers):
     plugins = {}
     for layer in layers:
         plugins.update(as_dict(layer.get("enabledPlugins")))
-    plugin = any(k.startswith(("workbench@", "starter-kit@")) and v is True for k, v in plugins.items())
-    old = [h for h in handlers(settings) if (install.leftover_script(root, h) or "").startswith(install.OLD)]
-    if old and not plugin:
-        report.add("FAIL", "%d settings.json hooks still run the old %s_* scripts" % (len(old), install.OLD),
-                   "run python install.py --apply")
-    if str(as_dict(settings.get("statusLine")).get("command", "")).find(install.OLD + "_statusline.py") >= 0:
-        report.add("FAIL", "statusLine still runs %s_statusline.py" % install.OLD,
-                   "run python install.py %s--apply" % ("--clean-legacy " if plugin else ""))
+    plugin = any(k.startswith("workbench@") and v is True for k, v in plugins.items())
     if ours and plugin:
         report.add("FAIL", "install.py hooks and the workbench plugin are both enabled, so hooks fire twice",
                    "run python install.py --clean-legacy --apply")
@@ -214,8 +207,7 @@ def check_modes(report, root):
         except (OSError, ValueError, KeyError, TypeError):
             report.add("WARN", "workbench-state/default-parked.json is broken, so parked items will not come back",
                        "fix the JSON, or move the items back from the -off folders by hand")
-    # an install made before the rename still records itself under the old name
-    installed = any((root / n).is_file() for n in (install.MANIFEST, install.OLD_MANIFEST))
+    installed = (root / install.MANIFEST).is_file()
     for folder, kind in (("skills-off", "skills"), ("agents-off", "agents"), ("commands-off", "commands")):
         off = root / folder
         names = sorted(p.name for p in off.iterdir()

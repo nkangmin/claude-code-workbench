@@ -1,4 +1,4 @@
-# Research playbooks
+# Research recipes
 
 ## survey
 Goal: a decision table someone can act on.

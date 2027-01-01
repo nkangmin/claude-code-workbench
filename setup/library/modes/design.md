@@ -1,4 +1,4 @@
-# Design playbooks
+# Design recipes
 
 Source files (PSD, AI, Figma exports, photos, brand assets) are never overwritten. Export copies.
 

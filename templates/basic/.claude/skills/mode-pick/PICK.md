@@ -23,6 +23,6 @@ left on; `--brain "ANSWER"`). Needs no second yes. Report from its output only: 
 `user_steps`, in that order, one numbered line each with its link. Connectors can be hidden from here but disconnected only in the app.
 
 ### 5. Start
-Follow `rules_now` from here on and begin the task in this session; the router names the team and the playbook. A `Second brain` part in it holds
+Follow `rules_now` from here on and begin the task in this session; the router names the team and the recipe. A `Second brain` part in it holds
 this mode's style and notes: work that way, and save what you learn about the user as it says. Only when
 `new_session_for` is not empty: say which items appear in the next session, and offer `/handoff` if the task needs them now.

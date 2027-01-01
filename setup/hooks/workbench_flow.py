@@ -3,7 +3,7 @@
 
   python3 workbench_flow.py "sales.csv 정리하고 중복 제거해줘" [--mode data] [--json]
 
-plan() is pure: text and mode in, a dict out (domain, intent, level, risk, team, playbooks, checks). The router prints
+plan() is pure: text and mode in, a dict out (domain, intent, level, risk, team, recipes, checks). The router prints
 note() once per kind of work and session; /orchestrate and the chief-orchestrator run this file for the full team.
 Standard library only, no side effects.
 """
@@ -145,30 +145,30 @@ def plan(text, mode="default", risk=None):
     domain, intent, heavy = found
     parts, wide, thorough = count_parts(text), bool(WIDE.search(text)), bool(THOROUGH.search(text))
     level = "L3" if risk else "L2" if parts >= 2 or wide or (heavy and thorough) else "L1"
-    playbook = "%s:%s" % (domain, intent)
+    recipe = "%s:%s" % (domain, intent)
     k = optimal_parallel_agents(min(0.9, 0.25 * max(parts, 4 if wide else 1)), 0.12, 4)
     reader, maker, judge, proof = TEAM[domain]
     team = []
     if level != "L1":
         if level == "L3" and domain == "coding":
             team.append({"agent": "architect", "model": "opus", "does": "boundaries, file owners, risks; then the user approves",
-                         "playbook": "coding:plan", "count": 1})
-        team.append({"agent": reader[0], "model": reader[1], "does": reader[2], "playbook": playbook,
+                         "recipe": "coding:plan", "count": 1})
+        team.append({"agent": reader[0], "model": reader[1], "does": reader[2], "recipe": recipe,
                      "count": k if reader[0] == "web-reader" else 1})
         if maker:
-            team.append({"agent": maker[0], "model": maker[1], "does": maker[2], "playbook": playbook, "count": k})
+            team.append({"agent": maker[0], "model": maker[1], "does": maker[2], "recipe": recipe, "count": k})
         extra = EXTRA.get((domain, intent))
         if extra and (wide or thorough or level == "L3"):
-            team.append({"agent": extra[0], "model": extra[1], "does": extra[2], "playbook": extra[3], "count": 1})
+            team.append({"agent": extra[0], "model": extra[1], "does": extra[2], "recipe": extra[3], "count": 1})
         if level == "L3" or domain != "coding" or thorough:  # L2 code: tests decide, no extra review
             team.append({"agent": judge[0], "model": "opus" if level == "L3" else judge[1], "does": judge[2],
-                         "playbook": domain + ":verify", "count": 1})
+                         "recipe": domain + ":verify", "count": 1})
     off = set(AGENTS.get(mode, {}).get("off", ()))
     for seat in team:
         if seat["agent"] in off:  # parked by this mode: same model and brief on a plain subagent
             seat["stands_in_for"], seat["agent"] = seat["agent"], "general-purpose"
     return {"domain": domain, "intent": intent, "level": level, "risk": risk, "parts": parts, "team": team,
-            "playbooks": [playbook, domain + ":verify"], "done_when": proof, "approval_first": level == "L3"}
+            "recipes": [recipe, domain + ":verify"], "done_when": proof, "approval_first": level == "L3"}
 
 
 def seat_text(seat):
@@ -179,19 +179,19 @@ def note(result, command):
     """One or two lines for the main context."""
     if not result:
         return ""
-    ids = " ".join(result["playbooks"])
+    ids = " ".join(result["recipes"])
     if not result["team"]:
-        return "Flow: %s, L1, do it yourself. Steps: `%s show %s`." % (result["playbooks"][0], command, ids)
-    return ("Flow: %s, %s. Team: %s. Give each the playbook id, paths and a 10-line limit; you integrate. Done when %s. Steps: `%s show %s`."
-            % (result["playbooks"][0], result["level"], " > ".join(seat_text(s) for s in result["team"]), result["done_when"],
+        return "Flow: %s, L1, do it yourself. Steps: `%s show %s`." % (result["recipes"][0], command, ids)
+    return ("Flow: %s, %s. Team: %s. Give each the recipe id, paths and a 10-line limit; you integrate. Done when %s. Steps: `%s show %s`."
+            % (result["recipes"][0], result["level"], " > ".join(seat_text(s) for s in result["team"]), result["done_when"],
                command, ids))
 
 
 def library():
-    """Path of playbook.py: next to the hooks in the plugin, in workbench-library/ after install.py; None if absent."""
+    """Path of recipe.py: next to the hooks in the plugin, in workbench-library/ after install.py; None if absent."""
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     for folder in ("library", "workbench-library"):
-        path = os.path.join(here, folder, "playbook.py")
+        path = os.path.join(here, folder, "recipe.py")
         if os.path.isfile(path):
             return path
     return None
@@ -213,17 +213,17 @@ def main(argv=None):
     if not result:
         print("L0 or unclear: answer directly, or ask what should be different afterwards.")
         return 0
-    print("%s %s, %d part(s)%s" % (result["level"], result["playbooks"][0], result["parts"],
+    print("%s %s, %d part(s)%s" % (result["level"], result["recipes"][0], result["parts"],
                                    "; write PLAN.md and wait for the user's OK first" if result["approval_first"] else ""))
     for n, seat in enumerate(result["team"], 1):
-        print("%d. %s: %s [%s]%s" % (n, seat_text(seat), seat["does"], seat["playbook"],
+        print("%d. %s: %s [%s]%s" % (n, seat_text(seat), seat["does"], seat["recipe"],
                                      " (for %s, off in this mode)" % seat["stands_in_for"] if "stands_in_for" in seat else ""))
     if not result["team"]:
         print("Solo: no subagent earns its cost here.")
     print("Done when: " + result["done_when"])
     path = library()
     if path:
-        print("Open a playbook: python3 \"%s\" show %s" % (path.replace("\\", "/"), " ".join(result["playbooks"])))
+        print("Open a recipe: python3 \"%s\" show %s" % (path.replace("\\", "/"), " ".join(result["recipes"])))
     return 0
 
 

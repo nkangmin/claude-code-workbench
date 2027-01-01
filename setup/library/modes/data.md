@@ -1,6 +1,6 @@
-# Data playbooks
+# Data recipes
 
-Every playbook: the source files are never changed. Read them, write results to `output/`, and keep the script that made each number.
+Every recipe: the source files are never changed. Read them, write results to `output/`, and keep the script that made each number.
 
 ## clean
 Goal: a cleaned copy whose every difference from the source is explained.

@@ -409,7 +409,7 @@ def size_note(prompt, mode="default"):
 
 
 def flow_note(prompt, folder, key):
-    """The team and the playbook for this kind of work (workbench_flow), once per kind, level and context window.
+    """The team and the recipe for this kind of work (workbench_flow), once per kind, level and context window.
 
     Silent for questions, unknown work and one-step code changes outside the coding mode: those cost 0 bytes."""
     from workbench_flow import follow_up, library, note, plan
@@ -432,7 +432,7 @@ def flow_note(prompt, folder, key):
         elif result:
             if result["level"] == "L1" and result["domain"] == "coding" and mode != "coding":
                 return ""
-            ident, text = "%s/%s" % (result["playbooks"][0], result["level"]), note(result, command)
+            ident, text = "%s/%s" % (result["recipes"][0], result["level"]), note(result, command)
             state["domain"] = result["domain"]
         else:
             return ""

@@ -139,9 +139,9 @@ git commit -m "never rm -rf or cat .env"  -> 허용 (따옴표 안 글자는 자
 ## 작업 자료실
 [setup/library](../../setup/library)에는 모드별 작업 절차와 공개 스킬 원문이 있다. 필요할 때 한 편씩만 읽으므로 평소 대화에는 실리지 않는다. 출처와 라이선스는 [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)에 있다.
 ```bash
-python3 setup/library/playbook.py list data
-python3 setup/library/playbook.py find document "보고서 review"
-python3 setup/library/playbook.py show data:clean
+python3 setup/library/recipe.py list data
+python3 setup/library/recipe.py find document "보고서 review"
+python3 setup/library/recipe.py show data:clean
 ```
 
 ## 들어 있는 것

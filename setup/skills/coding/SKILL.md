@@ -16,4 +16,4 @@ Local preset (built into `MB plan-mode`; a hint for the plan input):
 
 Helper: `python code_map.py PATH|--changed` (this skill's folder) lists symbols with line ranges; `diff_audit.py` flags weakened tests, swallowed errors and debug lines in the diff.
 Team: `scout` then `implementer` (L2); `architect`, `implementer`s, `debugger`, `reviewer` with approval (L3). Agent not installed: use `general-purpose` with an explicit model (haiku reads, sonnet writes, opus judges).
-Steps per kind of work: `python ../../library/playbook.py list coding` (installed with install.py: `~/.claude/workbench-library/`).
+Steps per kind of work: `python ../../library/recipe.py list coding` (installed with install.py: `~/.claude/workbench-library/`).

@@ -132,17 +132,27 @@ class Structure(unittest.TestCase):
 
 
 class OnePlugin(unittest.TestCase):
-    def test_the_marketplace_lists_workbench_alone_and_moves_the_old_button_plugin(self):
+    def test_the_marketplace_lists_workbench_alone(self):
         market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
         self.assertEqual([(p["name"], p["source"]) for p in market["plugins"]], [("workbench", "./setup")])
-        self.assertEqual(market["renames"], {"workbench-modebar": "workbench"})
+        self.assertIs(market["forceRemoveDeletedPlugins"], True)
 
-    def test_the_plugin_carries_the_buttons_under_its_own_name(self):
+    def test_the_plugin_carries_the_buttons(self):
         modules = json.loads((SETUP / "hooks" / "hooks.json").read_text(encoding="utf-8"))["modules"]
         self.assertEqual(modules, ["./register.tsx"])
-        for path in (SETUP / "hooks" / "register.tsx", SETUP / "hooks" / "modebar.test.tsx", SETUP / "types" / "index.d.ts"):
-            self.assertNotIn("workbench-modebar", path.read_text(encoding="utf-8"), path.name)
-        self.assertEqual(list((ROOT / "mods").rglob("plugin.json")), [])
+
+    def test_no_earlier_name_is_left(self):
+        names = re.compile("|".join(("play" + "book", "mode" + "-?bar", "starter" + "-kit")), re.I)
+        places = [ROOT / n for n in ("README.md", "README.ko.md", "CHANGELOG.md", "install.py")]
+        for folder in (".claude-plugin", "docs", "setup", "templates", "tests", "tools"):
+            places += [p for p in (ROOT / folder).rglob("*") if p.is_file()]
+        for path in places:
+            name = path.relative_to(ROOT).as_posix()
+            if name.startswith("setup/library/vendor/") or name == "setup/library/checksums.json" or "__pycache__" in name:
+                continue  # other projects' texts stay word for word
+            self.assertIsNone(names.search(name), name)
+            if path.suffix in (".py", ".md", ".json", ".tsx", ".ts", ".html", ".csv", ".txt"):
+                self.assertIsNone(names.search(path.read_text(encoding="utf-8")), name)
 
 
 class Trim(unittest.TestCase):

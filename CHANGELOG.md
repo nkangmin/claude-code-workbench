@@ -2,15 +2,18 @@
 
 Versions follow the plugin version in `setup/.claude-plugin/plugin.json`. Dates are when the change was pushed.
 
+## 4.3.0 (2027-01-01)
+
+- **One name:** everything is called `workbench`. Earlier names are gone from files, texts and commands, and so is the code that moved an install made under an earlier name. Such an install has to be removed by hand before `install.py --apply`.
+- **Recipes:** the steps per kind of work are opened with `setup/library/recipe.py`.
+
 ## 4.2.0 (2027-01-01)
 
-- **One plugin:** the buttons are part of `workbench` now; `workbench-modebar` is gone from the marketplace. One install brings everything. Claude Code moves an installed `workbench-modebar` over by itself (`renames` in `marketplace.json`) once the marketplace is updated.
-- **Folder `mods/` removed:** the buttons are `setup/hooks/register.tsx`, their test is next to it.
+- **One plugin:** the buttons are part of `workbench` (`setup/hooks/register.tsx`, their test is next to it). One install brings everything.
 
 ## 4.1.0 (2027-01-01)
 
 - **For everyone, in their language:** English is the default everywhere. The language is found once (Claude's `language` setting, the system language, then the first message) and stored; `workbench_lang.py set CODE` or a plain sentence changes it. Buttons and the removal panel speak twelve languages; questions come in English or Korean, and Claude translates them for other languages. Guard messages no longer mix Korean and English.
-- **Mode buttons as a plugin:** `workbench-modebar` is now in the marketplace. It finds the workbench when that is installed as a plugin, and its buttons run `/workbench:...` commands there.
 - **Mode buttons (fix):** on Claude Code 2.1.332 the buttons were not drawn, because a button there may hold only text. The icon now stands beside the button. `claude plugin test`: 16 of 16 failed before, 16 pass now.
 - **Brain on Windows (fix):** a folder without a drive letter, or inside Windows or Program Files, is refused like `/etc` on other systems.
 - **Tests (fix):** one test failed on macOS and Linux, and four on a computer set to Korean; 5 failed before, 0 now. Failed tests are named on the GitHub page of a run (`tools/ci_failures.py`).
@@ -18,9 +21,9 @@ Versions follow the plugin version in `setup/.claude-plugin/plugin.json`. Dates 
 - **Six brain folders:** the Default mode has its own folder, which also holds what applies in every mode (before: `common`). A brain that already exists in Documents, a vault or a cloud folder is offered first.
 - **New README** for people who do not code; the former one is `docs/en/23-reference.md`.
 - **Second brain per mode:** the mode button asks once where to keep a folder of plain Markdown notes (Documents, a cloud folder, an Obsidian vault or any path). Each mode gets its own style, flows, memory and daily log; the mode's style and note titles are read at the start (at most 1.9 KB), a fitting note when a request matches it. The log is written by a Stop hook without the model. `workbench_brain.py`.
-- **`/toggle`:** turns single skills, plugins and connectors on or off by name, lists what was not used for 30 days, and undoes. Rules the user wrote are never removed; a connector is hidden from Claude, not disconnected. Team playbook: shapes, majority checks and a stop rule, adapted from revfactory/harness. Token effect: not measured.
-- **Library:** `setup/library` holds steps per kind of work for the five work modes and 857 files from 23 public skill projects, word for word with their licenses (`THIRD_PARTY_NOTICES.md`). `playbook.py` finds and shows one at a time. `tools/vendor_library.py` checks the copies.
-- **Playbooks:** `team`, `match` and `trust`; review, audit, edit and verify extended from oh-my-claudecode, ECC and wshobson/agents. The design audit verdict is computed by `setup/library/design-audit/verdict.py`.
+- **`/toggle`:** turns single skills, plugins and connectors on or off by name, lists what was not used for 30 days, and undoes. Rules the user wrote are never removed; a connector is hidden from Claude, not disconnected. Team recipe: shapes, majority checks and a stop rule, adapted from revfactory/harness. Token effect: not measured.
+- **Library:** `setup/library` holds steps per kind of work for the five work modes and 857 files from 23 public skill projects, word for word with their licenses (`THIRD_PARTY_NOTICES.md`). `recipe.py` finds and shows one at a time. `tools/vendor_library.py` checks the copies.
+- **Recipes:** `team`, `match` and `trust`; review, audit, edit and verify extended from oh-my-claudecode, ECC and wshobson/agents. The design audit verdict is computed by `setup/library/design-audit/verdict.py`.
 - **Flow:** `workbench_flow.py` reads a request and names size, team, steps and done test in one line per kind of work. Code for payments, sign-in or migrations is always L3.
 - **Originals guard:** data and office files that were there before the session cannot be changed, overwritten or deleted without your words; changes by scripts are reported and can be undone.
 - **Approval scope (fix):** a "yes" to one risky edit opened every other risky path in the session. It now covers only the risk that was asked about.
@@ -58,16 +61,15 @@ Versions follow the plugin version in `setup/.claude-plugin/plugin.json`. Dates 
 - **Fixes:** a picked plugin that is installed but off is turned on; an already-on pick stays on; a failed state read keeps restore records and fails `verify`; `@synced` entries are reported as needing removal in the app; Default clears `active-task.json`.
 - **Default is a fresh install:** it turns off every plugin (`@synced` ones too) except `@builtin`, the `@inline` mode bar and `workbench`.
 - Removed `/mode-undo`: Default (`/mode-default`) restores the baseline. Its engine files moved to `skills/mode-default/`, upgrades remove the old files, and plain-language undo or reset now goes to Default.
-- **Mode bar icons:** each button has an inline icon; the current mode's icon glows and a press lights it at once. The status line shows matching marks. `tools/doctor.py` no longer calls recorded parked agents orphans on an install made under the earlier name. The bar appears once the session starts: the desktop app's new-session screen has no session for a mod to draw in.
+- **Button icons:** each button has an inline icon; the current mode's icon glows and a press lights it at once. The status line shows matching marks. `tools/doctor.py` no longer calls recorded parked agents orphans on an install made under the earlier name. The bar appears once the session starts: the desktop app's new-session screen has no session for a mod to draw in.
 - **4-layer mode switch:** `mode_backup.py` now switches plugins (including `@synced`), MCP servers, external skills and local skills/agents, and `/mode-undo` and Default restore all of them. New `verify` command shows before and after per layer. Stored MCP configs are never printed. The workbench plugin is never turned off.
 - **Picker flow:** eight steps with language check, sub-task, a login renewal offer (`auth_check.py`), automatic `SESSION_NOTES.md` and a new-session hint. "Official" badges require a matching host or npm package.
 - **Button labels:** `Default Coding Document Data Research` (mod and status line, English only).
 - **Tool matching:** after the checkbox picker, `tool_matcher.py` proposes plugins listed in the local official marketplace (Anthropic-written preselected, third-party only when checked). A cancelled or failed apply no longer saves the recent combination.
-- **Mode buttons (mod):** `mods/workbench-modebar` draws five mode buttons above the prompt. Not part of the plugin; load it with `--plugin-dir`.
+- **Mode buttons:** five buttons above the prompt.
 - **Default mode and picker:** no mode file now means `default` (no mode block, stop gate off). `/기본` / `/mode-default` reset; `/코딩` `/문서` `/데이터` `/리서치` open a two-stage checkbox picker (`skills/mode-pick`).
 - **Mode status line:** `install.py --statusline` shows the five work modes with the active one lit (terminal CLI).
-- **Leftover cleanup:** `python3 install.py --clean-legacy [--apply]` removes hook copies that run beside an enabled plugin (dry run by default, files go to `backups/`). `tools/doctor.py` now sees copies under the earlier name.
-- **One name, `workbench`:** hook files, `WORKBENCH_*` variables, CLAUDE.md markers, the install manifest, state and backup folders all use it. `python3 install.py --apply` moves an install made under the earlier name (settings, `settings.json` env keys, rules block, state folders); `--check` only reports it. Variables you export in your shell are not moved: rename them yourself, or they stop applying. Close other sessions and start a new one afterwards.
+- **Leftover cleanup:** `python3 install.py --clean-legacy [--apply]` removes hook copies that run beside an enabled plugin (dry run by default, files go to `backups/`).
 - **Plugin renamed to `workbench`:** install as `workbench@claude-code-workbench`; skills and agents are `workbench:…`. Uninstall the previously installed kit plugin first, or hooks run twice.
 - **Mode backup:** `judge()` restores protected items stranded in `*-off/`; new `mode_backup.py live-cards [--lang] [--html [OUT]] [--open]` shows the real on/off state from any folder.
 - **Catalog:** new `catalog_render.py` CLI (`--live`, `--demo`, `--mode`, `--claude-dir`, `--lang`, `--html`, `--open`) and an upgraded HTML dashboard (header, search, two-row filters, copy button); `tools/catalog_view.py` is a thin wrapper. The `/start` tip and docs now use the portable `live-cards` command. `catalog.json` agent modes match `mode_backup.AGENT_POLICY` (parity test); dashboard counters equal the rendered cards and the active mode shows in the top badge (also `render-cards --html`). `catalog_view.py` shows the real state by default, `--demo` shows sample statuses and `--mode coding` previews a switch.
@@ -90,7 +92,6 @@ Versions follow the plugin version in `setup/.claude-plugin/plugin.json`. Dates 
 - **Pitfalls:** `.claude/pitfalls.md` (at most 1,500 characters) is added at session start and after compaction; `tools/pitfalls.py` drafts it from local logs (`--project DIR`, default the repository holding `--out`, keeps only sessions run inside DIR; `--all-projects` scans everything). The file is added only if the project or a parent has `hasTrustDialogAccepted` in the Claude config; links or hardlinks leaving the project and a relative or in-project `CLAUDE_CONFIG_DIR` are refused; silent in a fresh clone. The progress file after compaction now also refuses links out of the project and hardlinks (the file is now read only in a trusted project).
 - **Context note:** after three failures in a row the early warning suggests `/handoff` then `/clear` instead of `/compact`.
 - **`tools/diagnose.py`:** adds reread tax and handoff cost, and routing and parallelism. "subagent calls by model" is now "subagent API replies by model".
-- **Renamed to claude-code-workbench:** docs, installer header, the marketplace name and the GitHub repository (`nkangmin/claude-code-workbench`; the old address redirects). The plugin id was unchanged by that step. A marketplace added under the old name has to be added again.
 - **Work modes:** `/coding`, `/document`, `/research`, `/data`, `/mode-undo`, `/mode-reset`, installed with `install.py --apply --modes`. The backup, undo and reset engine is now Python (`mode_backup.py`). Modes use a local preset and search the web only with `--refresh` (7-day cache). The separate guide plugin and the old fallback were not carried over.
 - **Mode-aware rules:** `CLAUDE.md` from `install.py` now holds only the common rules and a marker. The session hook adds the block for the mode in `~/.claude/mode` (coding when unset) at startup, `/clear` and compaction, in Korean when the installed rules are Korean; plugin users get the common rules and the mode block. An older install keeps working; run `--apply` again (with the same options) to update an unedited rules block in place. `tools/diagnose.py` shows the active mode.
 - **Mode helper scripts:** `--apply --modes` also installs `code_map.py` (coding), `doc_lint.py` (document), `research_ledger.py` (research) and `data_profile.py` (data).

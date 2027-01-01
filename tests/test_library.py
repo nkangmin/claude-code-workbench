@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LIB = ROOT / "setup" / "library"
 SKILLS = ROOT / "setup" / "skills"
 sys.path.insert(0, str(LIB))
-import playbook  # noqa: E402
+import recipe  # noqa: E402
 
 NO_PYC = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
 
@@ -35,27 +35,27 @@ class Library(unittest.TestCase):
             self.assertTrue([n for n in files if re.match(r"(?i)license|readme|plugin\.json", n)], key)
 
     def test_every_pointer_resolves(self):
-        ups = playbook.upstream()
-        for mode in playbook.MODES:
-            for name, text in playbook.sections(mode).items():
+        ups = recipe.upstream()
+        for mode in recipe.MODES:
+            for name, text in recipe.sections(mode).items():
                 for line in re.findall(r"Deeper:(.*)", text):
                     for ident in re.findall(r"[\w-]+:[\w-]+", line):
-                        self.assertIsNotNone(playbook.resolve(ident, ups)[0], "%s:%s -> %s" % (mode, name, ident))
+                        self.assertIsNotNone(recipe.resolve(ident, ups)[0], "%s:%s -> %s" % (mode, name, ident))
                 for script in re.findall(r"`([a-z_]+\.py)\b", text):
-                    self.assertIn(script, playbook.scripts(text), "%s:%s names a missing script" % (mode, name))
+                    self.assertIn(script, recipe.scripts(text), "%s:%s names a missing script" % (mode, name))
 
-    def test_the_flow_names_only_playbooks_that_exist(self):
+    def test_the_flow_names_only_recipes_that_exist(self):
         sys.path.insert(0, str(ROOT / "setup" / "hooks"))
         import workbench_flow
         for mode, rows in workbench_flow.INTENTS.items():
             for intent, _, _ in rows:
-                self.assertIn(intent, playbook.sections(mode), mode)
+                self.assertIn(intent, recipe.sections(mode), mode)
 
     def test_unknown_name_fails(self):
-        self.assertEqual(run(LIB / "playbook.py", "show", "data:nope").returncode, 1)
+        self.assertEqual(run(LIB / "recipe.py", "show", "data:nope").returncode, 1)
 
     def test_rules_copy_holds_all_eight_parts(self):
-        text = run(LIB / "playbook.py", "show", "rules").stdout.decode("utf-8")
+        text = run(LIB / "recipe.py", "show", "rules").stdout.decode("utf-8")
         for n in range(1, 9):
             self.assertRegex(text, r"(?m)^## %d\. " % n)
 

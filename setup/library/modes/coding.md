@@ -1,4 +1,4 @@
-# Coding playbooks
+# Coding recipes
 
 ## bugfix
 Goal: the reported failure is gone, its cause is fixed once, and a test would catch it next time.
