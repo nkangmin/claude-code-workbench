@@ -53,7 +53,6 @@ READMEs of Claude Code and agent repositories with many stars, downloads or reco
 | [ponytail](https://github.com/DietrichGebert/ponytail) | Check the codebase and standard library before writing new code | Same line ("reuse what exists") |
 | [rtk](https://github.com/rtk-ai/rtk) | Cut output, but say where the full version is | Test trim hook keeps the full log in a temp file |
 | [gstack](https://github.com/garrytan/gstack) | Destructive-command guard (98.1% caught in its replay); hooks enforce what models skip | Supports the existing guard; no change |
-| [caveman](https://github.com/JuliusBrussee/caveman) | Terser answers; "be concise" is already the baseline | Not installed ([10](10-token-saving.md)) |
 | [claude-code-best-practice](https://github.com/shanraisshan/claude-code-best-practice) | Focused `/compact`, `/rewind` over correcting, subagents for context | Habits in [10](10-token-saving.md) |
 | [ECC](https://github.com/affaan-m/ECC) | Guard covers path `git checkout` and `find -exec` | Guard asks before `checkout -- .`, `restore`, `find -exec rm` |
 | [ponytail](https://github.com/DietrichGebert/ponytail) | "98% of risky logic ships with a test" vs 68% without | One `CLAUDE.md` line on small tests for risky logic |

@@ -56,7 +56,6 @@ python3 tools/token_report.py
 - 자동 메모리 끄기: 저장된 프로젝트 메모를 더 읽지 않는다.
 - [claude-token-efficient](https://github.com/drona23/claude-token-efficient) 통째로 복사: 자체 벤치마크가 출력 4~12% 감소라서, 관련 아이디어만 `CLAUDE.md`에 넣었다.
 - [ccusage](https://github.com/ryoppippi/ccusage): 절약이 아니라 측정용이고 Node가 필요하다. 대신 `token_report.py`를 썼다.
-- [caveman](https://github.com/JuliusBrussee/caveman) 같은 출력 스타일 스킬: 자체 실행(n=10)에서 그냥 "간결하게 답해"보다 출력 토큰이 약 3% 적은데, 규칙에 입력 토큰 약 1,160개가 든다. 대신 Concise 출력 스타일을 쓴다.
 - [headroom](https://github.com/headroomlabs-ai/headroom) 같은 도구 출력 압축기: 믿어야 할 프록시나 추가 런타임. 대신 내장 출력 상한을 쓴다.
 - 메모리·코드 그래프 도구([claude-mem](https://github.com/thedotmack/claude-mem), [codegraph](https://github.com/colbymchenry/codegraph), [graphify](https://github.com/Graphify-Labs/graphify)): Node, 데몬, 네이티브 바이너리가 필요하다. codegraph 자체 실행은 답변당 토큰이 62% 적지만 창에 남는 검색 컨텍스트가 약 80% 많았다. 이런 도구는 몇 턴 뒤 `/context`로 판단한다.
 - [context7](https://github.com/upstash/context7), [claude-code-router](https://github.com/musistudio/claude-code-router): 키가 필요한 외부 서비스, 또는 API 키를 쥔 로컬 프록시. 첫째 필요는 "API를 추측하지 않는다" 규칙이 덮는다.

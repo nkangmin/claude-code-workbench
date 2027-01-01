@@ -56,7 +56,6 @@ Prompt suggestions can also be turned off in the desktop app settings.
 - Turning off auto memory: stored project notes stop being read.
 - Copying [claude-token-efficient](https://github.com/drona23/claude-token-efficient) whole: its own benchmark shows 4-12% less output, so only the relevant ideas went into `CLAUDE.md`.
 - [ccusage](https://github.com/ryoppippi/ccusage): it measures rather than saves, and needs Node. `token_report.py` was used instead.
-- Output-style skills such as [caveman](https://github.com/JuliusBrussee/caveman): its own run (n=10) shows about 3% fewer output tokens than plain "answer concisely", for about 1,160 input tokens of rules. The Concise output style is used instead.
 - Tool-output compressors such as [headroom](https://github.com/headroomlabs-ai/headroom): a proxy or extra runtime to trust; built-in output caps are used instead.
 - Memory and code-graph tools ([claude-mem](https://github.com/thedotmack/claude-mem), [codegraph](https://github.com/colbymchenry/codegraph), [graphify](https://github.com/Graphify-Labs/graphify)): they need Node, a daemon or native binaries. codegraph's own run shows 62% fewer tokens per answer but about 80% more retrieval context left in the window, so judge such tools by `/context` after several turns.
 - [context7](https://github.com/upstash/context7) and [claude-code-router](https://github.com/musistudio/claude-code-router): an external service with a key, or a local proxy holding API keys. The "do not guess APIs" rule covers the first need.

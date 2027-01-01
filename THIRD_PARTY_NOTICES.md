@@ -5,8 +5,8 @@
 | Folder | Project | Commit | License | Files |
 |---|---|---|---|---|
 | `ponytail` | [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | c018488 | MIT | 5 |
-| `caveman` | [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) | 95227c7 | Apache-2.0 | 16 |
-| `pstack` | [cursor/plugins](https://github.com/cursor/plugins) | 6806285 | MIT | 82 |
+| `caveman` | [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) | 95227c7 | Apache-2.0 | 7 |
+| `pstack` | [cursor/plugins](https://github.com/cursor/plugins) | 6806285 | MIT | 77 |
 | `impeccable` | [pbakaus/impeccable](https://github.com/pbakaus/impeccable) | 9675a05 | Apache-2.0 | 52 |
 | `playground` | [anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official) | c9308d8 | Apache-2.0 | 8 |
 | `anthropic-plugins` | [anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official) | c9308d8 | Apache-2.0 | 17 |

@@ -2,6 +2,12 @@
 
 Versions follow the plugin version in `setup/.claude-plugin/plugin.json`. Dates are when the change was pushed.
 
+## 4.3.4
+
+- **Default leaves the global `CLAUDE.md` alone.** It is no longer set aside as `CLAUDE.md.off`.
+- **Removed** 14 upstream texts the workbench never pointed to: caveman `cavecrew`, `caveman-explore`, `caveman-review`, `caveman-commit`, `investigate-first`, `lean-build`, `migration`, `surgical-patch`, `verify-and-stop`; pstack `automate-me`, `correct`, `recall`, `reframe`, `comment-sicko`.
+- **Docs** no longer say caveman-style replies are unused. Not measured.
+
 ## 4.3.3
 
 - **Subagents** get the smallest-change rule (coding mode) and compressed replies.
