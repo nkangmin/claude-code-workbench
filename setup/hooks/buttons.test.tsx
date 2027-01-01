@@ -276,3 +276,18 @@ test('installed as a plugin, a press falls back to the command with the plugin n
   expect(lit(await ui.drawn())).toEqual(['Data'])
   await ui.unmount()
 })
+
+test('a large context offers compaction; pressing it compacts', async ($, on) => {
+  let compacted = 0
+  on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 120000, window: 200000 } } }) as any)
+  on('session.compact', () => {
+    compacted++
+    return { skip: 'test' } as any
+  })
+  on('env.get', () => ({ value: '/nowhere' }))
+  on('turn.complete', () => ({ text: '' }))
+  await $.turn.complete({ answer: '' } as any)
+  const ui = await $.ui.mount(DESKTOP as any)
+  await ui.press({ key: 'compact' })
+  expect(compacted).toBe(1)
+})

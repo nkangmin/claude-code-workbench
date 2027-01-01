@@ -265,6 +265,11 @@ def disabled():
     return set(os.environ.get("WORKBENCH_DISABLED_HOOKS", "").replace(",", " ").split())
 
 
+TERSE = ("Compressed replies are on: answer first, no preamble or recap, short sentences, same language as the user. "
+         "Keep code, commands, errors and safety warnings whole. 'normal mode' turns this off.")
+LAZY = ("Smallest complete change: skip what nobody asked for; reuse code here, then stdlib, platform, an installed dependency, "
+        "one line, new code. Nothing for later. Keep validation, data-loss handling, security and accessibility. "
+        "Mark a known limit `shortcut: <limit>, <when to upgrade>`.")
 RULES = CORE + "\n" + EN["coding"]  # what a plugin user gets in coding mode
 
 
@@ -285,6 +290,10 @@ def main():
         parts.append(mode_rules(mode, KO if re.search("[\uac00-\ud7a3]", block) else EN))
     if parts:  # not after Default or beside an old CLAUDE.md that holds every rule
         parts.append(guide(mode, os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd")))
+        if mode == "coding" and "ponytail" not in disabled():
+            parts.append(LAZY)
+        if "caveman" not in disabled():
+            parts.append(TERSE)
     if coach_on():
         parts.append(COACH)
     # after a compaction workbench_compact.py adds the pitfalls, so they are not added twice

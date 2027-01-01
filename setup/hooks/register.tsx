@@ -160,6 +160,7 @@ const written = atom({ plugin: 'workbench', key: 'written' } as const, '')
 const textOf = (tag: string) => TEXT[tag] ?? TEXT.en
 const tr = async ($: any) => textOf(await read($, lang))
 
+const compact = atom({ plugin: 'workbench', key: 'compact' } as const, { ask: 0, later: 0 })
 const active = atom({ plugin: 'workbench', key: 'mode' } as const, 'default')
 
 const panel = atom({ plugin: 'workbench', key: 'panel' } as const, {
@@ -313,6 +314,23 @@ async function refresh($: any) {
   await syncLanguage($)
 }
 
+// Offer compaction from COMPACT_AT tokens; after "later", again once it grew by COMPACT_STEP.
+const COMPACT_AT = 100_000
+const COMPACT_STEP = 50_000
+
+async function measure($: any) {
+  let tokens = 0
+  try {
+    tokens = (await $.session.usage()).context.tokens ?? 0
+  } catch {
+    return // an older Claude Code: no offer
+  }
+  await update($, compact, c => {
+    const later = tokens < COMPACT_AT ? 0 : c.later
+    return { later, ask: tokens >= Math.max(COMPACT_AT, later && later + COMPACT_STEP) ? tokens : 0 }
+  })
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await refresh($)
@@ -328,6 +346,7 @@ export const register: Register = on => {
 
   on('turn.complete', async ($, e, next) => {
     await refresh($)
+    await measure($)
     return next(e)
   })
 
@@ -441,7 +460,7 @@ export const register: Register = on => {
       if (e.surface === 'terminal')
         return <Button key={id} label={label} variant={lit ? 'primary' : undefined} onPress={() => press(id, skill)} />
       const image = <Svg source={icon(glyph, tile)} alt={lit ? `${label} ✓` : label} width={22} height={22} />
-      const word = <Text weight={lit ? 'semibold' : 'regular'} wrap="truncate-end">{label}</Text>
+      const word = <Text size="heading" weight={lit ? 'semibold' : 'regular'} wrap="truncate-end">{label}</Text>
       return (
         <Box
           key={`cell:${id}`}
@@ -474,8 +493,29 @@ export const register: Register = on => {
         {MODES.slice(from, from + perRow).map((m, i) => pill(m, from + i))}
       </Box>
     )
+    const offer = await read($, compact)
+    const korean = (await read($, lang)) === 'ko'
     const bar = (
       <Box flexDirection="column" gap="xs" width="100%">
+        {offer.ask ? (
+          <Box flexDirection="row" alignItems="center" gap="sm">
+            <Text>{korean ? `대화가 약 ${Math.round(offer.ask / 1000)}k 토큰입니다. 압축할까요?` : `Context is about ${Math.round(offer.ask / 1000)}k tokens. Compact it?`}</Text>
+            <Button
+              key="compact"
+              label={korean ? '압축 실행' : 'Compact'}
+              variant="primary"
+              onPress={async () => {
+                await update($, compact, c => ({ ...c, ask: 0 }))
+                try {
+                  await $.session.compact()
+                } catch {
+                  $.ui.toast(t.type.replace('%s', 'compact'))
+                }
+              }}
+            />
+            <Button key="later" label={korean ? '나중에' : 'Later'} onPress={() => update($, compact, c => ({ later: c.ask, ask: 0 }))} />
+          </Box>
+        ) : null}
         {perRow === 6 ? line(0) : [line(0), line(3)]}
       </Box>
     )

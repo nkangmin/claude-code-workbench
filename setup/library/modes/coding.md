@@ -18,6 +18,7 @@ Goal: the smallest complete change that meets a stated contract.
 4. Build in slices that each end in a check. Test first for branches, parsing, money, security and concurrency.
 5. Cover callers, fixtures, config and docs the change breaks. Leave unrelated code alone.
 Deeper: ponytail:ponytail, superpowers:test-driven-development, addyosmani:incremental-implementation, anthropic-plugins:feature-dev, pstack:architect, ecc:orch-pipeline, wshobson:team-composition-patterns
+Screen work in code: impeccable:harden for empty, error and long-text states, impeccable:audit for accessibility.
 
 ## refactor
 Goal: same behavior, less to read.
@@ -84,6 +85,7 @@ Goal: evidence from the running thing, not "it should work".
 6. Important result: give a fresh `reviewer` only the diff and the done test, not your reasoning.
 Report: works, does not work, or partly works, then the commands and results, then what was not run.
 Deeper: superpowers:verification-before-completion, pstack:principle-prove-it-works, pstack:create-verification-skill, anthropic-skills:webapp-testing, omc:verify
+A PR only when asked: branch, tests, PR, a fresh review (ponytail:ponytail-review), fix, leave the merge to the user.
 
 ## simplify
 Goal: fit the original intent again without losing a safeguard.
@@ -94,6 +96,7 @@ Goal: fit the original intent again without losing a safeguard.
 5. A deletion that is hard to undo or changes meaning: number it and let the user choose.
 Report lines before and after, what went, and what stayed on purpose.
 Deeper: ponytail:ponytail-review, pstack:principle-subtract-before-you-add, pstack:principle-minimize-reader-load, karpathy:karpathy-guidelines.
+Deferred limits: list the `shortcut:` comments (ponytail:ponytail-debt).
 
 ## prevent
 Goal: the same mistake cannot happen a third time.

@@ -4,6 +4,7 @@ declare module 'claude-code' {
       mode: string
       lang: string
       written: string
+      compact: { ask: number; later: number }
       panel: {
         items: RemainingItem[]
         closed: boolean

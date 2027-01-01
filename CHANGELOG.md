@@ -2,6 +2,15 @@
 
 Versions follow the plugin version in `setup/.claude-plugin/plugin.json`. Dates are when the change was pushed.
 
+## 4.3.2 (2027-01-02)
+
+- **Larger labels** on the six mode buttons.
+- **Compressed replies are on by default** in every mode but Default. Off: `WORKBENCH_DISABLED_HOOKS=caveman` or say "normal mode".
+- **Compaction offer:** from about 100k tokens the panel asks whether to compact, with a Compact and a Later button.
+- **Smallest-change rule** from ponytail is part of coding mode, with `shortcut:` comments, its debt list and a PR flow. The separate ponytail plugin is no longer needed.
+- **Coding mode** points to impeccable for screen states and accessibility.
+- The new rules were not measured with `tools/eval_run.py`.
+
 ## 4.3.1 (2027-01-02)
 
 - **New look of the six mode buttons:** colored icon tiles, the selected mode in its own color, no outer box, and two rows of three in a narrow window.
